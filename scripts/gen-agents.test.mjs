@@ -14,12 +14,12 @@ const domain = (name, owns, extra = {}) => ({
 });
 const frontMatter = (text) => parse(/^---\n([\s\S]*?)\n---\n/.exec(text)[1]);
 const body = (text) => text.replace(/^---\n[\s\S]*?\n---\n/, '');
-const ROLE = '---\nname: role-tester\ndescription: Writes tests.\nmodel: claude-opus-5-5\nskills: [tdd]\n---\n\n# role-tester\n\nWrite the red test.\n';
+const ROLE = '---\nname: bob-tester\ndescription: Writes tests.\nmodel: claude-opus-5-5\nskills: [tdd]\n---\n\n# bob-tester\n\nWrite the red test.\n';
 
 const run = (...args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
 
 describe('renderAgent', () => {
-  const memory = domain('server-memory', ['apps/api/src/modules/memory/**', 'apps/ui-v2/src/features/memory/**'], { mcp: ['playwright'] });
+  const memory = domain('memory', ['apps/api/src/modules/memory/**', 'apps/ui-v2/src/features/memory/**'], { mcp: ['playwright'] });
 
   it('starts the body with the marker and has valid front matter with the 5 keys', () => {
     const text = renderAgent(memory);
@@ -27,28 +27,20 @@ describe('renderAgent', () => {
     expect(body(text).startsWith(`${MARKER}\n`)).toBe(true);
     const meta = frontMatter(text);
     expect(Object.keys(meta)).toEqual(['name', 'description', 'model', 'skills', 'mcpServers']);
-    expect(meta).toMatchObject({ name: 'server-memory', model: 'inherit', skills: ['bob-dev', 'tdd'], mcpServers: ['playwright'] });
+    expect(meta).toMatchObject({ name: 'bob-memory', model: 'inherit', skills: ['bob-dev', 'tdd'], mcpServers: ['playwright'] });
     expect(meta.description).toContain('Owns apps/api/src/modules/memory/**');
-    expect(meta.description).toContain('shared seams go to server-platform');
+    expect(meta.description).toContain('shared seams go to bob-platform');
     expect(meta.description.length).toBeLessThan(1024);
   });
 
-  it('lists the domain lessons when it has some, and ends every report on Blockers and Lesson lines', () => {
-    const text = renderAgent(domain('ai-games', ['apps/ai/src/games/**'], { lessons: ['Replays need the prod model.'] }));
-    expect(text).toContain('## Lessons\n\n- Replays need the prod model.\n');
-    expect(renderAgent(domain('ai-games', ['apps/ai/src/games/**']))).not.toContain('## Lessons');
-    expect(text).toContain('`Blockers: ');
-    expect(text).toContain('`Lesson: ');
-  });
-
   it('omits mcpServers when the domain has no mcp', () => {
-    expect(frontMatter(renderAgent(domain('ai-games', ['apps/ai/src/games/**'])))).not.toHaveProperty('mcpServers');
+    expect(frontMatter(renderAgent(domain('games', ['apps/ai/src/games/**'])))).not.toHaveProperty('mcpServers');
   });
 
   it('links the contract and lists owns, tests, docs and gates', () => {
     const text = renderAgent(memory);
     expect(text).toMatch(new RegExp(`## Contract\\n\\n.*${CONTRACT.replaceAll('.', '\\.')}.*follow it exactly`));
-    for (const line of ['apps/api/src/modules/memory/**', 'apps/api/tests/server-memory.test.ts', 'docs/architecture.md', 'npm run test:unit']) {
+    for (const line of ['apps/api/src/modules/memory/**', 'apps/api/tests/memory.test.ts', 'docs/architecture.md', 'npm run test:unit']) {
       expect(text).toContain(line);
     }
   });
@@ -71,13 +63,13 @@ describe('renderAgent', () => {
   });
 
   it('renders no Astryx section for a domain outside apps/ui-v2', () => {
-    const text = renderAgent(domain('ai-games', ['apps/ai/src/games/**']));
+    const text = renderAgent(domain('games', ['apps/ai/src/games/**']));
     expect(text).not.toContain('## UI: Astryx only');
     expect(text).not.toContain('npm run astryx');
   });
 
   it('adds the shared-hardware line only for an apps/cardputer owner', () => {
-    expect(renderAgent(domain('firmware-cardputer-ui', ['apps/cardputer/src/display*']))).toContain('shared-hardware.md');
+    expect(renderAgent(domain('cardputer-ui', ['apps/cardputer/src/display*']))).toContain('shared-hardware.md');
     expect(renderAgent(memory)).not.toContain('shared-hardware.md');
   });
 });
@@ -85,7 +77,7 @@ describe('renderAgent', () => {
 describe('renderRole', () => {
   it('inserts the marker as the first body line and appends the contract', () => {
     const text = renderRole(ROLE);
-    expect(frontMatter(text)).toMatchObject({ name: 'role-tester', model: 'inherit' });
+    expect(frontMatter(text)).toMatchObject({ name: 'bob-tester', model: 'inherit' });
     expect(body(text).startsWith(`${MARKER}\n`)).toBe(true);
     expect(text).toContain('Write the red test.');
     expect(text).toMatch(/## Contract\n\n.*agent-contract\.md.*follow it exactly/);
@@ -100,9 +92,9 @@ describe('renderRole', () => {
 describe('renderAll', () => {
   it('covers every domain and every role', () => {
     const roles = mkdtempSync(join(tmpdir(), 'gen-roles-'));
-    writeFileSync(join(roles, 'role-tester.md'), ROLE);
-    const files = renderAll({ domains: [domain('ai-games', ['apps/ai/src/games/**'])] }, roles);
-    expect([...files.keys()].sort()).toEqual(['ai-games.md', 'role-tester.md']);
+    writeFileSync(join(roles, 'bob-tester.md'), ROLE);
+    const files = renderAll({ domains: [domain('games', ['apps/ai/src/games/**'])] }, roles);
+    expect([...files.keys()].sort()).toEqual(['bob-games.md', 'bob-tester.md']);
   });
 });
 
@@ -111,19 +103,19 @@ describe('CLI', () => {
     const out = mkdtempSync(join(tmpdir(), 'gen-out-'));
     expect(run('--out', out).status).toBe(0);
     expect(run('--check', '--out', out).status).toBe(0);
-    const path = join(out, 'server-memory.md');
+    const path = join(out, 'bob-memory.md');
     writeFileSync(path, `${readFileSync(path, 'utf8')}hand edit\n`);
     const checked = run('--check', '--out', out);
     expect(checked.status).toBe(1);
-    expect(checked.stderr).toContain('server-memory.md');
+    expect(checked.stderr).toContain('bob-memory.md');
   });
 
   it('never overwrites a file that lacks the marker', () => {
     const out = mkdtempSync(join(tmpdir(), 'gen-out-'));
     mkdirSync(out, { recursive: true });
-    writeFileSync(join(out, 'server-memory.md'), 'hand written\n');
+    writeFileSync(join(out, 'bob-memory.md'), 'hand written\n');
     expect(run('--out', out).status).toBe(0);
-    expect(readFileSync(join(out, 'server-memory.md'), 'utf8')).toBe('hand written\n');
+    expect(readFileSync(join(out, 'bob-memory.md'), 'utf8')).toBe('hand written\n');
   });
 
   it('--dry writes nothing and reports the count', () => {
@@ -137,7 +129,7 @@ describe('CLI', () => {
 describe('generated Claude inventory', () => {
   it('detects stale generated roles and preserves custom files without rewriting unchanged output', () => {
     const dir = mkdtempSync(join(tmpdir(), 'gen-claude-inventory-'));
-    const files = new Map([['role-tester.md', renderRole(ROLE)]]);
+    const files = new Map([['bob-tester.md', renderRole(ROLE)]]);
     writeAgents(files, dir);
     expect(writeAgents(files, dir).written).toEqual([]);
     writeFileSync(join(dir, 'old.md'), `---\nname: old\n---\n${MARKER}\nOld role\n`);

@@ -55,11 +55,11 @@ const list = (items) => items.map((item) => `- \`${item}\``);
 const section = (heading, lines) => [`## ${heading}`, '', ...lines, ''];
 
 export function renderAgent(domain) {
-  const { name } = domain;
+  const name = `bob-${domain.name}`;
   const telling = domain.owns.slice(0, TELLING_PATHS).join(', ');
   const meta = {
     name,
-    description: `${domain.summary} Owns ${telling}. Use for any change inside those paths; shared seams go to server-platform.`,
+    description: `${domain.summary} Owns ${telling}. Use for any change inside those paths; shared seams go to bob-platform.`,
     model: MODEL,
     skills: domain.skills,
     ...(domain.mcp.length > 0 ? { mcpServers: domain.mcp } : {}),
@@ -78,7 +78,6 @@ export function renderAgent(domain) {
     ...section('Your tests', list(domain.tests)),
     ...section('Read first', readFirst),
     ...section('Gates you must run', list(domain.gates)),
-    ...(domain.lessons?.length ? section('Lessons', domain.lessons.map((lesson) => `- ${lesson}`)) : []),
   ].join('\n') + `\n${CONTRACT}`;
 }
 
@@ -95,7 +94,7 @@ export function renderRole(templateText) {
 
 // Map of file name (relative to the agents directory) -> rendered text.
 export function renderAll(manifest, rolesDir = ROLES_DIR) {
-  const files = new Map(manifest.domains.map((domain) => [`${domain.name}.md`, renderAgent(domain)]));
+  const files = new Map(manifest.domains.map((domain) => [`bob-${domain.name}.md`, renderAgent(domain)]));
   for (const file of readdirSync(rolesDir).filter((name) => name.endsWith('.md')).sort()) {
     files.set(file, renderRole(readFileSync(join(rolesDir, file), 'utf8')));
   }
