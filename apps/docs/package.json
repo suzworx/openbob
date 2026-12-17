@@ -1,0 +1,21 @@
+{
+  "name": "@bob/docs",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OpenBob documentation site (openbob.fun), built with Astro Starlight to static files",
+  "type": "module",
+  "scripts": {
+    "gen": "node scripts/gen-reference.mjs",
+    "gen:check": "node scripts/gen-reference.mjs --check",
+    "dev": "astro dev",
+    "build": "node scripts/gen-reference.mjs && astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.3",
+    "astro": "^7.5.2",
+    "astro-mermaid": "^2.2.2",
+    "mermaid": "^11.17.0",
+    "starlight-llms-txt": "^0.12.0"
+  }
+}

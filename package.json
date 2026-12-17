@@ -5,7 +5,8 @@
   "description": "A modular, observable voice assistant",
   "type": "module",
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "!apps/docs"
   ],
   "scripts": {
     "setup": "node scripts/setup.mjs",
@@ -24,6 +25,7 @@
     "check": "npm run check:boundaries && npm run check:quality && npm run check:ui-catalog && npm run check:ios-design && npm run typecheck && npm run test:unit",
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "lint:dead": "knip --no-progress",
+    "docs:gen": "node apps/docs/scripts/gen-reference.mjs",
     "check:docs": "node scripts/check-doc-paths.mjs",
     "check:ui-catalog": "node scripts/ui-catalog/check.mjs",
     "ui:mobile-sweep": "tsx apps/ui-v2/scripts/mobile-sweep.ts",

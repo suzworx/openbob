@@ -1,0 +1,119 @@
+---
+title: OpenBob
+description: "Documentation for OpenBob, an open-source voice and chat assistant you can run yourself: run it, build a device, extend it."
+template: splash
+hero:
+  tagline: "An open-source voice and chat assistant you run yourself. Talk to it from a pocket ESP32 device, a web app or an iPhone; one Node server runs the speech, the agent and the memory."
+  image:
+    file: ../../assets/bob.svg
+  actions:
+    - text: Get started (10 min)
+      link: /start/quickstart/
+      icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/suzworx/openbob
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid, LinkCard, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## Choose your path
+
+<CardGrid>
+  <Card title="Run it" icon="rocket">
+    Run the server, the web app and a local Postgres on your machine, then talk to Bob in the browser.
+    No AI key needed for the first run.
+
+    [Quickstart](/start/quickstart/) · [Self-host](/guides/self-hosting/)
+  </Card>
+  <Card title="Build a device" icon="puzzle">
+    Flash the firmware to an M5Stack Cardputer or a Waveshare round display, pair it with your account and
+    hold GO to talk.
+
+    [Your first device](/start/first-device/) · [Supported devices](/hardware/supported-devices/)
+  </Card>
+  <Card title="Extend and contribute" icon="open-book">
+    Learn how a turn flows through the agent and its tools, find your way around the monorepo, and send a
+    pull request.
+
+    [Architecture](/concepts/architecture/) · [How to contribute](/contribute/overview/)
+  </Card>
+</CardGrid>
+
+## Quickstart
+
+<Tabs syncKey="os">
+  <TabItem label="macOS / Linux">
+
+```bash
+git clone https://github.com/suzworx/openbob.git && cd openbob
+npm install
+cp .env.example .env
+npm run dev:offline -- --stub-ai   # needs Docker running
+```
+
+  </TabItem>
+  <TabItem label="Windows (PowerShell)">
+
+```powershell
+git clone https://github.com/suzworx/openbob.git; cd openbob
+npm install
+Copy-Item .env.example .env
+npm run dev:offline -- --stub-ai   # needs Docker Desktop running
+```
+
+  </TabItem>
+</Tabs>
+
+Then open `http://localhost:5173`, choose **"I already have a code"**, and sign in as `dev@bob.local` with the
+printed code. [Full walkthrough →](/start/quickstart/)
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  Dev["ESP32 device<br/>Cardputer · Waveshare"] -->|"WebSocket<br/>OLX2 audio + JSON"| API
+  Web["Web app"] -->|"HTTP + SSE"| API
+  IOS["iPhone app"] -->|"HTTP"| API
+  subgraph API["API server · apps/api"]
+    Turn["Turn pipeline<br/>STT → agent → TTS"]
+  end
+  Turn --> Agent["Agent and tools<br/>apps/ai"]
+  Agent --> GW["AI Gateway<br/>chat · speech · embeddings"]
+  API --> DB[("Supabase Postgres<br/>row-level security")]
+```
+
+<CardGrid>
+  <LinkCard title="Architecture" description="Bob Core, its clients, and the boundaries between them." href="/concepts/architecture/" />
+  <LinkCard title="Life of a voice turn" description="Every stage from the button press to the saved conversation." href="/concepts/life-of-a-voice-turn/" />
+  <LinkCard title="The device protocol" description="One WebSocket, JSON control messages and OLX2 audio frames." href="/concepts/voice-protocol/" />
+  <LinkCard title="Reference" description="Environment variables, protocol messages, HTTP API, tables." href="/reference/configuration/" />
+</CardGrid>
+
+## What you get
+
+<CardGrid>
+  <Card title="Self-hosted" icon="setting">
+    One container serves the API, the device socket and the web app. Accounts are invite-only, and every
+    account's data is isolated by Postgres row-level security.
+  </Card>
+  <Card title="Voice first" icon="comment">
+    Push-to-talk on the device with streamed replies: the device starts speaking the first sentence while
+    the agent writes the rest.
+  </Card>
+  <Card title="Shared, not siloed" icon="star">
+    One conversation follows you across device and web. Spaces share threads, tasks, notes and calendars
+    with a partner or family, and anyone can ask @bob.
+  </Card>
+  <Card title="Observable" icon="information">
+    Vendor-neutral OpenTelemetry traces, logs and metrics, scrubbed of audio, transcripts and prompts.
+  </Card>
+</CardGrid>
+
+## Project status
+
+OpenBob is at version `0.1.0` (root `package.json`) and changes quickly. Read the
+[commit history](https://github.com/suzworx/openbob/commits/main) for what changed, and
+[What is OpenBob?](/start/what-is-openbob/) for what exists today and what is still planned. Licensed under
+[MIT](https://github.com/suzworx/openbob/blob/main/LICENSE).
