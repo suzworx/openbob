@@ -1,0 +1,13 @@
+{
+  "about": "A timer going off: the ringing card beside Bob, who dances to the cabin chime (a short sound plays), then a tap stops it.",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true } } },
+    { "wait": 1500 },
+    { "msg": { "type": "announce", "payload": { "announce_id": "ann_sample_timer_01", "kind": "timer", "title": "Pasta", "ring": true } } },
+    { "wait": 1800 },
+    { "shot": "timer-ring" },
+    { "event": "tap" },
+    { "wait": 1500 },
+    { "shot": "timer-stopped" }
+  ]
+}

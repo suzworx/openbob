@@ -220,7 +220,8 @@ if (!liveOnly) {
       TEMP_UI_TEST,
       "import { expect, it } from 'vitest';\n\nit('temporary non-device validation failure', () => {\n  expect(true).toBe(false);\n});\n",
     );
-    const red = run('V12 deliberately broken UI test', npm, ['run', 'validate', '--', '--skip-firmware'], { capture: true, expectFailure: true });
+    // The V12 pair proves the UI gate; the first gate run above already ran the Android step.
+    const red = run('V12 deliberately broken UI test', npm, ['run', 'validate', '--', '--skip-firmware', '--skip-android'], { capture: true, expectFailure: true });
     const combined = `${red.stdout ?? ''}\n${red.stderr ?? ''}`;
     if (!combined.includes('unit tests (ui-v2)') || !combined.includes('==== validate: FAIL')) {
       failures.push('V12 failure attribution');
@@ -229,7 +230,7 @@ if (!liveOnly) {
   } finally {
     rmSync(TEMP_UI_TEST, { force: true });
   }
-  run('V12 restored validation gate', npm, ['run', 'validate', '--', '--skip-firmware']);
+  run('V12 restored validation gate', npm, ['run', 'validate', '--', '--skip-firmware', '--skip-android']);
 }
 
 mkdirSync(dirname(JOURNAL), { recursive: true });

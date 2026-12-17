@@ -1,0 +1,27 @@
+{
+  "about": "Bob OS's home: the status strip, Bob beside the tiles of the apps that work on this box, and the dock. A running timer counts down on its tile; a tap beside Bob talks to nobody, a tap on him does.",
+  "steps": [
+    { "note": "Bob starts with his link off, at Connecting, centre stage; welcomed, he walks home beside the tiles." },
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "device": { "name": "Bob" } } } },
+    { "wait": 2500 },
+    { "shot": "home" },
+    { "note": "Android's Back at home goes nowhere: Bob is the home, and stays in front." },
+    { "key": "BACK" },
+    { "wait": 1200 },
+    { "shot": "back-at-home" },
+    { "msg": { "type": "timers_state", "payload": { "timers": [{ "id": "t_sample_pasta", "kind": "timer", "label": "Pasta", "fires_in_ms": 252000 }] } } },
+    { "wait": 1200 },
+    { "shot": "home-timer" },
+    { "note": "A tap on the ground beside Bob (and a tile never talks either): nothing happens." },
+    { "tap": [120, 420] },
+    { "wait": 1000 },
+    { "shot": "tap-beside-bob" },
+    { "note": "A tap on Bob talks: he comes centre stage and listens; the tiles make way and the dock stays." },
+    { "tap": [384, 400] },
+    { "wait": 1500 },
+    { "shot": "tap-on-bob" },
+    { "event": "no_speech" },
+    { "wait": 4500 },
+    { "shot": "home-again" }
+  ]
+}

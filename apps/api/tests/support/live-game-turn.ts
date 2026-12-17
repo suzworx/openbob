@@ -16,7 +16,7 @@ export function liveGameAgent(scope: GameScope): ToolLoopAgent {
   const agent = createBobAgent({
     capabilityTools: scope.tools, timeZone: 'UTC', mode: 'device',
     ...(scope.mode === 'active' ? { filterTools: only } : {}),
-    ...(scope.oneStep ? { memoryContext: scope.oneStep.context, stopWhen: scope.oneStep.stopWhen, prepareStep: scope.oneStep.prepareStep } : {}),
+    ...(scope.oneStep ? { memoryContext: scope.oneStep.context ?? undefined, stopWhen: scope.oneStep.stopWhen, prepareStep: scope.oneStep.prepareStep } : {}),
   });
   return agent;
 }

@@ -15,6 +15,7 @@ import {
   PairedDtoSchema,
   PairCodeDtoSchema,
   PairDeniedDtoSchema,
+  PairResumedDtoSchema,
   PairExpiredDtoSchema,
   PairRequestDtoSchema,
   PairingRequiredDtoSchema,
@@ -79,6 +80,12 @@ describe('pairing DTO round trips', () => {
     expect(roundTrip(PairExpiredDtoSchema, expired)).toEqual(expired);
     const denied = { v: 1, type: 'pair_denied', id: ID, payload: { pairing_id: UUID } };
     expect(roundTrip(PairDeniedDtoSchema, denied)).toEqual(denied);
+  });
+
+  it('pair_resumed round-trips; it carries no code text', () => {
+    const resumed = { v: 1, type: 'pair_resumed', id: ID, payload: { pairing_id: UUID, expires_at: '2026-12-02T10:10:00.000Z' } };
+    expect(roundTrip(PairResumedDtoSchema, resumed)).toEqual(resumed);
+    expect(PairResumedDtoSchema.safeParse({ ...resumed, payload: { ...resumed.payload, user_code: 'KQXC-TZPB' } }).success).toBe(false);
   });
 
   it('active_conversation round-trips in both forms', () => {

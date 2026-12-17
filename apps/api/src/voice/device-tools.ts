@@ -2,20 +2,69 @@
  * Device tools for one account: each call pushes `device_control` at once,
  * mid-turn and before playback_start, so the reply already plays at the new
  * level. No device connected is a spoken failure, never a silent success.
+ * take_selfie sends `selfie` to the calling Bob box only (never from web chat)
+ * and remembers the pending upload (devices/selfie-store.ts).
  * Also the timer tools' onChange hook, which re-arms the scheduler and pushes
  * timers_state.
  */
 import type { WebSocket } from 'ws';
 import { type DeviceCallbacks } from '@bob/ai';
 import { moduleJournal } from '../platform/logger.ts';
-import { timersStateDto, type DeviceControlPatch, type DeviceSettingsState, type TimersStateDto } from './protocol.ts';
+import {
+  timersStateDto, type DeviceControlPatch, type DeviceSettingsState, type PicturePayload, type TimersStateDto, type UiTarget,
+} from './protocol.ts';
 import type { Db } from '../platform/db/db.ts';
 import { DEFAULT_DEVICE_SETTINGS } from '../devices/settings-store.ts';
+import { forgetSelfie, pendSelfie } from '../devices/selfie-store.ts';
+import { photoFolderCallback } from '../devices/photo-folder-tool.ts';
+import { showPicture } from '../devices/pictures/service.ts';
 import { listPendingTimers } from '../timers/store.ts';
 import type { DeviceSessions } from './device-sessions.ts';
 import { traceWorkflow, type SetWorkflowOutcome } from '../platform/observability/workflow-diagnostics.ts';
+import { pictureStage } from '../devices/pictures/stage.ts';
 
 const journal = moduleJournal('voice');
+
+/** How long a confirm card device_ui asked for stays answerable: the box holds its card 10 s (plan section 24). */
+const UI_CONFIRM_TTL_MS = 10_000;
+
+/** How long device_ui waits for the box's ui_result before it says "sent, no answer". */
+export const UI_RESULT_WAIT_MS = 2_000;
+
+/** The calling session's Bob OS navigation state (voice/session-handlers.ts DeviceSession): its latest catalog, the
+ *  turn it is in, and the confirm card device_ui last asked it to show (with the turn that asked). */
+export interface UiState {
+  uiCatalog?: readonly UiTarget[];
+  turnRef?: string;
+  uiConfirm?: { target: string; value?: string; at: number; turnRef?: string };
+  /** The one ui command waiting for the box's ui_result, by target. */
+  uiPending?: { target: string; settle: (verdict: UiBoxVerdict) => void };
+}
+
+type UiCall = Parameters<NonNullable<DeviceCallbacks['ui']>>[0];
+type UiVerdict = Awaited<ReturnType<NonNullable<DeviceCallbacks['ui']>>>;
+type UiBoxVerdict = Exclude<UiVerdict, 'no_answer'>;
+
+/** Hands the box's ui_result to the device_ui call waiting for that same target; false (ignored) when none is. */
+export function settleUiResult(state: UiState, result: { target: string; ok: boolean; line?: string }): boolean {
+  const pending = state.uiPending;
+  if (pending === undefined || pending.target !== result.target) return false;
+  state.uiPending = undefined;
+  pending.settle({ ok: result.ok, ...(result.line === undefined ? {} : { line: result.line }) });
+  return true;
+}
+
+/** The card asked for this same target and value. */
+function sameCard(state: UiState, input: UiCall): boolean {
+  const asked = state.uiConfirm;
+  return asked !== undefined && asked.target === input.target && asked.value === input.value;
+}
+
+/** A confirmed call answers its card only from a later turn (the person's own answer), within UI_CONFIRM_TTL_MS. */
+function answersCard(state: UiState, input: UiCall, now: number): boolean {
+  const asked = state.uiConfirm;
+  return asked !== undefined && sameCard(state, input) && asked.turnRef !== state.turnRef && now - asked.at <= UI_CONFIRM_TTL_MS;
+}
 
 type DeviceToolTarget = {
   userId: string;
@@ -27,8 +76,82 @@ type DeviceToolTarget = {
   state: () => DeviceSettingsState | undefined;
   /** Records the applied patch (the turn's session), so a second call compounds. */
   apply?: (patch: DeviceControlPatch) => void;
+  /** The calling session's navigation state; device_ui is offered only with it (a device turn). */
+  uiState?: () => UiState | undefined;
+  /** The turn the tools act in, for the picture stage journal only (a speculative send and show_picture share it). */
+  turnId?: string;
+  /** A private, non-guest device turn: only then is show_picture bound (the picture lands in the account's store). */
+  privateTurn?: boolean;
+  /** A picture search already started for this turn (I-42.1-lat-d): its vetted result for the same normalized query,
+   *  in flight or finished; null on a miss, and the flow starts its own. `shown` is the payload a speculative start
+   *  already pushed (I-42.1-lat-f): the tool then must not send it again. */
+  pictureReuse?: (input: Parameters<typeof showPicture>[2], signal?: AbortSignal) => Promise<PictureReuse | null> | null;
   registry: DeviceSessions;
 };
+
+type PictureResult = Awaited<ReturnType<typeof showPicture>>;
+type ShownPicture = Extract<PictureResult, { shown: 'picture' | 'saved' }>;
+type PicturePurpose = Parameters<typeof showPicture>[2]['purpose'];
+
+/** What a speculative start leaves for show_picture: the flow's vetted result, and the `picture` payload it already
+ *  pushed when it reached the box before the model's call (I-42.1-lat-f). */
+export interface PictureReuse {
+  result: PictureResult;
+  shown: PicturePayload | null;
+}
+
+/** How long a shown picture stays up (plan 42.5). */
+const PICTURE_SECONDS = 12;
+
+/** The `picture` message for a vetted result: a clue's caption is neutral on the wire, but the answer must never leave
+ *  the server (plan 42.2). */
+function picturePayloadOf(result: ShownPicture, purpose: PicturePurpose): PicturePayload {
+  const [layout, caption] = purpose === 'clue' ? ['clue', 'Clue'] as const : ['full', result.caption] as const;
+  return { picture_id: result.pictureId, caption, source: result.source, seconds: PICTURE_SECONDS, layout };
+}
+
+/** The one send path for a vetted picture, shared by show_picture and by a speculative start that sends at vet time
+ *  (I-42.1-lat-f): `sent` is 0 when the box is gone or has no `picture` cap. Journals the `sent` stage (counts and
+ *  state only, never the picture id or its words). */
+export function sendPictureToBox(
+  registry: DeviceSessions, userId: string, deviceId: string, result: ShownPicture, purpose: PicturePurpose, turnId?: string,
+): { sent: number; payload: PicturePayload } {
+  const payload = picturePayloadOf(result, purpose);
+  const sent = registry.sendPicture(userId, deviceId, payload);
+  pictureStage('sent', { turnId, bytes: 0, reason: sent > 0 ? 'ok' : 'not_connected' });
+  return { sent, payload };
+}
+
+type ShowPictureCall = NonNullable<DeviceCallbacks['showPicture']>;
+
+/** show_picture's callback: only for the calling box with cap `picture`, on a private, non-guest turn. It runs the
+ *  picture flow, then pushes `picture` (no URL) to that box, for a saved picture too; a picture the box never got is reported as none. */
+function showPictureCallback(target: DeviceToolTarget, db: Db | undefined): { showPicture?: ShowPictureCall } {
+  const { registry, userId, deviceId } = target;
+  if (db === undefined || deviceId === null || target.privateTurn !== true || !registry.hasCap(userId, deviceId, 'picture')) return {};
+  return {
+    async showPicture(input, signal) {
+      // A speculative start is the same flow (I-42.1-lat-d): reuse its vetted result, or search now.
+      const reuse = target.pictureReuse?.(input, signal) ?? null;
+      const reused = reuse === null ? null : await reuse;
+      const result = reused?.result
+        ?? await showPicture(db, userId, input, { signal, ...(target.turnId === undefined ? {} : { turnId: target.turnId }) });
+      if (result.shown === 'none') return result;
+      // The turn can end while a saved stand-in is still being stored; the person stopped Bob, so nothing is pushed (I-42.6-b2).
+      if (signal?.aborted) return { shown: 'none', reason: 'timeout' };
+      // A speculative start already pushed this picture (I-42.1-lat-f): the tool reports it, never a second send.
+      const shown = reused?.shown ?? null;
+      if (shown !== null) return { shown: result.shown, caption: shown.caption };
+      const { sent, payload } = sendPictureToBox(registry, userId, deviceId, result, input.purpose, target.turnId);
+      return sent === 0 ? { shown: 'none', reason: 'not_connected' } : { shown: result.shown, caption: payload.caption };
+    },
+  };
+}
+
+const NO_CAMERA = "this device can't take photos";
+
+/** Why a selfie was not requested (the journal's `reason`). */
+type SelfieRefusal = 'no_device' | 'not_capable' | 'shared_thread' | 'no_conversation';
 
 function clampVolume(volume: number): number {
   return Math.min(10, Math.max(0, Math.round(volume)));
@@ -66,8 +189,11 @@ function perDeviceVolumeStep(
   return first;
 }
 
-export function bindDeviceTools(target: DeviceToolTarget): DeviceCallbacks {
+/** `options.db` also binds photo_folder (the account's slideshow folders) and show_picture; without it neither is offered. */
+export function bindDeviceTools(target: DeviceToolTarget, options: { db?: Db } = {}): DeviceCallbacks {
   const registry = target.registry;
+  const photoFolder = options.db === undefined ? {} : { photoFolder: photoFolderCallback(options.db, target.userId) };
+  const picture = showPictureCallback(target, options.db);
   const push = (patch: DeviceControlPatch, deviceId: string | null = target.deviceId): void => {
     if (registry.sendDeviceControl(target.userId, deviceId, patch) === 0) {
       const many = target.deviceId === null && connectedDevicesOf(registry, target.userId).length > 1;
@@ -102,7 +228,103 @@ export function bindDeviceTools(target: DeviceToolTarget): DeviceCallbacks {
         throw new Error('your device cannot show feelings yet');
       }
     },
+    async selfie() {
+      const { userId, deviceId } = target;
+      const refuse = (reason: SelfieRefusal, message: string): never => {
+        journal('v2.selfie_requested', { ...(deviceId === null ? {} : { device_id: deviceId }), ok: false, reason });
+        throw new Error(message);
+      };
+      // Only the device the person is talking to: web chat (no calling device) never fires the home camera.
+      if (deviceId === null) return refuse('no_device', 'ask your Bob box for a selfie');
+      if (!registry.hasCap(userId, deviceId, 'selfie')) return refuse('not_capable', NO_CAMERA);
+      // The registered session is the turn's own, which pinned its conversation before the tools ran.
+      const pended = pendSelfie({ userId, deviceId }, registry.forDevice(deviceId)?.session.activeConversationId);
+      if ('refused' in pended) {
+        return refuse(pended.refused, pended.refused === 'shared_thread' ? 'Selfies only go to your own chat for now' : "I can't find your chat right now");
+      }
+      if (registry.sendSelfie(userId, deviceId, pended.selfieId) === 0) {
+        forgetSelfie(pended.selfieId);
+        return refuse('not_capable', NO_CAMERA);
+      }
+      journal('v2.selfie_requested', { device_id: deviceId, ok: true });
+    },
+    async ui(input) {
+      return sendUiCommand(target, input);
+    },
+    ...photoFolder,
+    ...picture,
   };
+}
+
+/** Journals a refused device_ui call (never its target or value) and throws the reason the model reads. */
+function refuseUi(deviceId: string | null, input: UiCall, reason: 'not_connected' | 'no_confirm', message: string): never {
+  journal('v2.device_ui', { ...(deviceId === null ? {} : { device_id: deviceId }), stage: input.stage, ok: false, reason });
+  throw new Error(message);
+}
+
+/** Arms the one pending ui command for `target`: resolves to the box's verdict, or 'no_answer' after UI_RESULT_WAIT_MS. */
+function awaitUiResult(state: UiState, target: string): { answered: Promise<UiVerdict>; cancel: () => void } {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const answered = new Promise<UiVerdict>((resolve) => {
+    const pending = { target, settle: (verdict: UiBoxVerdict) => { clearTimeout(timer); resolve(verdict); } };
+    state.uiPending = pending;
+    timer = setTimeout(() => {
+      if (state.uiPending === pending) state.uiPending = undefined;
+      resolve('no_answer');
+    }, UI_RESULT_WAIT_MS);
+  });
+  return { answered, cancel: () => { clearTimeout(timer); state.uiPending = undefined; } };
+}
+
+/** device_ui's send to the calling box: `ask` shows a confirm card and remembers it on the session with its turn; a
+ *  `confirmed` call must answer that card from a later turn within 10 s of the ask; any other ui command cancels it. */
+async function sendUiCommand(target: DeviceToolTarget, input: UiCall): Promise<UiVerdict> {
+  const { deviceId } = target;
+  const state = target.uiState?.();
+  if (deviceId === null || state === undefined) return refuseUi(deviceId, input, 'not_connected', 'ask your Bob box');
+  const now = Date.now();
+  if (input.stage === 'confirmed' && !answersCard(state, input, now)) {
+    // The same card in its own turn: the person has not answered yet, and it still waits for them.
+    if (sameCard(state, input) && state.uiConfirm?.turnRef === state.turnRef) {
+      return refuseUi(deviceId, input, 'no_confirm', 'the box is showing its confirm card: ask the person, and wait for their answer');
+    }
+    state.uiConfirm = undefined;
+    return refuseUi(deviceId, input, 'no_confirm', 'call device_ui without confirmed first: the box shows its confirm card, then ask the person');
+  }
+  return sendAndWait(target, deviceId, state, input, now);
+}
+
+/** The `ui` command for a call: an ask carries confirm: true. */
+function uiCommand(input: UiCall): { target: string; value?: string; confirm?: boolean } {
+  return { target: input.target, ...(input.value === undefined ? {} : { value: input.value }), ...(input.stage === 'ask' ? { confirm: true } : {}) };
+}
+
+/** Remembers an asked card on the session with its turn, or clears the last one. */
+function rememberCard(state: UiState, input: UiCall, now: number): void {
+  const value = input.value === undefined ? {} : { value: input.value };
+  state.uiConfirm = input.stage === 'ask' ? { target: input.target, ...value, at: now, ...(state.turnRef === undefined ? {} : { turnRef: state.turnRef }) } : undefined;
+}
+
+/** Sends the ui command and remembers an asked card. A box with cap ui_result is waited on for its verdict (journaled
+ *  without its line); one without never answers, so its send is taken as done, exactly as before D-24.1-d. */
+async function sendAndWait(target: DeviceToolTarget, deviceId: string, state: UiState, input: UiCall, now: number): Promise<UiVerdict> {
+  const { registry, userId } = target;
+  const answers = registry.hasCap(userId, deviceId, 'ui_result');
+  // Armed before the send, so an answer that comes back at once is not missed.
+  const wait = answers ? awaitUiResult(state, input.target) : undefined;
+  if (registry.sendUi(userId, deviceId, uiCommand(input)) === 0) {
+    wait?.cancel();
+    return refuseUi(deviceId, input, 'not_connected', `${target.deviceName ?? 'your Bob box'} is not connected`);
+  }
+  rememberCard(state, input, now);
+  if (wait === undefined) {
+    journal('v2.device_ui', { device_id: deviceId, stage: input.stage, ok: true });
+    return { ok: true };
+  }
+  const verdict = await wait.answered;
+  const result = verdict === 'no_answer' ? verdict : verdict.ok ? 'done' : 'refused';
+  journal('v2.device_ui', { device_id: deviceId, stage: input.stage, result });
+  return verdict;
 }
 
 /** The running timer scheduler's reschedule hook: null until the composition

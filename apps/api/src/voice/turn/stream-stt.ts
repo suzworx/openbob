@@ -9,7 +9,7 @@
 import { NoTranscriptGeneratedError } from 'ai';
 import type { TranscriptStream } from '@bob/ai';
 import type { SessionDto } from '../protocol.ts';
-import { createEndOfTurnDetector, type EndOfTurnDetector, type EndOfTurnEvidence } from './end-of-turn.ts';
+import type { EndOfTurnDetector, EndOfTurnEvidence } from './end-of-turn.ts';
 
 /** How long turn_end waits for the streamed final before the batch STT takes over. */
 export const STREAM_STT_FINAL_DEADLINE_MS = 1500;
@@ -32,8 +32,19 @@ const PARTIAL_RECALL_MIN_WORDS = 4;
 /** The turn's one-shot hypothesis listener (watchSttHypothesis); dropped with its stream. */
 const watchers = new WeakMap<SessionDto, (hypothesis: string) => void>();
 
-/** 'end' and 'resume' come from the audio; 'drop' when the turn's stream is aborted. */
-export type EndOfTurnEvent = 'end' | 'resume' | 'drop';
+/** The turn's per-partial hypothesis listener (watchSttPartials), with the words it last heard; dropped with its stream. */
+const partialWatches = new WeakMap<SessionDto, { onPartial: (hypothesis: string) => void; last: string }>();
+
+/** A live caption goes to the device at most this often, and only when the words changed. */
+const CAPTION_MIN_INTERVAL_MS = 300;
+
+/** The turn's live captions (watchSttCaptions). Kept after the stream ends, so the final's journal reads `sent`;
+ *  nothing is sent then, since pushSttStream feeds captions only while the stream is open. */
+interface CaptionWatch { turnRef: string; send: (text: string) => void; last: string; lastAt: number; sent: number }
+const captionWatches = new WeakMap<SessionDto, CaptionWatch>();
+
+/** 'end' and 'resume' come from the audio; 'closed' when the device's turn_end closes capture; 'drop' when the turn's stream is aborted. */
+export type EndOfTurnEvent = 'end' | 'resume' | 'closed' | 'drop';
 type EndOfTurnListener = (event: EndOfTurnEvent, hypothesis: string) => void;
 interface EndOfTurnWatch { listener: EndOfTurnListener; detector: EndOfTurnDetector; hypothesis: string }
 
@@ -42,9 +53,9 @@ const endOfTurnWatches = new WeakMap<SessionDto, EndOfTurnWatch>();
 /** The last end_of_turn this server sent on the session (turn_ref, when sent, when turn_end came); kept past finish and abort. */
 const serverEndOfTurn = new WeakMap<SessionDto, { turnRef: string; sentAt: number; turnEndAt?: number }>();
 
-/** Watches the turn's uplink for a semantic end of turn, with a fresh detector per turn. */
-export function watchEndOfTurn(session: SessionDto, listener: EndOfTurnListener): void {
-  endOfTurnWatches.set(session, { listener, detector: createEndOfTurnDetector(), hypothesis: '' });
+/** Watches the turn's uplink for a semantic end of turn with `detector`, a fresh one per turn. */
+export function watchEndOfTurn(session: SessionDto, detector: EndOfTurnDetector, listener: EndOfTurnListener): void {
+  endOfTurnWatches.set(session, { listener, detector, hypothesis: '' });
 }
 
 /** The watched turn's detector, for its audio_ms and silence_ms in the journal. */
@@ -74,6 +85,16 @@ export function endOfTurnEvidence(session: SessionDto, turnRef: string): EndOfTu
   return { sentAt: sent.sentAt, turnEndAt: sent.turnEndAt };
 }
 
+/** The device closed capture (turn_end): the watched turn's listener hears 'closed' with the stream's latest hypothesis,
+ *  so the speculative reply can start before the final lands. A no-op without a watched turn and an open stream. */
+export function notifyCaptureClosed(session: SessionDto): void {
+  const watch = endOfTurnWatches.get(session);
+  const stream = streams.get(session);
+  if (watch === undefined || stream === undefined || stream === 'failed') return;
+  watch.hypothesis = stream.hypothesis;
+  notifyEndOfTurn(watch, 'closed');
+}
+
 /** A listener that throws is ignored: the uplink and the turn must keep going. */
 function notifyEndOfTurn(watch: EndOfTurnWatch, event: EndOfTurnEvent): void {
   try {
@@ -97,6 +118,59 @@ function feedEndOfTurn(session: SessionDto, pcm: Uint8Array, hypothesis: string)
  *  The next stream, an abort or the finish drops it unfired. */
 export function watchSttHypothesis(session: SessionDto, onStable: (hypothesis: string) => void): void {
   watchers.set(session, onStable);
+}
+
+/** Feeds every changed hypothesis to `onPartial` while the person speaks (the stable-partial picture start,
+ *  I-42.1-lat-e). Unlike the one-shot recall, it keeps listening until the stream ends; a repeated hypothesis is not
+ *  fed again. The next stream, an abort or the finish drops it. Never at turn_end. */
+export function watchSttPartials(session: SessionDto, onPartial: (hypothesis: string) => void): void {
+  partialWatches.set(session, { onPartial, last: '' });
+}
+
+/** Drops the turn's partial listener (the picture watcher's own stop, or a start after the words were heard). */
+export function dropSttPartials(session: SessionDto): void {
+  partialWatches.delete(session);
+}
+
+/** A listener that throws is ignored: the uplink and the turn must keep going. */
+function feedPartials(session: SessionDto, hypothesis: string): void {
+  const watch = partialWatches.get(session);
+  const text = hypothesis.trim();
+  if (watch === undefined || text === '' || text === watch.last) return;
+  watch.last = text;
+  try {
+    watch.onPartial(text);
+  } catch {
+    // Best effort by design.
+  }
+}
+
+/** Sends the turn's changed hypothesis through `send` while it streams, at most every CAPTION_MIN_INTERVAL_MS. */
+export function watchSttCaptions(session: SessionDto, turnRef: string, send: (text: string) => void): void {
+  captionWatches.set(session, { turnRef, send, last: '', lastAt: 0, sent: 0 });
+}
+
+/** How many partial captions `turnRef` sent (0 for a turn that had none). */
+export function captionsSent(session: SessionDto, turnRef: string): number {
+  const watch = captionWatches.get(session);
+  return watch?.turnRef === turnRef ? watch.sent : 0;
+}
+
+/** A send that throws is ignored, like an end-of-turn listener: the uplink carries on. */
+function feedCaptions(session: SessionDto, hypothesis: string): void {
+  const watch = captionWatches.get(session);
+  const text = hypothesis.trim();
+  if (watch === undefined || text === '' || text === watch.last) return;
+  const now = Date.now();
+  if (watch.sent > 0 && now - watch.lastAt < CAPTION_MIN_INTERVAL_MS) return;
+  watch.last = text;
+  watch.lastAt = now;
+  watch.sent += 1;
+  try {
+    watch.send(text);
+  } catch {
+    // Best effort by design.
+  }
 }
 
 function checkHypothesis(session: SessionDto, stream: TranscriptStream): void {
@@ -125,6 +199,8 @@ export function pushSttStream(session: SessionDto, pcm: Uint8Array): void {
   if (stream === undefined || stream === 'failed') return;
   stream.push(pcm);
   checkHypothesis(session, stream);
+  feedPartials(session, stream.hypothesis);
+  feedCaptions(session, stream.hypothesis);
   feedEndOfTurn(session, pcm, stream.hypothesis);
 }
 
@@ -132,6 +208,7 @@ export function abortSttStream(session: SessionDto): void {
   const stream = streams.get(session);
   streams.delete(session);
   watchers.delete(session);
+  partialWatches.delete(session);
   const endOfTurn = endOfTurnWatches.get(session);
   endOfTurnWatches.delete(session);
   if (endOfTurn !== undefined) notifyEndOfTurn(endOfTurn, 'drop');
@@ -158,6 +235,7 @@ export async function finishSttStream(session: SessionDto, signal?: AbortSignal)
   const stream = streams.get(session);
   streams.delete(session);
   watchers.delete(session);
+  partialWatches.delete(session);
   endOfTurnWatches.delete(session);
   if (stream === undefined) return { fallback: 'disabled' };
   if (stream === 'failed') return { fallback: 'error' };

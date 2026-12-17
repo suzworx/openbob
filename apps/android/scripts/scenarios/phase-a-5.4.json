@@ -1,0 +1,75 @@
+{
+  "about": "Row 5.4: the Wi-Fi row (240, 624) asks the sum (2, 8), then opens the system's Wi-Fi panel over Bob (the log says wifi panel opened=true; on the Portal it may fall back to Portal settings). Back closes it and Bob is in front again.",
+  "steps": [
+    {
+      "msg": {
+        "type": "welcome",
+        "payload": {
+          "assistant_name": true,
+          "device": {
+            "name": "Bob"
+          }
+        }
+      }
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "tap": [
+        600,
+        20
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "sheet"
+    },
+    {
+      "tap": [
+        240, 624
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "wifi-asks"
+    },
+    {
+      "tap": [
+        640,
+        377
+      ]
+    },
+    {
+      "wait": 300
+    },
+    {
+      "tap": [
+        640,
+        545
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "over": "wifi-panel"
+    },
+    {
+      "key": "BACK"
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "back-from-panel"
+    }
+  ]
+}

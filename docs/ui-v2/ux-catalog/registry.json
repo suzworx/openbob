@@ -12,6 +12,7 @@
         "src/features/chat/chat-surface.tsx",
         "src/features/chat/conversation-nav.tsx",
         "src/features/devices/devices-page.tsx",
+        "src/features/devices/slideshow-folder.tsx",
         "src/features/integrations/google-accounts-section.tsx",
         "src/features/memory/delete-all-memories.tsx",
         "src/features/memory/memory-page.tsx",
@@ -21,7 +22,7 @@
         "src/features/spaces/spaces-page.tsx",
         "src/features/spaces/thread-reader.tsx"
       ],
-      "jsx": 17,
+      "jsx": 18,
       "names": [
         "AlertDialog"
       ]
@@ -32,6 +33,7 @@
         "src/app/page-width.ts",
         "src/app/shell.tsx",
         "src/features/account/account-delete-section.tsx",
+        "src/features/account/account-games-section.tsx",
         "src/features/account/account-page.tsx",
         "src/features/bob-apps/app-renderer.tsx",
         "src/features/bob-apps/app-view-image.tsx",
@@ -48,6 +50,7 @@
         "src/features/chat/group-chat-page.tsx",
         "src/features/chat/message-view.tsx",
         "src/features/devices/devices-page.tsx",
+        "src/features/devices/portal-control.tsx",
         "src/features/insights/insights-page.tsx",
         "src/features/integrations/integrations-page.tsx",
         "src/features/memory/memory-page.tsx",
@@ -69,9 +72,13 @@
       ]
     },
     "AspectRatio": {
-      "files": [],
-      "jsx": 0,
-      "names": []
+      "files": [
+        "src/features/devices/portal-control.tsx"
+      ],
+      "jsx": 1,
+      "names": [
+        "AspectRatio"
+      ]
     },
     "Avatar": {
       "files": [
@@ -114,6 +121,7 @@
       "files": [
         "src/app/shell.tsx",
         "src/features/account/account-delete-section.tsx",
+        "src/features/account/account-games-section.tsx",
         "src/features/account/account-page.tsx",
         "src/features/account/reset-page.tsx",
         "src/features/account/sign-in.tsx",
@@ -138,6 +146,7 @@
         "src/features/devices/device-recent.tsx",
         "src/features/devices/device-settings-groups.tsx",
         "src/features/devices/devices-page.tsx",
+        "src/features/devices/voice-phrases.tsx",
         "src/features/insights/insight-refresh.tsx",
         "src/features/insights/insights-page.tsx",
         "src/features/integrations/google-account-name-dialog.tsx",
@@ -174,7 +183,7 @@
         "src/features/tools/tool-controls.tsx",
         "src/features/usage/usage-section.tsx"
       ],
-      "jsx": 125,
+      "jsx": 129,
       "names": [
         "Banner"
       ]
@@ -205,6 +214,7 @@
         "src/app/page-width.ts",
         "src/app/shell.tsx",
         "src/features/account/account-delete-section.tsx",
+        "src/features/account/account-games-section.tsx",
         "src/features/account/account-page.tsx",
         "src/features/account/reset-page.tsx",
         "src/features/account/sign-in.tsx",
@@ -242,6 +252,8 @@
         "src/features/devices/devices-page.tsx",
         "src/features/devices/now-talking-card.tsx",
         "src/features/devices/pair-dialog.tsx",
+        "src/features/devices/portal-control.tsx",
+        "src/features/devices/slideshow-folder.tsx",
         "src/features/insights/insight-refresh.tsx",
         "src/features/insights/insights-page.tsx",
         "src/features/integrations/google-account-name-dialog.tsx",
@@ -282,7 +294,7 @@
         "src/features/voice/spoken-reply-player.tsx",
         "src/features/voice/voice-mode-bar.tsx"
       ],
-      "jsx": 289,
+      "jsx": 294,
       "names": [
         "Button"
       ]
@@ -348,7 +360,7 @@
         "src/features/chat/tool-calls.ts",
         "src/features/spaces/thread-reader.tsx"
       ],
-      "jsx": 30,
+      "jsx": 31,
       "names": [
         "ChatComposer",
         "ChatComposerDrawer",
@@ -365,6 +377,7 @@
     },
     "CheckboxInput": {
       "files": [
+        "src/features/account/account-games-section.tsx",
         "src/features/bob-apps/app-refresh.tsx",
         "src/features/bob-apps/app-renderer.tsx",
         "src/features/bob-apps/record-editor.tsx",
@@ -373,17 +386,18 @@
         "src/features/productivity/tasks-panel.tsx",
         "src/features/routines/routine-form.tsx"
       ],
-      "jsx": 10,
+      "jsx": 11,
       "names": [
         "CheckboxInput"
       ]
     },
     "CheckboxList": {
       "files": [
+        "src/features/devices/device-settings-groups.tsx",
         "src/features/integrations/google-consent-dialog.tsx",
         "src/features/productivity/reminder-dialog.tsx"
       ],
-      "jsx": 5,
+      "jsx": 7,
       "names": [
         "CheckboxList",
         "CheckboxListItem"
@@ -410,9 +424,10 @@
     },
     "CodeBlock": {
       "files": [
-        "src/features/chat/rich-markdown.tsx"
+        "src/features/chat/rich-markdown.tsx",
+        "src/features/devices/portal-control.tsx"
       ],
-      "jsx": 1,
+      "jsx": 2,
       "names": [
         "CodeBlock"
       ]
@@ -561,6 +576,8 @@
         "src/features/bob-apps/bob-apps-page.tsx",
         "src/features/devices/conversation-picker.tsx",
         "src/features/devices/devices-page.tsx",
+        "src/features/devices/slideshow-folder.tsx",
+        "src/features/devices/voice-phrases.tsx",
         "src/features/insights/insights-page.tsx",
         "src/features/integrations/google-accounts-section.tsx",
         "src/features/memory/memory-page.tsx",
@@ -577,7 +594,7 @@
         "src/features/timeline/timeline-page.tsx",
         "src/features/usage/usage-section.tsx"
       ],
-      "jsx": 31,
+      "jsx": 33,
       "names": [
         "EmptyState"
       ]
@@ -604,7 +621,7 @@
         "src/features/devices/device-settings-groups.tsx",
         "src/features/productivity/reminder-dialog.tsx"
       ],
-      "jsx": 5,
+      "jsx": 8,
       "names": [
         "FormLayout"
       ]
@@ -661,6 +678,9 @@
         "src/features/devices/device-settings-groups.tsx",
         "src/features/devices/devices-page.tsx",
         "src/features/devices/pair-dialog.tsx",
+        "src/features/devices/portal-control.tsx",
+        "src/features/devices/slideshow-folder.tsx",
+        "src/features/devices/voice-phrases.tsx",
         "src/features/integrations/google-accounts-section.tsx",
         "src/features/memory/delete-all-memories.tsx",
         "src/features/memory/memory-page.tsx",
@@ -690,7 +710,7 @@
         "src/features/voice/spoken-reply-player.tsx",
         "src/features/voice/voice-mode-bar.tsx"
       ],
-      "jsx": 152,
+      "jsx": 162,
       "names": [
         "HStack"
       ]
@@ -716,6 +736,8 @@
         "src/features/chat/chat-surface.tsx",
         "src/features/chat/group-chat-invite-page.tsx",
         "src/features/devices/devices-page.tsx",
+        "src/features/devices/portal-control.tsx",
+        "src/features/devices/voice-phrases.tsx",
         "src/features/integrations/google-accounts-section.tsx",
         "src/features/metrics/metrics-cards.tsx",
         "src/features/notifications/notifications-bell.tsx",
@@ -732,7 +754,7 @@
         "src/features/timeline/timeline-page.tsx",
         "src/features/tools/tool-controls.tsx"
       ],
-      "jsx": 63,
+      "jsx": 71,
       "names": [
         "Heading"
       ]
@@ -760,6 +782,7 @@
         "src/features/devices/device-recent.tsx",
         "src/features/devices/devices-page.tsx",
         "src/features/devices/now-talking-card.tsx",
+        "src/features/devices/portal-control.tsx",
         "src/features/integrations/google-accounts-section.tsx",
         "src/features/memory/memory-page.tsx",
         "src/features/notifications/notifications-bell.tsx",
@@ -778,7 +801,7 @@
         "src/features/voice/spoken-reply-player.tsx",
         "src/features/voice/voice-mode-bar.tsx"
       ],
-      "jsx": 90,
+      "jsx": 92,
       "names": [
         "Icon"
       ]
@@ -898,7 +921,8 @@
     },
     "Lightbox": {
       "files": [
-        "src/features/bob-apps/prepared-image.tsx"
+        "src/features/bob-apps/prepared-image.tsx",
+        "src/features/chat/message-view.tsx"
       ],
       "jsx": 1,
       "names": [
@@ -921,6 +945,7 @@
     "List": {
       "files": [
         "src/app/grouped-list.tsx",
+        "src/features/account/account-games-section.tsx",
         "src/features/account/account-page.tsx",
         "src/features/bob-apps/app-refresh.tsx",
         "src/features/bob-apps/app-renderer.tsx",
@@ -931,6 +956,9 @@
         "src/features/devices/device-recent.tsx",
         "src/features/devices/devices-page.tsx",
         "src/features/devices/now-talking-card.tsx",
+        "src/features/devices/portal-control.tsx",
+        "src/features/devices/slideshow-folder.tsx",
+        "src/features/devices/voice-phrases.tsx",
         "src/features/integrations/google-accounts-section.tsx",
         "src/features/integrations/google-agenda-row.tsx",
         "src/features/memory/memory-page.tsx",
@@ -949,7 +977,7 @@
         "src/features/spaces/thread-panel.tsx",
         "src/features/timeline/timeline-page.tsx"
       ],
-      "jsx": 74,
+      "jsx": 85,
       "names": [
         "List",
         "ListItem"
@@ -969,9 +997,10 @@
         "src/features/admin/account-management.tsx",
         "src/features/admin/waitlist-management.tsx",
         "src/features/devices/devices-page.tsx",
+        "src/features/devices/portal-control.tsx",
         "src/features/usage/usage-section.tsx"
       ],
-      "jsx": 23,
+      "jsx": 37,
       "names": [
         "MetadataList",
         "MetadataListItem"
@@ -1039,10 +1068,11 @@
     },
     "NumberInput": {
       "files": [
+        "src/features/account/account-games-section.tsx",
         "src/features/bob-apps/record-editor.tsx",
         "src/features/productivity/reminder-dialog.tsx"
       ],
-      "jsx": 2,
+      "jsx": 3,
       "names": [
         "NumberInput"
       ]
@@ -1082,9 +1112,13 @@
       "names": []
     },
     "ProgressBar": {
-      "files": [],
-      "jsx": 0,
-      "names": []
+      "files": [
+        "src/features/devices/portal-control.tsx"
+      ],
+      "jsx": 1,
+      "names": [
+        "ProgressBar"
+      ]
     },
     "RadioList": {
       "files": [
@@ -1118,6 +1152,8 @@
         "src/features/account/account-page.tsx",
         "src/features/chat/chat-landing.tsx",
         "src/features/devices/devices-page.tsx",
+        "src/features/devices/portal-control.tsx",
+        "src/features/devices/voice-phrases.tsx",
         "src/features/memory/memory-page.tsx",
         "src/features/notifications/notifications-bell.tsx",
         "src/features/productivity/agenda-panel.tsx",
@@ -1128,7 +1164,7 @@
         "src/features/spaces/thread-reader.tsx",
         "src/features/timeline/timeline-page.tsx"
       ],
-      "jsx": 19,
+      "jsx": 21,
       "names": [
         "Section"
       ]
@@ -1157,12 +1193,14 @@
     },
     "Selector": {
       "files": [
+        "src/features/account/account-games-section.tsx",
         "src/features/admin/waitlist-management.tsx",
         "src/features/bob-apps/app-refresh.tsx",
         "src/features/bob-apps/marketing-workspace.tsx",
         "src/features/devices/conversation-picker.tsx",
         "src/features/devices/device-settings-groups.tsx",
         "src/features/devices/devices-page.tsx",
+        "src/features/devices/slideshow-folder.tsx",
         "src/features/insights/insight-refresh.tsx",
         "src/features/productivity/event-dialog.tsx",
         "src/features/productivity/event-people.tsx",
@@ -1174,7 +1212,7 @@
         "src/features/spaces/members-panel.tsx",
         "src/features/timeline/timeline-page.tsx"
       ],
-      "jsx": 23,
+      "jsx": 30,
       "names": [
         "Selector"
       ]
@@ -1201,6 +1239,7 @@
     "Skeleton": {
       "files": [
         "src/app/shell.tsx",
+        "src/features/account/account-games-section.tsx",
         "src/features/admin/account-management.tsx",
         "src/features/admin/admin-page.tsx",
         "src/features/admin/waitlist-management.tsx",
@@ -1208,6 +1247,8 @@
         "src/features/chat/conversation-nav.tsx",
         "src/features/devices/device-recent.tsx",
         "src/features/devices/devices-page.tsx",
+        "src/features/devices/portal-control.tsx",
+        "src/features/devices/voice-phrases.tsx",
         "src/features/integrations/google-accounts-section.tsx",
         "src/features/memory/memory-page.tsx",
         "src/features/metrics/metrics-page.tsx",
@@ -1224,16 +1265,17 @@
         "src/features/tools/tool-controls.tsx",
         "src/features/usage/usage-section.tsx"
       ],
-      "jsx": 34,
+      "jsx": 38,
       "names": [
         "Skeleton"
       ]
     },
     "Slider": {
       "files": [
-        "src/features/devices/device-settings-groups.tsx"
+        "src/features/devices/device-settings-groups.tsx",
+        "src/features/devices/portal-control.tsx"
       ],
-      "jsx": 1,
+      "jsx": 2,
       "names": [
         "Slider"
       ]
@@ -1264,6 +1306,7 @@
         "src/features/chat/command-palette.tsx",
         "src/features/devices/device-header-control.tsx",
         "src/features/devices/devices-page.tsx",
+        "src/features/devices/portal-control.tsx",
         "src/features/integrations/google-accounts-section.tsx",
         "src/features/memory/memory-page.tsx",
         "src/features/metrics/metrics-page.tsx",
@@ -1278,7 +1321,7 @@
         "src/features/spaces/thread-panel.tsx",
         "src/features/timeline/timeline-page.tsx"
       ],
-      "jsx": 44,
+      "jsx": 45,
       "names": [
         "Stack",
         "StackItem"
@@ -1289,13 +1332,14 @@
         "src/app/shell.tsx",
         "src/features/devices/device-settings-groups.tsx",
         "src/features/devices/devices-page.tsx",
+        "src/features/devices/portal-control.tsx",
         "src/features/integrations/google-accounts-section.tsx",
         "src/features/notifications/notifications-bell.tsx",
         "src/features/productivity/agenda-panel.tsx",
         "src/features/productivity/task-row-menu.tsx",
         "src/features/voice/voice-mode-bar.tsx"
       ],
-      "jsx": 8,
+      "jsx": 9,
       "names": [
         "StatusDot"
       ]
@@ -1307,13 +1351,16 @@
     },
     "Switch": {
       "files": [
+        "src/features/account/account-games-section.tsx",
+        "src/features/devices/device-settings-groups.tsx",
+        "src/features/devices/voice-phrases.tsx",
         "src/features/notifications/notification-settings.tsx",
         "src/features/productivity/event-dialog.tsx",
         "src/features/productivity/notes-panel.tsx",
         "src/features/productivity/task-edit-dialog.tsx",
         "src/features/tools/tool-controls.tsx"
       ],
-      "jsx": 9,
+      "jsx": 13,
       "names": [
         "Switch"
       ]
@@ -1352,6 +1399,7 @@
         "src/app/page-width.ts",
         "src/app/shell.tsx",
         "src/features/account/account-delete-section.tsx",
+        "src/features/account/account-games-section.tsx",
         "src/features/account/account-page.tsx",
         "src/features/account/reset-page.tsx",
         "src/features/account/sign-in.tsx",
@@ -1383,6 +1431,9 @@
         "src/features/devices/device-settings-groups.tsx",
         "src/features/devices/devices-page.tsx",
         "src/features/devices/pair-dialog.tsx",
+        "src/features/devices/portal-control.tsx",
+        "src/features/devices/slideshow-folder.tsx",
+        "src/features/devices/voice-phrases.tsx",
         "src/features/insights/insight-refresh.tsx",
         "src/features/insights/insights-page.tsx",
         "src/features/integrations/google-accounts-section.tsx",
@@ -1426,7 +1477,7 @@
         "src/features/voice/spoken-reply-player.tsx",
         "src/features/voice/voice-mode-bar.tsx"
       ],
-      "jsx": 296,
+      "jsx": 314,
       "names": [
         "Text"
       ]
@@ -1466,6 +1517,8 @@
         "src/features/devices/device-quick-actions.tsx",
         "src/features/devices/devices-page.tsx",
         "src/features/devices/pair-dialog.tsx",
+        "src/features/devices/slideshow-folder.tsx",
+        "src/features/devices/voice-phrases.tsx",
         "src/features/integrations/google-account-name-dialog.tsx",
         "src/features/memory/memory-page.tsx",
         "src/features/productivity/event-dialog.tsx",
@@ -1480,7 +1533,7 @@
         "src/features/spaces/thread-panel.tsx",
         "src/features/tools/tool-controls.tsx"
       ],
-      "jsx": 46,
+      "jsx": 48,
       "names": [
         "TextInput"
       ]
@@ -1498,12 +1551,13 @@
     },
     "TimeInput": {
       "files": [
+        "src/features/account/account-games-section.tsx",
         "src/features/bob-apps/app-refresh.tsx",
         "src/features/productivity/reminder-dialog.tsx",
         "src/features/productivity/task-edit-dialog.tsx",
         "src/features/routines/routine-form.tsx"
       ],
-      "jsx": 5,
+      "jsx": 7,
       "names": [
         "TimeInput"
       ]
@@ -1516,6 +1570,7 @@
         "src/features/devices/device-recent.tsx",
         "src/features/devices/devices-page.tsx",
         "src/features/devices/now-talking-card.tsx",
+        "src/features/devices/portal-control.tsx",
         "src/features/integrations/google-agenda-row.tsx",
         "src/features/memory/memory-page.tsx",
         "src/features/notifications/notifications-bell.tsx",
@@ -1527,7 +1582,7 @@
         "src/features/spaces/thread-panel.tsx",
         "src/features/spaces/thread-reader.tsx"
       ],
-      "jsx": 29,
+      "jsx": 32,
       "names": [
         "Timestamp"
       ]
@@ -1547,6 +1602,9 @@
         "src/features/devices/device-quick-actions.tsx",
         "src/features/devices/device-settings-groups.tsx",
         "src/features/devices/devices-page.tsx",
+        "src/features/devices/portal-control.tsx",
+        "src/features/devices/slideshow-folder.tsx",
+        "src/features/devices/voice-phrases.tsx",
         "src/features/integrations/google-accounts-section.tsx",
         "src/features/memory/delete-all-memories.tsx",
         "src/features/memory/memory-page.tsx",
@@ -1579,6 +1637,7 @@
         "src/features/chat/composer.tsx",
         "src/features/chat/message-view.tsx",
         "src/features/devices/device-header-control.tsx",
+        "src/features/devices/voice-phrases.tsx",
         "src/features/integrations/google-accounts-section.tsx",
         "src/features/memory/memory-page.tsx",
         "src/features/productivity/notes-panel.tsx",
@@ -1587,7 +1646,7 @@
         "src/features/spaces/members-panel.tsx",
         "src/features/spaces/space-header.tsx"
       ],
-      "jsx": 15,
+      "jsx": 16,
       "names": [
         "Token"
       ]
@@ -1638,6 +1697,7 @@
         "src/app/grouped-list.tsx",
         "src/app/shell.tsx",
         "src/features/account/account-delete-section.tsx",
+        "src/features/account/account-games-section.tsx",
         "src/features/account/account-page.tsx",
         "src/features/account/reset-page.tsx",
         "src/features/account/sign-in.tsx",
@@ -1670,6 +1730,8 @@
         "src/features/devices/device-settings-groups.tsx",
         "src/features/devices/devices-page.tsx",
         "src/features/devices/pair-dialog.tsx",
+        "src/features/devices/portal-control.tsx",
+        "src/features/devices/voice-phrases.tsx",
         "src/features/insights/insight-refresh.tsx",
         "src/features/insights/insights-page.tsx",
         "src/features/integrations/google-account-name-dialog.tsx",
@@ -1716,7 +1778,7 @@
         "src/features/tools/tools-page.tsx",
         "src/features/usage/usage-section.tsx"
       ],
-      "jsx": 249,
+      "jsx": 265,
       "names": [
         "VStack"
       ]
@@ -2007,9 +2069,33 @@
       ]
     },
     {
+      "name": "GamesSettingsSection",
+      "file": "src/features/account/account-games-section.tsx",
+      "line": 69,
+      "lines": 216,
+      "exported": true,
+      "astryx": [
+        "Banner",
+        "Button",
+        "CheckboxInput",
+        "List",
+        "NumberInput",
+        "Selector",
+        "Skeleton",
+        "Switch",
+        "Text",
+        "TimeInput",
+        "VStack"
+      ],
+      "local": [],
+      "renderedBy": [
+        "SettingsPage (src/features/account/account-page.tsx)"
+      ]
+    },
+    {
       "name": "InfoRow",
       "file": "src/features/account/account-page.tsx",
-      "line": 98,
+      "line": 99,
       "lines": 48,
       "exported": false,
       "astryx": [
@@ -2029,7 +2115,7 @@
     {
       "name": "ExpandableRow",
       "file": "src/features/account/account-page.tsx",
-      "line": 149,
+      "line": 150,
       "lines": 67,
       "exported": false,
       "astryx": [
@@ -2050,7 +2136,7 @@
     {
       "name": "ProfileSection",
       "file": "src/features/account/account-page.tsx",
-      "line": 217,
+      "line": 218,
       "lines": 75,
       "exported": false,
       "astryx": [
@@ -2068,7 +2154,7 @@
     {
       "name": "TimeZoneSection",
       "file": "src/features/account/account-page.tsx",
-      "line": 293,
+      "line": 294,
       "lines": 72,
       "exported": false,
       "astryx": [
@@ -2086,7 +2172,7 @@
     {
       "name": "SignInSecuritySection",
       "file": "src/features/account/account-page.tsx",
-      "line": 366,
+      "line": 367,
       "lines": 90,
       "exported": false,
       "astryx": [
@@ -2104,7 +2190,7 @@
     {
       "name": "ExportSection",
       "file": "src/features/account/account-page.tsx",
-      "line": 477,
+      "line": 478,
       "lines": 30,
       "exported": false,
       "astryx": [
@@ -2122,7 +2208,7 @@
     {
       "name": "SettingsSection",
       "file": "src/features/account/account-page.tsx",
-      "line": 535,
+      "line": 536,
       "lines": 50,
       "exported": false,
       "astryx": [
@@ -2141,7 +2227,7 @@
     {
       "name": "RetryBanner",
       "file": "src/features/account/account-page.tsx",
-      "line": 587,
+      "line": 588,
       "lines": 3,
       "exported": false,
       "astryx": [
@@ -2159,8 +2245,8 @@
     {
       "name": "SettingsPage",
       "file": "src/features/account/account-page.tsx",
-      "line": 602,
-      "lines": 73,
+      "line": 603,
+      "lines": 76,
       "exported": true,
       "astryx": [
         "Layout",
@@ -2173,6 +2259,7 @@
         "DeleteAccountSection",
         "DeleteAllMemoriesSection",
         "ExportSection",
+        "GamesSettingsSection",
         "InfoRow",
         "NotificationSettingsSection",
         "PageTitle",
@@ -3906,7 +3993,7 @@
     {
       "name": "OriginNote",
       "file": "src/features/chat/message-view.tsx",
-      "line": 102,
+      "line": 104,
       "lines": 6,
       "exported": false,
       "astryx": [
@@ -3921,7 +4008,7 @@
     {
       "name": "SentTime",
       "file": "src/features/chat/message-view.tsx",
-      "line": 119,
+      "line": 121,
       "lines": 4,
       "exported": false,
       "astryx": [
@@ -3935,7 +4022,7 @@
     {
       "name": "WeekReady",
       "file": "src/features/chat/message-view.tsx",
-      "line": 165,
+      "line": 172,
       "lines": 4,
       "exported": false,
       "astryx": [
@@ -3949,7 +4036,7 @@
     {
       "name": "ResourceChips",
       "file": "src/features/chat/message-view.tsx",
-      "line": 187,
+      "line": 194,
       "lines": 33,
       "exported": false,
       "astryx": [
@@ -3966,7 +4053,7 @@
     {
       "name": "AssistantAvatar",
       "file": "src/features/chat/message-view.tsx",
-      "line": 227,
+      "line": 234,
       "lines": 3,
       "exported": true,
       "astryx": [
@@ -3982,7 +4069,7 @@
     {
       "name": "MessageBubble",
       "file": "src/features/chat/message-view.tsx",
-      "line": 238,
+      "line": 245,
       "lines": 51,
       "exported": true,
       "astryx": [
@@ -4002,7 +4089,7 @@
     {
       "name": "ThinkingMessage",
       "file": "src/features/chat/message-view.tsx",
-      "line": 290,
+      "line": 297,
       "lines": 13,
       "exported": true,
       "astryx": [
@@ -4024,8 +4111,8 @@
     {
       "name": "Attachments",
       "file": "src/features/chat/message-view.tsx",
-      "line": 309,
-      "lines": 23,
+      "line": 317,
+      "lines": 31,
       "exported": false,
       "astryx": [
         "HStack",
@@ -4041,7 +4128,7 @@
     {
       "name": "UserMessageView",
       "file": "src/features/chat/message-view.tsx",
-      "line": 346,
+      "line": 362,
       "lines": 150,
       "exported": false,
       "astryx": [
@@ -4068,8 +4155,8 @@
     {
       "name": "AssistantMessageView",
       "file": "src/features/chat/message-view.tsx",
-      "line": 625,
-      "lines": 60,
+      "line": 653,
+      "lines": 61,
       "exported": false,
       "astryx": [
         "Chat",
@@ -4089,7 +4176,7 @@
     {
       "name": "MessageView",
       "file": "src/features/chat/message-view.tsx",
-      "line": 694,
+      "line": 723,
       "lines": 57,
       "exported": true,
       "astryx": [],
@@ -4413,7 +4500,7 @@
     {
       "name": "SettingsStatus",
       "file": "src/features/devices/device-settings-groups.tsx",
-      "line": 70,
+      "line": 135,
       "lines": 17,
       "exported": false,
       "astryx": [
@@ -4429,7 +4516,7 @@
     {
       "name": "GroupRow",
       "file": "src/features/devices/device-settings-groups.tsx",
-      "line": 89,
+      "line": 154,
       "lines": 8,
       "exported": false,
       "astryx": [
@@ -4444,7 +4531,7 @@
     {
       "name": "Group",
       "file": "src/features/devices/device-settings-groups.tsx",
-      "line": 100,
+      "line": 165,
       "lines": 7,
       "exported": false,
       "astryx": [
@@ -4454,14 +4541,16 @@
         "GroupRow"
       ],
       "renderedBy": [
-        "DeviceSettingsGroups (src/features/devices/device-settings-groups.tsx)"
+        "DeviceSettingsGroups (src/features/devices/device-settings-groups.tsx)",
+        "ListeningGroup (src/features/devices/device-settings-groups.tsx)",
+        "SlideshowGroup (src/features/devices/device-settings-groups.tsx)"
       ]
     },
     {
       "name": "DeviceSettingsGroups",
       "file": "src/features/devices/device-settings-groups.tsx",
-      "line": 195,
-      "lines": 77,
+      "line": 260,
+      "lines": 107,
       "exported": true,
       "astryx": [
         "Banner",
@@ -4474,16 +4563,55 @@
       ],
       "local": [
         "Group",
-        "SettingsStatus"
+        "ListeningGroup",
+        "SettingsStatus",
+        "SlideshowGroup"
       ],
       "renderedBy": [
         "DeviceDetail (src/features/devices/devices-page.tsx)"
       ]
     },
     {
+      "name": "SlideshowGroup",
+      "file": "src/features/devices/device-settings-groups.tsx",
+      "line": 373,
+      "lines": 52,
+      "exported": false,
+      "astryx": [
+        "CheckboxList",
+        "FormLayout",
+        "Selector",
+        "Switch"
+      ],
+      "local": [
+        "Group",
+        "SlideshowFolder"
+      ],
+      "renderedBy": [
+        "DeviceSettingsGroups (src/features/devices/device-settings-groups.tsx)"
+      ]
+    },
+    {
+      "name": "ListeningGroup",
+      "file": "src/features/devices/device-settings-groups.tsx",
+      "line": 429,
+      "lines": 26,
+      "exported": false,
+      "astryx": [
+        "FormLayout",
+        "Selector"
+      ],
+      "local": [
+        "Group"
+      ],
+      "renderedBy": [
+        "DeviceSettingsGroups (src/features/devices/device-settings-groups.tsx)"
+      ]
+    },
+    {
       "name": "StatusLine",
       "file": "src/features/devices/devices-page.tsx",
-      "line": 66,
+      "line": 70,
       "lines": 13,
       "exported": false,
       "astryx": [
@@ -4498,7 +4626,7 @@
     {
       "name": "Dot",
       "file": "src/features/devices/devices-page.tsx",
-      "line": 81,
+      "line": 85,
       "lines": 4,
       "exported": false,
       "astryx": [
@@ -4513,7 +4641,7 @@
     {
       "name": "DeviceMenu",
       "file": "src/features/devices/devices-page.tsx",
-      "line": 89,
+      "line": 93,
       "lines": 17,
       "exported": false,
       "astryx": [
@@ -4528,7 +4656,7 @@
     {
       "name": "DeviceListRow",
       "file": "src/features/devices/devices-page.tsx",
-      "line": 107,
+      "line": 111,
       "lines": 12,
       "exported": false,
       "astryx": [
@@ -4546,7 +4674,7 @@
     {
       "name": "ListSkeleton",
       "file": "src/features/devices/devices-page.tsx",
-      "line": 120,
+      "line": 124,
       "lines": 8,
       "exported": false,
       "astryx": [
@@ -4561,7 +4689,7 @@
     {
       "name": "RenameDialog",
       "file": "src/features/devices/devices-page.tsx",
-      "line": 130,
+      "line": 134,
       "lines": 53,
       "exported": false,
       "astryx": [
@@ -4579,7 +4707,7 @@
     {
       "name": "RemoveDialog",
       "file": "src/features/devices/devices-page.tsx",
-      "line": 185,
+      "line": 189,
       "lines": 32,
       "exported": false,
       "astryx": [
@@ -4593,8 +4721,8 @@
     {
       "name": "DeviceDetail",
       "file": "src/features/devices/devices-page.tsx",
-      "line": 258,
-      "lines": 105,
+      "line": 262,
+      "lines": 108,
       "exported": false,
       "astryx": [
         "HStack",
@@ -4617,7 +4745,9 @@
         "DeviceSettingsGroups",
         "Dot",
         "NowTalkingCard",
-        "StatusLine"
+        "PortalControl",
+        "StatusLine",
+        "VoicePhrases"
       ],
       "renderedBy": [
         "DevicesPage (src/features/devices/devices-page.tsx)"
@@ -4626,7 +4756,7 @@
     {
       "name": "DevicesDialogs",
       "file": "src/features/devices/devices-page.tsx",
-      "line": 383,
+      "line": 390,
       "lines": 42,
       "exported": false,
       "astryx": [],
@@ -4642,7 +4772,7 @@
     {
       "name": "ListHeader",
       "file": "src/features/devices/devices-page.tsx",
-      "line": 426,
+      "line": 433,
       "lines": 20,
       "exported": false,
       "astryx": [
@@ -4663,7 +4793,7 @@
     {
       "name": "ListBody",
       "file": "src/features/devices/devices-page.tsx",
-      "line": 458,
+      "line": 465,
       "lines": 42,
       "exported": false,
       "astryx": [
@@ -4684,7 +4814,7 @@
     {
       "name": "DevicesPage",
       "file": "src/features/devices/devices-page.tsx",
-      "line": 505,
+      "line": 512,
       "lines": 80,
       "exported": true,
       "astryx": [
@@ -4750,6 +4880,268 @@
       "local": [],
       "renderedBy": [
         "DevicesDialogs (src/features/devices/devices-page.tsx)"
+      ]
+    },
+    {
+      "name": "CommandButton",
+      "file": "src/features/devices/portal-control.tsx",
+      "line": 189,
+      "lines": 18,
+      "exported": false,
+      "astryx": [
+        "Button",
+        "Icon"
+      ],
+      "local": [],
+      "renderedBy": [
+        "Commands (src/features/devices/portal-control.tsx)",
+        "Diagnostics (src/features/devices/portal-control.tsx)",
+        "Logs (src/features/devices/portal-control.tsx)",
+        "Mirror (src/features/devices/portal-control.tsx)",
+        "Updates (src/features/devices/portal-control.tsx)"
+      ]
+    },
+    {
+      "name": "StatusFacts",
+      "file": "src/features/devices/portal-control.tsx",
+      "line": 216,
+      "lines": 23,
+      "exported": false,
+      "astryx": [
+        "HStack",
+        "MetadataList",
+        "StatusDot",
+        "Text",
+        "Timestamp"
+      ],
+      "local": [],
+      "renderedBy": [
+        "ControlPanel (src/features/devices/portal-control.tsx)"
+      ]
+    },
+    {
+      "name": "Commands",
+      "file": "src/features/devices/portal-control.tsx",
+      "line": 258,
+      "lines": 44,
+      "exported": false,
+      "astryx": [
+        "HStack",
+        "Heading",
+        "Slider",
+        "Stack",
+        "VStack"
+      ],
+      "local": [
+        "CommandButton"
+      ],
+      "renderedBy": [
+        "ControlPanel (src/features/devices/portal-control.tsx)"
+      ]
+    },
+    {
+      "name": "Mirror",
+      "file": "src/features/devices/portal-control.tsx",
+      "line": 381,
+      "lines": 20,
+      "exported": false,
+      "astryx": [
+        "AspectRatio",
+        "HStack",
+        "Heading",
+        "Skeleton",
+        "Text",
+        "VStack"
+      ],
+      "local": [
+        "CommandButton"
+      ],
+      "renderedBy": [
+        "ControlPanel (src/features/devices/portal-control.tsx)"
+      ]
+    },
+    {
+      "name": "Updates",
+      "file": "src/features/devices/portal-control.tsx",
+      "line": 446,
+      "lines": 24,
+      "exported": false,
+      "astryx": [
+        "HStack",
+        "Heading",
+        "MetadataList",
+        "ProgressBar",
+        "Text",
+        "VStack"
+      ],
+      "local": [
+        "CommandButton"
+      ],
+      "renderedBy": [
+        "ControlPanel (src/features/devices/portal-control.tsx)"
+      ]
+    },
+    {
+      "name": "Logs",
+      "file": "src/features/devices/portal-control.tsx",
+      "line": 561,
+      "lines": 22,
+      "exported": false,
+      "astryx": [
+        "CodeBlock",
+        "HStack",
+        "Heading",
+        "Text",
+        "VStack"
+      ],
+      "local": [
+        "CommandButton"
+      ],
+      "renderedBy": [
+        "ControlPanel (src/features/devices/portal-control.tsx)"
+      ]
+    },
+    {
+      "name": "Diagnostics",
+      "file": "src/features/devices/portal-control.tsx",
+      "line": 592,
+      "lines": 39,
+      "exported": false,
+      "astryx": [
+        "Button",
+        "HStack",
+        "Heading",
+        "Icon",
+        "Text",
+        "Timestamp",
+        "VStack"
+      ],
+      "local": [
+        "CommandButton"
+      ],
+      "renderedBy": [
+        "ControlPanel (src/features/devices/portal-control.tsx)"
+      ]
+    },
+    {
+      "name": "Crashes",
+      "file": "src/features/devices/portal-control.tsx",
+      "line": 634,
+      "lines": 25,
+      "exported": false,
+      "astryx": [
+        "Heading",
+        "List",
+        "Text",
+        "Timestamp",
+        "VStack"
+      ],
+      "local": [],
+      "renderedBy": [
+        "ControlPanel (src/features/devices/portal-control.tsx)"
+      ]
+    },
+    {
+      "name": "ControlPanel",
+      "file": "src/features/devices/portal-control.tsx",
+      "line": 662,
+      "lines": 24,
+      "exported": false,
+      "astryx": [
+        "Text",
+        "VStack"
+      ],
+      "local": [
+        "Commands",
+        "Crashes",
+        "Diagnostics",
+        "Logs",
+        "Mirror",
+        "StatusFacts",
+        "Updates"
+      ],
+      "renderedBy": [
+        "RemoteControl (src/features/devices/portal-control.tsx)"
+      ]
+    },
+    {
+      "name": "RemoteControl",
+      "file": "src/features/devices/portal-control.tsx",
+      "line": 688,
+      "lines": 17,
+      "exported": false,
+      "astryx": [
+        "Heading",
+        "Section",
+        "Skeleton",
+        "Text",
+        "VStack"
+      ],
+      "local": [
+        "ControlPanel"
+      ],
+      "renderedBy": [
+        "PortalControl (src/features/devices/portal-control.tsx)"
+      ]
+    },
+    {
+      "name": "PortalControl",
+      "file": "src/features/devices/portal-control.tsx",
+      "line": 707,
+      "lines": 3,
+      "exported": true,
+      "astryx": [],
+      "local": [
+        "RemoteControl"
+      ],
+      "renderedBy": [
+        "DeviceDetail (src/features/devices/devices-page.tsx)"
+      ]
+    },
+    {
+      "name": "SlideshowFolder",
+      "file": "src/features/devices/slideshow-folder.tsx",
+      "line": 37,
+      "lines": 140,
+      "exported": true,
+      "astryx": [
+        "AlertDialog",
+        "Button",
+        "EmptyState",
+        "HStack",
+        "List",
+        "Selector",
+        "Text",
+        "TextInput"
+      ],
+      "local": [],
+      "renderedBy": [
+        "SlideshowGroup (src/features/devices/device-settings-groups.tsx)"
+      ]
+    },
+    {
+      "name": "VoicePhrases",
+      "file": "src/features/devices/voice-phrases.tsx",
+      "line": 44,
+      "lines": 124,
+      "exported": true,
+      "astryx": [
+        "Banner",
+        "EmptyState",
+        "HStack",
+        "Heading",
+        "List",
+        "Section",
+        "Skeleton",
+        "Switch",
+        "Text",
+        "TextInput",
+        "Token",
+        "VStack"
+      ],
+      "local": [],
+      "renderedBy": [
+        "DeviceDetail (src/features/devices/devices-page.tsx)"
       ]
     },
     {
@@ -5160,8 +5552,8 @@
     {
       "name": "MemoryPage",
       "file": "src/features/memory/memory-page.tsx",
-      "line": 425,
-      "lines": 205,
+      "line": 442,
+      "lines": 211,
       "exported": true,
       "astryx": [
         "AlertDialog",

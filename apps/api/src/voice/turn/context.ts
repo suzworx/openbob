@@ -4,14 +4,16 @@ import {
   type ChatMessage,
   type SessionDto,
 } from '../protocol.ts';
-import { sessionUserId, type DeviceSession } from '../session-handlers.ts';
+import { sessionUserId } from '../turn-core.ts';
 import { loadCardputerHistory, loadDeviceThreadHistory, type PreparedDeviceTurn } from '../cardputer-conversation.ts';
 import { getConversationScope, isSharedConversation, type ConversationScope } from '../../conversations/scope.ts';
 import type { Db } from '../../platform/db/db.ts';
 import { getAccountTimeZone } from '../../devices/settings-store.ts';
 import { allowsPersonalMemory, type MemoryExtractionWorker } from '../../memory/extract.ts';
 import { memoryAvailable } from '../../memory/available.ts';
+import { guestTurn, sessionChat } from '../../turn/guest.ts';
 import type { TurnDeps } from './deps.ts';
+import type { GameTurnState } from '../game-tools.ts';
 
 // The memory embedder adapter is shared with the web chat turn (turn/tool-wiring.ts).
 export { memoryEmbedderDep } from '../../turn/tool-wiring.ts';
@@ -24,9 +26,10 @@ export function sharedTurn(session: SessionDto, memory: TurnMemoryContext | null
 
 /** Whether this turn reads and feeds personal memory: memory is on and
  *  the conversation's space kind allows it. With no scope (nothing pinned, or
- *  gone) a lost thread stays shared, so it reads and feeds nothing. */
+ *  gone) a lost thread stays shared, so it reads and feeds nothing. A guest's
+ *  turn (turn/guest.ts) never does: no memory block, recall, tools or extraction. */
 export function personalMemoryTurn(session: SessionDto, memory: TurnMemoryContext | null): memory is TurnMemoryContext {
-  if (!memory?.memoryOn) return false;
+  if (!memory?.memoryOn || guestTurn(session)) return false;
   const scope = memory.conversation ?? null;
   return scope === null ? !sharedTurn(session, memory) : allowsPersonalMemory(scope.spaceKind);
 }
@@ -46,14 +49,15 @@ export async function buildAgentMessages(
 /** The history the agent runs on, without the current transcript: stored
  *  history (trimmed by the shared rule, with the tool calls past replies made),
  *  or the in-memory history when no conversation is resolved or the store is
- *  unavailable. Needs no transcript, so it can be read at turn_start. Never throws. */
+ *  unavailable. A guest's turn (turn/guest.ts) reads the guest's own chat only,
+ *  never the store. Needs no transcript, so it can be read at turn_start. Never throws. */
 export async function loadAgentHistory(
   deps: TurnDeps,
   session: SessionDto,
   memory: TurnMemoryContext | null = null,
 ): Promise<ModelMessage[]> {
-  const userId = sessionUserId(session as DeviceSession);
-  if (session.activeConversationId === undefined || userId === undefined) return [...session.messages];
+  const userId = sessionUserId(session);
+  if (session.activeConversationId === undefined || userId === undefined || guestTurn(session)) return sessionChat(session);
   try {
     const db = await deps.getDb();
     // A shared conversation reads its history, other members included.
@@ -61,7 +65,7 @@ export async function loadAgentHistory(
       ? await loadDeviceThreadHistory(db, userId, memory?.conversation ?? null)
       : await loadCardputerHistory(db, userId, session.activeConversationId, memory?.prepared?.userMessageId);
   } catch {
-    return [...session.messages];
+    return sessionChat(session);
   }
 }
 
@@ -80,6 +84,10 @@ export interface TurnMemoryContext {
   /** The pinned conversation's scope, resolved once per turn; null when
    *  nothing is pinned or it is gone, hidden or unreadable. */
   conversation?: ConversationScope | null;
+  /** The turn's game state (generate.ts sets it): after the run it says where the box goes next (switchTo). */
+  gameTurn?: GameTurnState | null;
+  /** The conversation row is a preset's stream (a child), where no memory is written (O56); set with the game scope. */
+  streamChild?: boolean;
 }
 
 /**
@@ -93,7 +101,7 @@ export async function resolveTurnMemory(
   session: SessionDto,
   worker?: MemoryExtractionWorker,
 ): Promise<{ memory: TurnMemoryContext | null; contextMs?: number }> {
-  const accountId = sessionUserId(session as DeviceSession);
+  const accountId = sessionUserId(session);
   if (accountId === undefined) return { memory: null };
   const startedAt = Date.now();
   let memory: TurnMemoryContext | null = null;

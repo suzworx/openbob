@@ -67,16 +67,23 @@ export async function authorizeMarketingInvocation(tx: Db, actor: string, bindin
   if (binding.campaignId && (await getCampaign(tx, actor, installation.id, binding.campaignId)).status === 'archived') throw new StoreNotFoundError('marketing_binding_unavailable');
 }
 
-/** Factories reauthorize the installation, scope and persisted user anchor, including every subsequent execution. */
-export async function marketingToolsForTurn(db: Db, userId: string, binding: MarketingTurnBinding | null, conversationId: string, userMessageAnchor: string | null): Promise<Record<string, Tool>> {
+/** Factories reauthorize the installation, scope and persisted user anchor, including every subsequent execution. A resolver
+ *  anchor (an early voice turn, the message not written yet) is read by each execution instead; the bound campaign selection
+ *  and the config tools are checked against the written message as they are built, so a resolver offers neither. A resolver
+ *  comes with the device's default binding, which needs no re-admission: a private conversation binds only the owner's one
+ *  personal installation (one per owner and package), which each execution rechecks, so a selection changed meanwhile cannot
+ *  move it. */
+export async function marketingToolsForTurn(db: Db, userId: string, binding: MarketingTurnBinding | null, conversationId: string, userMessageAnchor: string | (() => Promise<string>) | null): Promise<Record<string, Tool>> {
   if (!binding || !userMessageAnchor) return {};
   try {
     const context = { db, userId, installationId: binding.installationId, conversationId, turnId: userMessageAnchor };
     if (binding.mode === 'run' && binding.campaignId !== undefined) {
+      if (typeof userMessageAnchor !== 'string') return {};
       const key = createHash('sha256').update(JSON.stringify([userId, binding.installationId, conversationId, userMessageAnchor, 'campaign.select', binding.campaignId])).digest('hex');
       await selectCampaign(db, userId, binding.installationId, conversationId, binding.campaignId, { key, scope: { source: 'binding', conversationId, turnId: userMessageAnchor } });
     }
-    return binding.mode === 'refine' ? await createMarketingConfigTools(context) : await createMarketingTools({ ...context, ...(binding.channel ? { selectedChannel: binding.channel } : {}), ...(binding.campaignId !== undefined ? { selectedCampaignId: binding.campaignId } : {}) });
+    if (binding.mode === 'refine') return typeof userMessageAnchor === 'string' ? await createMarketingConfigTools({ ...context, turnId: userMessageAnchor }) : {};
+    return await createMarketingTools({ ...context, ...(binding.channel ? { selectedChannel: binding.channel } : {}), ...(binding.campaignId !== undefined ? { selectedCampaignId: binding.campaignId } : {}) });
   } catch {
     return {};
   }

@@ -1,0 +1,27 @@
+{
+  "about": "E-11.1-d / 11.2 Call scene: entering the Call scene turns do not disturb on (the strip and the log), turning it off during the call does not reopen the sound, a reminder in the call shows its banner and the edge light with no nudge, leaving gives the person's own do not disturb back, and the found DND on is restored.",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "os_settings": true } } },
+    { "os": "go meet:skip" },
+    { "wait": 800 },
+    { "note": "Temporary: the found DND on is turned off so the call's own DND on can be seen; restored at the end." },
+    { "os": "go dnd off" },
+    { "wait": 900 },
+    { "shot": "call-before" },
+    { "os": "go scene video_call" },
+    { "wait": 1200 },
+    { "shot": "call-dnd-on" },
+    { "note": "DND off during the call: the scene's rule keeps the sound off anyway." },
+    { "os": "go dnd off" },
+    { "wait": 800 },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_rem_2001", "kind": "reminder", "title": "Bins out tonight", "ring": false } } },
+    { "wait": 1000 },
+    { "shot": "call-light" },
+    { "os": "go scene normal" },
+    { "wait": 900 },
+    { "note": "The found DND on is restored." },
+    { "os": "go dnd on" },
+    { "wait": 900 },
+    { "shot": "call-restored" }
+  ]
+}

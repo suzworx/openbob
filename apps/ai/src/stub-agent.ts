@@ -74,6 +74,19 @@ export const STUB_SCRIPT: readonly StubScriptEntry[] = [
     }),
   },
   {
+    id: 'remember',
+    pattern: /^e2e remember that (.{1,200})$/i,
+    toolName: 'remember',
+    input: (match) => ({ content: match[1] ?? '' }),
+  },
+  {
+    // "Forget that" resolves server-side to the memory this conversation's `remember` saved last.
+    id: 'forget-that',
+    pattern: /^e2e forget that$/i,
+    toolName: 'forget',
+    input: () => ({ recent: true }),
+  },
+  {
     id: 'animal-riddles',
     pattern: /^e2e play animal riddles as ([a-z]{1,20})$/i,
     toolName: 'start_game',

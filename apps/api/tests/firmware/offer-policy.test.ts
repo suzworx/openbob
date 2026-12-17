@@ -104,6 +104,16 @@ describe('decideOffer', () => {
     expect(decideOffer(base({ target, steppingStone: release('1.0.5') }))).toMatchObject({ version: '1.0.5' });
     expect(decideOffer(base({ target, steppingStone: release('1.0.5', { boards: ['other'] }) }))).toBeNull();
   });
+
+  it('never offers an ESP32 image to the Portal (hello board portal): not pinned, mandatory or a security fix', () => {
+    const esp32 = (over: Partial<ReleaseInfo> = {}): ReleaseInfo =>
+      release('1.1.0', { boards: ['cardputer', 'waveshare-s3-185c'], ...over });
+    expect(decideOffer(base({ target: esp32() }))).toMatchObject({ version: '1.1.0' });
+    for (const target of [esp32(), esp32({ mandatory: true }), esp32({ securityFix: true })]) {
+      expect(decideOffer(base({ board: 'portal', target }))).toBeNull();
+      expect(decideOffer(base({ board: 'portal', pinVersion: '1.1.0', pinnedRelease: target }))).toBeNull();
+    }
+  });
 });
 
 describe('shouldHalt', () => {

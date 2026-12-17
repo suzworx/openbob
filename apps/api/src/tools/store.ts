@@ -48,8 +48,9 @@ export async function getEffectiveTools(db: Db, userId: string, input: ToolConte
   return withUser(db, userId, async (tx) => {
     const resolved = await resolveScopes(tx, userId, context);
     const preferences = await loadPreferences(tx, resolved.scopes);
-    const catalog = context.integrationId ? TOOL_CATALOG.filter((tool) => tool.integrationKind === 'google' && tool.id !== 'google_list_accounts') : TOOL_CATALOG;
-    return { scope: resolved.selected, canEdit: resolved.canEdit, tools: catalog.map((tool) => {
+    const visible = TOOL_CATALOG.filter((tool) => !tool.internal);
+    const catalog = context.integrationId ? visible.filter((tool) => tool.integrationKind === 'google' && tool.id !== 'google_list_accounts') : visible;
+    return { scope: resolved.selected, canEdit: resolved.canEdit, tools: catalog.map(({ internal: _internal, ...tool }) => {
       const rows = preferences.filter((row) => row.tool_id === tool.id);
       const blockedBy = rows.filter((row) => !row.enabled).map((row) => ({ scope: row.scope, scopeId: row.scope_id }));
       const preference = rows.find((row) => row.scope === resolved.selected.scope && row.scope_id === resolved.selected.scopeId)?.enabled ?? null;

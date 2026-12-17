@@ -1,0 +1,30 @@
+{
+  "about": "E-2.1-g ambient, the web's settings: device_control ambient sets start_after_s 30, slide_s 5 and the kinds [photos, timers], the show starts after 30 s and the 5 s hold moves from the no-photos card to the timer card; a second control with kinds [timers] drops the photos card. The saved os_settings prove the values land on the box (bob-box.xml, quoted in the evidence).",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "os_settings": true } } },
+    { "wait": 1200 },
+    { "os": "go meet:skip" },
+    { "wait": 800 },
+    { "msg": { "type": "timers_state", "payload": { "timers": [ { "id": "pasta", "kind": "timer", "label": "Pasta", "fires_in_ms": 3600000 } ] } } },
+    { "wait": 800 },
+    { "note": "Not now dismisses the kitchen chip the timer raises." },
+    { "tap": [683, 86] },
+    { "wait": 800 },
+    { "note": "The AVD's clock is night by the schedule: day is held so the show can enter." },
+    { "os": "go night off" },
+    { "wait": 600 },
+    { "note": "The web's ambient settings: start after 30 s (the schema's floor), a 5 s hold, photos and timers only." },
+    { "msg": { "type": "device_control", "payload": { "ambient": { "enabled": true, "start_after_s": 30, "slide_s": 5, "kinds": [ "photos", "timers" ] } } } },
+    { "wait": 32000 },
+    { "note": "First slide: the no-photos card (photos is on, the cache has none), with the big clock." },
+    { "shot": "ambient-settings-a" },
+    { "note": "5 s later the hold moves to the Pasta timer card: the saved slide_s is the hold." },
+    { "wait": 6000 },
+    { "shot": "ambient-settings-b" },
+    { "note": "Photos removed from the kinds: only the timer card is left, no photos card at all." },
+    { "msg": { "type": "device_control", "payload": { "ambient": { "enabled": true, "start_after_s": 30, "slide_s": 5, "kinds": [ "timers" ] } } } },
+    { "wait": 1500 },
+    { "shot": "ambient-settings-timers-only" },
+    { "msg": { "type": "timers_state", "payload": { "timers": [] } } }
+  ]
+}

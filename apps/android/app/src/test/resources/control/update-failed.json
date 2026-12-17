@@ -1,0 +1,1 @@
+{"v":1,"type":"update","id":"up_0123456789abcdef0123","payload":{"state":"failed","current_version_code":3,"target_version_code":4,"target_version_name":"0.2.0","progress":null,"error":{"code":"download_failed","message":"Bob could not download the update"}}}

@@ -15,6 +15,7 @@
  * listens; it stops beside the other background work, inside the same 1 s
  * force-exit bound (shutdown.ts).
  */
+import { speakTimerName } from '@bob/ai';
 import type { ApiModule } from '../api-module.ts';
 import type { AppDeps } from '../app-deps.ts';
 import { pushTimersState } from '../voice/device-tools.ts';
@@ -33,13 +34,15 @@ const TIMER_ANNOUNCE_TTL_MS = 15 * 60 * 1000;
  * every connected device of its account (ring:true, no audio follows), held
  * while a device is busy or in DND and replayed on reconnect until acked or
  * TIMER_ANNOUNCE_TTL_MS passes. The announce_id derives from the timer id, so
- * a double fire is deduped. The label is user text: sent, never journaled.
+ * a double fire is deduped. The title is the label alone (each device adds the
+ * kind), or for an unnamed one "Timer" or "Alarm", as the timer tools say it.
+ * The label is user text: sent, never journaled.
  */
 export function announceTimer(deps: Pick<AppDeps, 'deviceSessions'>, timer: Timer, now: number = Date.now()): void {
   deps.deviceSessions.announce(timer.userId, {
     announce_id: `tm_${timer.id}`,
     kind: timer.kind,
-    title: (timer.label ?? 'Timer').slice(0, ANNOUNCE_TITLE_MAX),
+    title: (timer.label ?? speakTimerName(timer)).slice(0, ANNOUNCE_TITLE_MAX),
     body: '',
     ring: true,
     expires_at: now + TIMER_ANNOUNCE_TTL_MS,

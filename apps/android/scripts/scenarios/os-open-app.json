@@ -1,0 +1,28 @@
+{
+  "about": "Opening apps the one way: Timers from its tile, Back by its chevron, Settings by a go, Home from the dock. Each app sits in the same frame, and Bob peeks from the corner.",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "device": { "name": "Bob" } } } },
+    { "msg": { "type": "timers_state", "payload": { "timers": [{ "id": "t_sample_pasta", "kind": "timer", "label": "Pasta", "fires_in_ms": 252000 }, { "id": "t_sample_tea", "kind": "timer", "label": "Tea", "fires_in_ms": 754000 }] } } },
+    { "wait": 2500 },
+    { "note": "The Timers tile (the grid's first: x 632 to 816, y 88 to 272)." },
+    { "tap": [732, 176] },
+    { "wait": 1500 },
+    { "shot": "timers" },
+    { "note": "The Back chevron (72 round at x 48, under the strip)." },
+    { "tap": [84, 88] },
+    { "wait": 1500 },
+    { "shot": "back-home" },
+    { "note": "Settings is for grown-ups (D28): the gate asks 7 x 4 (a driven run's first sum), and 2 then 8 opens it." },
+    { "os": "go app:settings" },
+    { "wait": 1000 },
+    { "tap": [640, 377] },
+    { "wait": 300 },
+    { "tap": [640, 545] },
+    { "wait": 1500 },
+    { "shot": "settings" },
+    { "note": "The dock's Home button (bottom left), from inside an app." },
+    { "tap": [124, 744] },
+    { "wait": 1500 },
+    { "shot": "home" }
+  ]
+}

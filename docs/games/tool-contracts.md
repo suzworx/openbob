@@ -66,7 +66,7 @@ so `BOB_AGENT_INSTRUCTIONS` stays byte-stable for the cache-v1 layout.
 
 ```ts
 const gameViewSchema = z.object({
-  game: gameIdSchema, title: z.string().max(20), status: z.enum(['intro','prompt','feedback','between','ended','paused']),
+  game: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), title: z.string().max(20), status: z.enum(['intro','prompt','feedback','between','ended','paused']),
   line1: z.string().max(40), line2: z.string().max(40).optional(),        // big text on the device
   icon: iconIdSchema.optional(),                                           // enum of bundled 48x48 sprites
   turn: z.string().max(20).optional(),                                     // whose turn, by name

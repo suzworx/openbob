@@ -87,6 +87,12 @@ describe('scriptStubTurn', () => {
     expect(scriptStubTurn(`e2e save an instagram draft called ${'x'.repeat(501)}`)).toBeNull();
   });
 
+  it('maps remember and forget that to the memory tools', () => {
+    expect(scriptStubTurn('e2e remember that User keeps bees')).toEqual({ toolName: 'remember', input: { content: 'User keeps bees' } });
+    expect(scriptStubTurn('e2e forget that')).toEqual({ toolName: 'forget', input: { recent: true } });
+    expect(scriptStubTurn('e2e forget that please')).toBeNull();
+  });
+
   it('has a unique id per entry', () => {
     const ids = STUB_SCRIPT.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);

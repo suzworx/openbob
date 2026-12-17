@@ -36,7 +36,7 @@ export interface TurnDeps {
   timersChanged(userId?: string): Promise<void>;
   /** Starts an accepted paired turn's transcript-free prep at turn_start (generate.ts startEarlyPrep); absent, the turn preps after its transcript. */
   startEarlyPrep?(session: SessionDto, turnRef: string): void;
-  /** Sees a streamed turn's end-of-turn events ('drop' when it is cancelled): the speculative reply's hook; absent, nothing listens. */
+  /** Sees a streamed turn's end-of-turn events ('closed' at its turn_end, 'drop' when it is cancelled): the speculative reply's hook; absent, nothing listens. */
   onEndOfTurn?(session: SessionDto, turnRef: string, event: EndOfTurnEvent, hypothesis: string): void;
   /** Fire-and-forget per-turn metrics row (counts, timings, enums only); absent in tests that do not care. */
   recordTurnMetric?(row: TurnMetricRow): void;

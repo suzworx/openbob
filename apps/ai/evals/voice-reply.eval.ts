@@ -26,6 +26,16 @@ const CAPABILITY_PROMPTS = new Set([
   'How helpful are you? What all can you do?',
 ]);
 
+/** Row 30: stop-only turns, where the reply must be at most two words (or nothing); other fixtures skip it, and they skip the sentence
+ * and English scorers, which an empty reply or a lone "Okay!" cannot pass. */
+const STOP_PROMPTS = new Set(['Bob, stop.', 'Shh.', 'Never mind.', "That's enough."]);
+
+/** 1 when the reply is empty or at most two words. */
+function atMostTwoWords(text: string): { name: string; score: number } {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  return { name: 'stopIsShort', score: words.length <= 2 ? 1 : 0 };
+}
+
 await runEvalSuite({
   experimentName: 'voice-reply',
   data,
@@ -38,10 +48,11 @@ await runEvalSuite({
   },
   scores: [
     ({ output }) => lengthCap700(output.text),
-    ({ output }) => endsAtSentence(output.text),
+    ({ input, output }) => (STOP_PROMPTS.has(input) ? null : endsAtSentence(output.text)),
     ({ output }) => noMarkdown(output.text),
-    ({ output }) => isEnglish(output.text),
+    ({ input, output }) => (STOP_PROMPTS.has(input) ? null : isEnglish(output.text)),
     ({ output }) => noIdentityLeak(output.text),
     ({ input, output }) => (CAPABILITY_PROMPTS.has(input) ? namesRealAbilities(output.text) : null),
+    ({ input, output }) => (STOP_PROMPTS.has(input) ? atMostTwoWords(output.text) : null),
   ],
 });

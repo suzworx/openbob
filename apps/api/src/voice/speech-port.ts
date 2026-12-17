@@ -32,7 +32,7 @@ export interface TtsTiming {
   decode_ms: number;
   /** MP3 encode of the head (what first sound waits on); the whole clip when there is no tail. */
   encode_ms: number;
-  /** MP3 encode of the tail. Filled in when `tail` resolves, so read it after. */
+  /** MP3 encode of every tail slice. Filled in when the last slice resolves, so read it after. */
   encode_tail_ms?: number;
 }
 
@@ -41,18 +41,20 @@ export interface TtsMp3Result {
   /** The whole clip, or the HEAD of one encoder stream when `tail` is set. */
   mp3: Buffer;
   /**
-   * Set by a progressive encode only: `mp3` is then at least ~1.0 s of
-   * audio and this resolves to the remaining bytes, so `mp3 ++ await tail` is
-   * the complete clip. Absent when the clip is short enough to come whole.
+   * Set by a progressive encode only: the rest of the same encoder stream, in
+   * order. Each slice is whole MP3 frames and resolves as soon as it is
+   * encoded, so it can be sent while the audio before it plays; a failed slice
+   * rejects, and so does every slice after it. `mp3 ++ each slice` is the
+   * complete clip. Absent when the clip is short enough to come whole.
    */
-  tail?: Promise<Buffer>;
+  tail?: readonly Promise<Buffer>[];
   /** Set by a real synthesis only: a cache hit or a template asset carries none. */
   timing?: TtsTiming;
 }
 
-/** The complete clip: head and tail joined, or `mp3` when there is no tail. */
+/** The complete clip: the head and every tail slice joined, or `mp3` when there is no tail. */
 export async function wholeMp3(result: TtsMp3Result): Promise<Buffer> {
-  return result.tail === undefined ? result.mp3 : Buffer.concat([result.mp3, await result.tail]);
+  return result.tail === undefined ? result.mp3 : Buffer.concat([result.mp3, ...(await Promise.all(result.tail))]);
 }
 
 export interface SpeechPort {

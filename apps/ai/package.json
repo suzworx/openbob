@@ -20,6 +20,10 @@
       "types": "./src/testing.ts",
       "default": "./src/testing.ts"
     },
+    "./games": {
+      "types": "./src/games/engine.ts",
+      "default": "./src/games/engine.ts"
+    },
     "./key-guard": {
       "types": "./src/key-guard.ts",
       "default": "./src/key-guard.ts"

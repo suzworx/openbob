@@ -16,6 +16,16 @@ import { applyExtractionOps, matchMemories } from '../../src/memory/store.ts';
 import { listActionItems } from '../../src/tasks/action-items-store.ts';
 import { setupMemoryTestDb, type MemoryTestDb } from '../db-harness.ts';
 
+type Callbacks = ReturnType<typeof createMemoryCallbacks>;
+
+/** D-24.2-d: forget asks first, and only a later turn (a fresh bag) of the same
+ *  conversation can confirm; these round-trips ask in one turn and say yes in the next. */
+async function forgetConfirmed(db: Db, userId: string, conversationId: string, input: Parameters<Callbacks['forget']>[0]): ReturnType<Callbacks['forget']> {
+  const turn = (): Callbacks => createMemoryCallbacks(db, userId, { turn: { conversationId, messageId: null, surface: 'web_text' } });
+  const asked = await turn().forget(input);
+  return 'pending' in asked ? turn().forget({ confirm: true }) : asked;
+}
+
 function ms(date: string): number {
   return Date.parse(date);
 }
@@ -156,7 +166,7 @@ describe('memory callbacks on the local stack (T014c)', () => {
     );
     expect(rows[0]).toMatchObject({ content, surface: 'device' });
 
-    const f = await callbacks.forget({ query: content });
+    const f = await forgetConfirmed(env.db, env.a.userId, 'conv-roundtrip', { query: content });
     if ('candidates' in f) throw new Error('expected a delete');
     expect(f).toMatchObject({ deleted: 1, memory_id: r.memory_id });
     const after = await withUser(env.db, env.a.userId, (tx) =>
@@ -345,7 +355,7 @@ describe('memory callbacks on the local stack (T014c)', () => {
 
   it("a foreign user's memory id forgets 0, never an oracle (T-07)", async () => {
     await seed(env.db, env.a.userId);
-    const foreign = createMemoryCallbacks(env.db, env.b.userId);
+    const foreign = createMemoryCallbacks(env.db, env.b.userId, { turn: { conversationId: 'conv-foreign', messageId: null, surface: 'web_text' } });
     const r = await foreign.forget({ id: 'mem_seed_a' });
     expect(r).toEqual({ deleted: 0, memory_id: null });
     const still = await withUser(env.db, env.a.userId, (tx) =>
@@ -373,6 +383,7 @@ describe('memory callbacks on the local stack (T014c)', () => {
     });
     const callbacks = createMemoryCallbacks(env.db, env.a.userId, {
       journal: (event, fields) => events.push({ event, fields }),
+      turn: { conversationId: 'conv-tie', messageId: null, surface: 'web_text' },
     });
 
     const done = await callbacks.completeAction({ query: 'trip' });
@@ -400,6 +411,246 @@ describe('memory callbacks on the local stack (T014c)', () => {
     expect(left.map((row) => row.id).sort()).toEqual(['act_tie_a', 'act_tie_b']);
 
     // A single-hit query acts on exactly the intended row.
-    expect(await callbacks.forget({ query: 'Goa trip' })).toMatchObject({ deleted: 1, memory_id: 'mem_tie_a' });
+    expect(await forgetConfirmed(env.db, env.a.userId, 'conv-tie', { query: 'Goa trip' })).toMatchObject({ deleted: 1, memory_id: 'mem_tie_a' });
+  });
+
+  describe('forget the most recent memory of this conversation (D-13.3-b)', () => {
+    it('forgets the newest memory written in this conversation, not an older one', async () => {
+      await withUser(env.db, env.a.userId, (tx) => resetAccount(tx, env.a.userId));
+      const older = await createConversation(env.db, env.a.userId, 'older chat');
+      const conversation = await createConversation(env.db, env.a.userId, 'forget that');
+      const before = createMemoryCallbacks(env.db, env.a.userId, { turn: { conversationId: older.id, messageId: null, surface: 'web_text' } });
+      const old = await before.remember({ content: 'User likes jasmine tea' });
+      const callbacks = createMemoryCallbacks(env.db, env.a.userId, { turn: { conversationId: conversation.id, messageId: null, surface: 'web_text' } });
+      const first = await callbacks.remember({ content: 'User has a dog named Pip' });
+      const latest = await callbacks.remember({ content: 'User parks on level three' });
+      if ('disabled' in old || 'disabled' in first || 'disabled' in latest) throw new Error('expected stored');
+
+      const events: Array<{ event: string; fields: Record<string, unknown> }> = [];
+      const next = createMemoryCallbacks(env.db, env.a.userId, {
+        turn: { conversationId: conversation.id, messageId: null, surface: 'web_text' },
+        journal: (event, fields) => events.push({ event, fields }),
+      });
+      expect(await forgetConfirmed(env.db, env.a.userId, conversation.id, { recent: true })).toEqual({ deleted: 1, memory_id: latest.memory_id });
+      const left = await withUser(env.db, env.a.userId, (tx) => tx.query<{ id: string }>(`SELECT id FROM bob.memories ORDER BY id`));
+      expect(left.map((r) => r.id).sort()).toEqual([old.memory_id, first.memory_id].sort());
+      expect(JSON.stringify(events)).not.toMatch(/level three/);
+    });
+
+    it('a duplicate remember is a noop that returns the held id, and forget then deletes nothing unrelated', async () => {
+      await withUser(env.db, env.a.userId, (tx) => resetAccount(tx, env.a.userId));
+      const conversation = await createConversation(env.db, env.a.userId, 'noop then forget');
+      const callbacks = createMemoryCallbacks(env.db, env.a.userId, { turn: { conversationId: conversation.id, messageId: null, surface: 'web_text' } });
+      const unrelated = await callbacks.remember({ content: 'User likes jasmine tea' });
+      const stored = await callbacks.remember({ content: 'User has a cat named Miso' });
+      const again = await callbacks.remember({ content: 'User has a cat named Miso' });
+      if ('disabled' in unrelated || 'disabled' in stored || 'disabled' in again) throw new Error('expected memory on');
+      expect(stored.stored).toBe(true);
+      expect(again).toEqual({ stored: false, memory_id: stored.memory_id, sensitive: false });
+
+      expect(await forgetConfirmed(env.db, env.a.userId, conversation.id, { recent: true })).toEqual({ deleted: 1, memory_id: stored.memory_id });
+      const left = await withUser(env.db, env.a.userId, (tx) => tx.query<{ id: string }>(`SELECT id FROM bob.memories`));
+      expect(left.map((r) => r.id)).toEqual([unrelated.memory_id]);
+    });
+
+    it('forgets the remembered memory, never a newer row the extractor wrote (D-13.3-b3)', async () => {
+      await withUser(env.db, env.a.userId, (tx) => resetAccount(tx, env.a.userId));
+      const conversation = await createConversation(env.db, env.a.userId, 'remember then extract');
+      const turn = { conversationId: conversation.id, messageId: null, surface: 'web_text' as const };
+      const callbacks = createMemoryCallbacks(env.db, env.a.userId, { turn });
+      const remembered = await callbacks.remember({ content: 'User keeps bees on the roof' });
+      if ('disabled' in remembered) throw new Error('expected memory on');
+      const [extracted] = await applyExtractionOps(env.db, env.a.userId, [
+        { op: 'add', kind: 'fact', content: 'User drives a blue van', confidence: 0.9, sensitive: false },
+      ], { source: turn });
+      if (!extracted?.memoryId) throw new Error('expected an extracted row');
+
+      expect(await forgetConfirmed(env.db, env.a.userId, conversation.id, { recent: true })).toEqual({ deleted: 1, memory_id: remembered.memory_id });
+      const left = await withUser(env.db, env.a.userId, (tx) => tx.query<{ id: string; origin: string | null }>(`SELECT id, origin FROM bob.memories`));
+      expect(left).toEqual([{ id: extracted.memoryId, origin: 'extract' }]);
+    });
+
+    it('a remember deduped onto an extracted row stamps it, so forget targets it (D-13.3-b4)', async () => {
+      await withUser(env.db, env.a.userId, (tx) => resetAccount(tx, env.a.userId));
+      const conversation = await createConversation(env.db, env.a.userId, 'remember onto extract');
+      const turn = { conversationId: conversation.id, messageId: null, surface: 'web_text' as const };
+      const callbacks = createMemoryCallbacks(env.db, env.a.userId, { turn });
+      const first = await callbacks.remember({ content: 'User grows tomatoes on the balcony' });
+      if ('disabled' in first) throw new Error('expected memory on');
+      const [extracted] = await applyExtractionOps(env.db, env.a.userId, [
+        { op: 'add', kind: 'fact', content: 'User plays the cello on Sundays', confidence: 0.9, sensitive: false },
+      ], { source: turn });
+      if (!extracted?.memoryId) throw new Error('expected an extracted row');
+      const again = await callbacks.remember({ content: 'User plays the cello on Sundays' });
+      if ('disabled' in again) throw new Error('expected memory on');
+      expect(again).toMatchObject({ stored: false, memory_id: extracted.memoryId });
+
+      expect(await forgetConfirmed(env.db, env.a.userId, conversation.id, { recent: true })).toEqual({ deleted: 1, memory_id: extracted.memoryId });
+      const left = await withUser(env.db, env.a.userId, (tx) => tx.query<{ id: string }>(`SELECT id FROM bob.memories`));
+      expect(left.map((r) => r.id)).toEqual([first.memory_id]);
+    });
+
+    it('a remember deduped onto an older row is the newest, so forget deletes it, not a row remembered in between (D-13.3-b5)', async () => {
+      await withUser(env.db, env.a.userId, (tx) => resetAccount(tx, env.a.userId));
+      const conversation = await createConversation(env.db, env.a.userId, 'claim order');
+      const callbacks = createMemoryCallbacks(env.db, env.a.userId, { turn: { conversationId: conversation.id, messageId: null, surface: 'web_text' } });
+      const x = await callbacks.remember({ content: 'User swims at the lake on Fridays' });
+      const y = await callbacks.remember({ content: 'User collects old postcards' });
+      const xAgain = await callbacks.remember({ content: 'User swims at the lake on Fridays' });
+      if ('disabled' in x || 'disabled' in y || 'disabled' in xAgain) throw new Error('expected memory on');
+      expect(xAgain).toMatchObject({ stored: false, memory_id: x.memory_id });
+
+      expect(await forgetConfirmed(env.db, env.a.userId, conversation.id, { recent: true })).toEqual({ deleted: 1, memory_id: x.memory_id });
+      const left = await withUser(env.db, env.a.userId, (tx) => tx.query<{ id: string }>(`SELECT id FROM bob.memories`));
+      expect(left.map((r) => r.id)).toEqual([y.memory_id]);
+    });
+
+    describe('one claim for every deduped remember (D-13.3-b6)', () => {
+      const embedding = { values: unitVector(), model: 'text-embedding-3-small', dim: 1536 };
+      const embedder = async (): Promise<typeof embedding> => embedding;
+      let verdict: { relation: 'same' | 'updates' | 'different'; id: string | null } = { relation: 'different', id: null };
+
+      async function judgedCallbacks(title: string): Promise<{ callbacks: ReturnType<typeof createMemoryCallbacks>; turn: { conversationId: string; messageId: null; surface: 'web_text' } }> {
+        await withUser(env.db, env.a.userId, (tx) => resetAccount(tx, env.a.userId));
+        verdict = { relation: 'different', id: null };
+        const conversation = await createConversation(env.db, env.a.userId, title);
+        const turn = { conversationId: conversation.id, messageId: null, surface: 'web_text' as const };
+        const callbacks = createMemoryCallbacks(env.db, env.a.userId, { turn, embedder, judge: async () => verdict });
+        return { callbacks, turn };
+      }
+
+      async function stored(result: Awaited<ReturnType<ReturnType<typeof createMemoryCallbacks>['remember']>>): Promise<string> {
+        if ('disabled' in result || result.memory_id === null) throw new Error('expected a memory id');
+        return result.memory_id;
+      }
+
+      it('a judged paraphrase of an older remember claims it, so forget deletes it', async () => {
+        const { callbacks, turn } = await judgedCallbacks('judge claim');
+        const x = await stored(await callbacks.remember({ content: 'User swims at the lake on Fridays' }));
+        const y = await stored(await callbacks.remember({ content: 'User collects old postcards' }));
+        verdict = { relation: 'same', id: x };
+        expect(await callbacks.remember({ content: 'On Fridays I go swimming in the lake' })).toMatchObject({ stored: false, memory_id: x });
+
+        expect(await forgetConfirmed(env.db, env.a.userId, turn.conversationId, { recent: true })).toEqual({ deleted: 1, memory_id: x });
+        const left = await withUser(env.db, env.a.userId, (tx) => tx.query<{ id: string }>(`SELECT id FROM bob.memories`));
+        expect(left.map((r) => r.id)).toEqual([y]);
+      });
+
+      it('a supersede that dedupes onto an older remember claims it too', async () => {
+        const { callbacks, turn } = await judgedCallbacks('supersede claim');
+        const x = await stored(await callbacks.remember({ content: 'User swims at the lake on Fridays' }));
+        const y = await stored(await callbacks.remember({ content: 'User collects old postcards' }));
+        const z = await stored(await callbacks.remember({ content: 'User swims at the pool on Fridays' }));
+        verdict = { relation: 'updates', id: z };
+        expect(await callbacks.remember({ content: 'User swims at the lake on Fridays' })).toMatchObject({ stored: false, memory_id: x });
+
+        expect(await forgetConfirmed(env.db, env.a.userId, turn.conversationId, { recent: true })).toEqual({ deleted: 1, memory_id: x });
+        const left = (await withUser(env.db, env.a.userId, (tx) => tx.query<{ id: string }>(`SELECT id FROM bob.memories`))).map((r) => r.id);
+        expect(left).not.toContain(x);
+        expect(left).not.toContain(z);
+        expect(left).toContain(y);
+      });
+
+      async function currentIds(userId: string): Promise<string[]> {
+        const rows = await withUser(env.db, userId, (tx) => tx.query<{ id: string }>(`SELECT id FROM bob.memories WHERE superseded_by IS NULL ORDER BY id`));
+        return rows.map((r) => r.id);
+      }
+
+      async function allIds(userId: string): Promise<string[]> {
+        const rows = await withUser(env.db, userId, (tx) => tx.query<{ id: string }>(`SELECT id FROM bob.memories ORDER BY id`));
+        return rows.map((r) => r.id);
+      }
+
+      it('forgetting a correction deletes what it corrected, so the old fact never comes back (D-13.3-b7)', async () => {
+        const { callbacks, turn } = await judgedCallbacks('forget chain');
+        const paris = await stored(await callbacks.remember({ content: 'User lives in Paris' }));
+        verdict = { relation: 'updates', id: paris };
+        const london = await stored(await callbacks.remember({ content: 'User lives in London' }));
+        expect(london).not.toBe(paris);
+        expect(await currentIds(env.a.userId)).toEqual([london]);
+
+        expect(await forgetConfirmed(env.db, env.a.userId, turn.conversationId, { recent: true })).toEqual({ deleted: 1, memory_id: london });
+        expect(await currentIds(env.a.userId)).toEqual([]);
+        expect(await allIds(env.a.userId)).toEqual([]);
+      });
+
+      it('forgetting a correction succeeds beside a current copy of the old fact, which stays (D-13.3-b7)', async () => {
+        const { callbacks, turn } = await judgedCallbacks('forget chain dup');
+        const london = await stored(await callbacks.remember({ content: 'User lives in London' }));
+        await withUser(env.db, env.a.userId, async (tx) => {
+          await tx.query(
+            `INSERT INTO bob.memories (id, user_id, kind, content, confidence, superseded_by)
+             VALUES ('mem_paris_1', $1, 'fact', 'User lives in Paris', 0.9, $2)`,
+            [env.a.userId, london],
+          );
+          await tx.query(
+            `INSERT INTO bob.memories (id, user_id, kind, content, confidence)
+             VALUES ('mem_paris_2', $1, 'fact', 'User lives in Paris', 0.9)`,
+            [env.a.userId],
+          );
+        });
+
+        expect(await forgetConfirmed(env.db, env.a.userId, turn.conversationId, { id: london })).toEqual({ deleted: 1, memory_id: london });
+        expect(await allIds(env.a.userId)).toEqual(['mem_paris_2']);
+      });
+
+      it("forgetting a correction never touches another user's rows (D-13.3-b7)", async () => {
+        await withUser(env.db, env.b.userId, (tx) => resetAccount(tx, env.b.userId));
+        const { callbacks, turn } = await judgedCallbacks('forget chain foreign');
+        const london = await stored(await callbacks.remember({ content: 'User lives in London' }));
+        await withUser(env.db, env.b.userId, (tx) => tx.query(
+          `INSERT INTO bob.memories (id, user_id, kind, content, confidence, superseded_by)
+           VALUES ('mem_foreign_paris', $1, 'fact', 'User lives in Paris', 0.9, $2)`,
+          [env.b.userId, london],
+        ));
+
+        expect(await forgetConfirmed(env.db, env.a.userId, turn.conversationId, { id: london })).toEqual({ deleted: 1, memory_id: london });
+        expect(await allIds(env.b.userId)).toEqual(['mem_foreign_paris']);
+        await withUser(env.db, env.b.userId, (tx) => resetAccount(tx, env.b.userId));
+      });
+
+      it('an extractor update to an older remember does not make it the forget target', async () => {
+        const { callbacks, turn } = await judgedCallbacks('refine claim');
+        const x = await stored(await callbacks.remember({ content: 'User swims at the lake on Fridays' }));
+        const y = await stored(await callbacks.remember({ content: 'User collects old postcards' }));
+        const [refined] = await applyExtractionOps(env.db, env.a.userId, [
+          { op: 'update', id: x, content: 'User swims at the lake every Friday morning' },
+        ], { source: turn });
+        expect(refined).toMatchObject({ op: 'update', memoryId: x });
+
+        expect(await forgetConfirmed(env.db, env.a.userId, turn.conversationId, { recent: true })).toEqual({ deleted: 1, memory_id: y });
+      });
+    });
+
+    it('with no memory written in this conversation, nothing is forgotten', async () => {
+      await withUser(env.db, env.a.userId, (tx) => resetAccount(tx, env.a.userId));
+      const elsewhere = await createConversation(env.db, env.a.userId, 'elsewhere');
+      const empty = await createConversation(env.db, env.a.userId, 'empty');
+      const other = createMemoryCallbacks(env.db, env.a.userId, { turn: { conversationId: elsewhere.id, messageId: null, surface: 'web_text' } });
+      await other.remember({ content: 'User likes oolong' });
+      for (const [conversationId, expected] of [
+        [empty.id, { deleted: 0, memory_id: null, none_recent: true }],
+        // D-24.2-d: no conversation can hold an ask, so it is refused outright.
+        [null, { deleted: 0, memory_id: null, refused: 'no_conversation' }],
+      ] as const) {
+        const callbacks = createMemoryCallbacks(env.db, env.a.userId, { turn: { conversationId, messageId: null, surface: 'web_text' } });
+        expect(await callbacks.forget({ recent: true })).toEqual(expected);
+      }
+      const left = await withUser(env.db, env.a.userId, (tx) => tx.query(`SELECT id FROM bob.memories`));
+      expect(left).toHaveLength(1);
+    });
+
+    it("never touches another user's memory in the same conversation id", async () => {
+      await withUser(env.db, env.a.userId, (tx) => resetAccount(tx, env.a.userId));
+      await withUser(env.db, env.b.userId, (tx) => resetAccount(tx, env.b.userId));
+      const conversation = await createConversation(env.db, env.a.userId, 'mine');
+      const mine = createMemoryCallbacks(env.db, env.a.userId, { turn: { conversationId: conversation.id, messageId: null, surface: 'web_text' } });
+      const kept = await mine.remember({ content: 'User likes rooibos' });
+      if ('disabled' in kept) throw new Error('expected stored');
+      const foreign = createMemoryCallbacks(env.db, env.b.userId, { turn: { conversationId: conversation.id, messageId: null, surface: 'web_text' } });
+      expect(await foreign.forget({ recent: true })).toEqual({ deleted: 0, memory_id: null, none_recent: true });
+      const left = await withUser(env.db, env.a.userId, (tx) => tx.query(`SELECT id FROM bob.memories WHERE id = $1`, [kept.memory_id]));
+      expect(left).toHaveLength(1);
+    });
   });
 });

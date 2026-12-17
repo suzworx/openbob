@@ -29,6 +29,9 @@ vi.mock('../../app/routes', () => ({
   useLocationHash: () => window.location.hash,
 }));
 
+// The games section has its own test; here it would spend the page's shared fetch mock.
+vi.mock('./account-games-section', () => ({ GamesSettingsSection: () => null }));
+
 const mockUseSession = vi.hoisted(() => vi.fn());
 const mockFetchWithAuth = vi.hoisted(() => vi.fn());
 // Pinned so the host's zone (e.g. Asia/Calcutta alias) can't change the labels.
@@ -165,8 +168,8 @@ describe('SettingsPage', () => {
     await screen.findAllByRole('button', { name: 'Edit' });
     const ids = [...container.querySelectorAll('section[id], [id]')]
       .map((el) => el.id)
-      .filter((id) => ['profile', 'appearance', 'notifications', 'accounts', 'usage', 'security', 'data', 'delete'].includes(id));
-    expect(ids).toEqual(['profile', 'appearance', 'notifications', 'usage', 'security', 'data', 'delete']);
+      .filter((id) => ['profile', 'appearance', 'notifications', 'games', 'accounts', 'usage', 'security', 'data', 'delete'].includes(id));
+    expect(ids).toEqual(['profile', 'appearance', 'notifications', 'games', 'usage', 'security', 'data', 'delete']);
     for (const name of ['Profile', 'Appearance', 'Notifications', 'Usage', 'Sign-in and security', 'Your data', 'Delete account']) {
       expect(screen.getByRole('heading', { level: 2, name })).toBeTruthy();
     }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  D24 (O8/O26) + row 27.1: Bob's one accessibility service. It reads the window that came in front (its package and class)
+  and the audio mode. Window content is read ONLY for the system installer's own window, ONLY inside the 20 s after Bob
+  committed a signed update, and ONLY to press android:id/button1 (access/InstallerClick.kt). It never reads text or keys,
+  and it performs a global action only when Bob asks. ManifestTest pins these flags.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds"
+    android:canRequestFilterKeyEvents="false"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/accessibility_service_description"
+    android:notificationTimeout="100" />

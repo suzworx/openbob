@@ -260,6 +260,46 @@
     "category": "action"
   },
   {
+    "id": "account.account-games-section.games-settings-section.button.retry.click",
+    "trigger": "onClick",
+    "category": "action"
+  },
+  {
+    "id": "account.account-games-section.games-settings-section.switch.games.change",
+    "trigger": "onChange",
+    "category": "action"
+  },
+  {
+    "id": "account.account-games-section.games-settings-section.checkbox-input.toggle-game.change",
+    "trigger": "onChange",
+    "category": "action"
+  },
+  {
+    "id": "account.account-games-section.games-settings-section.selector.oldest-age-band.change",
+    "trigger": "onChange",
+    "category": "action"
+  },
+  {
+    "id": "account.account-games-section.games-settings-section.number-input.daily-limit.change",
+    "trigger": "onChange",
+    "category": "action"
+  },
+  {
+    "id": "account.account-games-section.games-settings-section.switch.quiet-hours.change",
+    "trigger": "onChange",
+    "category": "action"
+  },
+  {
+    "id": "account.account-games-section.games-settings-section.time-input.quiet-from.change",
+    "trigger": "onChange",
+    "category": "action"
+  },
+  {
+    "id": "account.account-games-section.games-settings-section.time-input.quiet-until.change",
+    "trigger": "onChange",
+    "category": "action"
+  },
+  {
     "id": "account.account-page.expandable-row.button.edit.click",
     "trigger": "onClick",
     "category": "action"
@@ -2165,6 +2205,11 @@
     "category": "action"
   },
   {
+    "id": "chat.message-view.attachments.thumbnail.open.click",
+    "trigger": "onClick",
+    "category": "action"
+  },
+  {
     "id": "chat.message-view.user-menu-items.menu.edit.click",
     "trigger": "onClick",
     "category": "action"
@@ -2470,11 +2515,47 @@
     "category": "action"
   },
   {
-    "id": "devices.device-settings-groups.device-settings-groups.selector.listening-mode.change",
+    "id": "devices.device-settings-groups.device-settings-groups.selector.how-bob-talks.change",
     "trigger": "onChange",
     "category": "action"
   },
   {
+    "id": "devices.device-settings-groups.device-settings-groups.selector.notifications-on-bob.change",
+    "trigger": "onChange",
+    "category": "action"
+  },
+  {
+    "id": "devices.device-settings-groups.slideshow-group.switch.slideshow.change",
+    "trigger": "onChange",
+    "category": "action"
+  },
+  {
+    "id": "devices.device-settings-groups.slideshow-group.selector.starts-after.change",
+    "trigger": "onChange",
+    "category": "action"
+  },
+  {
+    "id": "devices.device-settings-groups.slideshow-group.selector.each-slide.change",
+    "trigger": "onChange",
+    "category": "action"
+  },
+  {
+    "id": "devices.device-settings-groups.slideshow-group.checkbox-list.shows.change",
+    "trigger": "onChange",
+    "category": "action"
+  },
+  {
+    "id": "devices.device-settings-groups.slideshow-group.selector.photos.change",
+    "trigger": "onChange",
+    "category": "action"
+  },
+  {
+    "id": "devices.device-settings-groups.listening-group.selector.listening-mode.change",
+    "trigger": "onChange",
+    "category": "action"
+  },
+  {
+
     "id": "devices.devices-page.device-menu.more-menu.set-open.open-change",
     "trigger": "onOpenChange",
     "category": "action"
@@ -2551,6 +2632,11 @@
   },
   {
     "id": "devices.devices-page.device-detail.device-settings-groups.on-saved.saved",
+    "trigger": "onSaved",
+    "category": "action"
+  },
+  {
+    "id": "devices.devices-page.device-detail.voice-phrases.on-saved.saved",
     "trigger": "onSaved",
     "category": "action"
   },
@@ -2705,6 +2791,71 @@
     "category": "action"
   },
   {
+    "id": "devices.portal-control.command-button.button.send.click",
+    "trigger": "onClick",
+    "category": "action"
+  },
+  {
+    "id": "devices.portal-control.commands.slider.volume.change",
+    "trigger": "onChange",
+    "category": "action"
+  },
+  {
+    "id": "devices.portal-control.commands.command-button.set-draft.done",
+    "trigger": "onDone",
+    "category": "action"
+  },
+  {
+    "id": "devices.portal-control.logs.command-button.start-logs.done",
+    "trigger": "onDone",
+    "category": "action"
+  },
+  {
+    "id": "devices.portal-control.logs.command-button.stop-logs.done",
+    "trigger": "onDone",
+    "category": "action"
+  },
+  {
+    "id": "devices.portal-control.diagnostics.button.download-diagnostics.click",
+    "trigger": "onClick",
+    "category": "action"
+  },
+  {
+    "id": "devices.slideshow-folder.slideshow-folder.selector.folder.change",
+    "trigger": "onChange",
+    "category": "action"
+  },
+  {
+    "id": "devices.slideshow-folder.slideshow-folder.button.set-deleting.click",
+    "trigger": "onClick",
+    "category": "action"
+  },
+  {
+    "id": "devices.slideshow-folder.slideshow-folder.text-input.new-folder.change",
+    "trigger": "onChange",
+    "category": "edit"
+  },
+  {
+    "id": "devices.slideshow-folder.slideshow-folder.text-input.new-folder.enter",
+    "trigger": "onEnter",
+    "category": "action"
+  },
+  {
+    "id": "devices.slideshow-folder.slideshow-folder.button.add-folder.click",
+    "trigger": "onClick",
+    "category": "action"
+  },
+  {
+    "id": "devices.slideshow-folder.slideshow-folder.alert-dialog.open.open-change",
+    "trigger": "onOpenChange",
+    "category": "action"
+  },
+  {
+    "id": "devices.slideshow-folder.slideshow-folder.alert-dialog.deleting.action",
+    "trigger": "onAction",
+    "category": "action"
+  },
+  {
     "id": "devices.use-device-conversation.use-device-conversation.menu.use-on-cardputer.click",
     "trigger": "onClick",
     "category": "action"
@@ -2717,6 +2868,26 @@
   {
     "id": "devices.use-device-conversation.use-device-conversation.menu.new-conversation-on-cardputer.click",
     "trigger": "onClick",
+    "category": "action"
+  },
+  {
+    "id": "devices.voice-phrases.voice-phrases.token.remove-phrase.remove",
+    "trigger": "onRemove",
+    "category": "action"
+  },
+  {
+    "id": "devices.voice-phrases.voice-phrases.text-input.set-drafts.change",
+    "trigger": "onChange",
+    "category": "edit"
+  },
+  {
+    "id": "devices.voice-phrases.voice-phrases.text-input.add-phrase.enter",
+    "trigger": "onEnter",
+    "category": "action"
+  },
+  {
+    "id": "devices.voice-phrases.voice-phrases.switch.set-on.change",
+    "trigger": "onChange",
     "category": "action"
   },
   {

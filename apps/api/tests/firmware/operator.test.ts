@@ -5,6 +5,7 @@ import express from 'express';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { IngestSourceError } from '../../src/firmware/ingest-github.ts';
 import { createOperatorFirmwareRouter } from '../../src/firmware/operator-http.ts';
+import { getAndroidHalt } from '../../src/firmware/android-health.ts';
 import { getChannel, ingestRelease, type IngestResult } from '../../src/firmware/store.ts';
 import { FirmwareVerifyError } from '../../src/firmware/verify.ts';
 import type { Db } from '../../src/platform/db/db.ts';
@@ -56,8 +57,12 @@ describe('operator firmware router', () => {
   });
 
   it('answers 404 to anyone who is not an operator, on every route', async () => {
-    const calls = [call('GET', '', undefined, 'someone'), call('POST', '/channel', {}, 'someone'), call('POST', '/halt', {}, null), call('POST', '/ingest', {}, 'someone')];
-    expect((await Promise.all(calls)).map((r) => r.status)).toEqual([404, 404, 404, 404]);
+    const calls = [
+      call('GET', '', undefined, 'someone'), call('POST', '/channel', {}, 'someone'), call('POST', '/halt', {}, null),
+      call('POST', '/ingest', {}, 'someone'), call('GET', '/android', undefined, 'someone'),
+      call('POST', '/android/halt', {}, null),
+    ];
+    expect((await Promise.all(calls)).map((r) => r.status)).toEqual([404, 404, 404, 404, 404, 404]);
   });
 
   it('lists each channel with its release, rollout, halt flag and 7-day counts', async () => {
@@ -112,5 +117,72 @@ describe('operator firmware router', () => {
     expect(await refuse(new IngestSourceError('release_not_found'))).toEqual([404, { error: { code: 'release_not_found' } }]);
     expect(await refuse(new IngestSourceError('fetch_failed'))).toEqual([502, { error: { code: 'fetch_failed' } }]);
     expect((await call('POST', '/ingest', { tag: '' })).status).toBe(400);
+  });
+
+  // Row 27.1 (F-27.1 U6): the operator's Bob box halt, with the last good build a roll-forward starts from.
+  describe('Bob box release halt', () => {
+    const HALT = { channel: 'stable', halted: true, version_code: 12, reason: 'operator', last_good_version_code: 11, last_good_version_name: '0.2.0' };
+    type AndroidChannel = { channel: string; halted: { version_code: number; reason: string; last_good: { version_code: number; version_name: string } | null; updated_at: string } | null };
+
+    it('sets the halt with the last good build, lists it and journals only a change', async () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const halt = await call('POST', '/android/halt', HALT);
+      expect(halt.status).toBe(200);
+      expect(await halt.json()).toEqual({
+        channel: 'stable', halted: true, version_code: 12, reason: 'operator',
+        last_good: { version_code: 11, version_name: '0.2.0' },
+      });
+      expect(await getAndroidHalt(db, 'stable')).toMatchObject({
+        versionCode: 12, reason: 'operator', lastGood: { versionCode: 11, versionName: '0.2.0' },
+      });
+      const listed = (await (await call('GET', '/android')).json()) as { channels: AndroidChannel[] };
+      expect(listed.channels).toEqual([
+        { channel: 'dev', halted: null },
+        { channel: 'beta', halted: null },
+        {
+          channel: 'stable',
+          halted: { version_code: 12, reason: 'operator', last_good: { version_code: 11, version_name: '0.2.0' }, updated_at: expect.any(String) },
+        },
+      ]);
+      // The same body again changes nothing and journals nothing.
+      expect((await call('POST', '/android/halt', HALT)).status).toBe(200);
+      expect(journalLines(log, 'v2.app_release_halt')).toHaveLength(1);
+      expect((await call('POST', '/android/halt', { channel: 'stable', halted: false })).status).toBe(200);
+      expect(await getAndroidHalt(db, 'stable')).toBeNull();
+      expect(journalLines(log, 'v2.app_release_halt').map((line) => line.halted)).toEqual([true, false]);
+      log.mockRestore();
+    });
+
+    it('a halt posted without a last good keeps the pointer the operator already recorded', async () => {
+      expect((await call('POST', '/android/halt', HALT)).status).toBe(200);
+      const again = await call('POST', '/android/halt', { channel: 'stable', halted: true, version_code: 12, reason: 'operator' });
+      expect(again.status).toBe(200);
+      expect(await again.json()).toEqual({
+        channel: 'stable', halted: true, version_code: 12, reason: 'operator',
+        last_good: { version_code: 11, version_name: '0.2.0' },
+      });
+      expect((await getAndroidHalt(db, 'stable'))?.lastGood).toEqual({ versionCode: 11, versionName: '0.2.0' });
+      await call('POST', '/android/halt', { channel: 'stable', halted: false });
+    });
+
+    it('defaults the reason, and refuses one half of the last good or one that does not precede the bad code', async () => {
+      const halt = await call('POST', '/android/halt', { channel: 'beta', halted: true, version_code: 5 });
+      expect(await halt.json()).toEqual({ channel: 'beta', halted: true, version_code: 5, reason: 'operator', last_good: null });
+      const bad = [
+        { channel: 'beta', halted: true, version_code: 5, last_good_version_code: 4 },
+        { channel: 'beta', halted: true, version_code: 5, last_good_version_name: '0.1.0' },
+        // The last good build must precede the bad one: equal and higher are both a wrong code.
+        { channel: 'beta', halted: true, version_code: 5, last_good_version_code: 5, last_good_version_name: '0.2.0' },
+        { channel: 'beta', halted: true, version_code: 5, last_good_version_code: 6, last_good_version_name: '0.3.0' },
+        { channel: 'beta', halted: true, version_code: 0 },
+        { channel: 'nightly', halted: true, version_code: 5 },
+        { channel: 'beta', halted: true, version_code: 5, reason: 'bored' },
+        { channel: 'beta', halted: false, version_code: 5 },
+      ];
+      for (const body of bad) expect((await call('POST', '/android/halt', body)).status).toBe(400);
+      // The refused bodies changed nothing.
+      expect(await getAndroidHalt(db, 'beta')).toMatchObject({ versionCode: 5, reason: 'operator', lastGood: null });
+      await call('POST', '/android/halt', { channel: 'beta', halted: false });
+    });
   });
 });

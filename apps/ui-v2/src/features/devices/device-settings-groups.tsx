@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Banner } from '@astryxdesign/core/Banner';
+import { CheckboxList, CheckboxListItem } from '@astryxdesign/core/CheckboxList';
 import { Collapsible, CollapsibleGroup } from '@astryxdesign/core/Collapsible';
 import { FormLayout } from '@astryxdesign/core/FormLayout';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Slider } from '@astryxdesign/core/Slider';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { Switch } from '@astryxdesign/core/Switch';
 import { Text } from '@astryxdesign/core/Text';
 import { useToast } from '@astryxdesign/core/Toast';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useAnnounce } from '@astryxdesign/core/hooks';
+import { SlideshowFolder } from './slideshow-folder';
 import {
-  isDeviceOnline, updateDeviceSettings, type Device, type DeviceLive, type DeviceSettings, type ListeningMode, type RingSound,
+  AMBIENT_KINDS, isDeviceOnline, updateDeviceSettings, type AmbientKind, type AmbientPhotos, type AmbientSettings, type Device, type DeviceSettings, type DeviceSettingsPatch, type ListeningMode,
+  type NotificationPrivacy, type OsSettings, type Personality, type RingSound,
 } from './devices-api';
 
 // #668 "Settings" (#327, #389): the device's settings folded into groups, each
@@ -20,11 +24,35 @@ import {
 // useDeviceSettingsSave as every control here, so the two can never race.
 // Firmware that cannot take settings yet says so once, at the top.
 
+// Row 6.4 (O3): the box's name, Hands-free, for the same wake setting.
 const MODE_OPTIONS: Array<{ value: ListeningMode; label: string }> = [
   { value: 'ptt', label: 'Push to talk' },
-  { value: 'wake', label: 'Wake word' },
+  { value: 'wake', label: 'Hands-free' },
   { value: 'announce_only', label: 'Announcements only' },
 ];
+// Row 6.4 (O3/O4): a Bob OS box's own modes and labels; Mic off and Silent are its OS settings, not a wire mode.
+type BoxMode = ListeningMode | 'mic_off' | 'silent';
+const BOX_MODE_OPTIONS: Array<{ value: BoxMode; label: string }> = [
+  { value: 'wake', label: 'Hands-free' },
+  { value: 'ptt', label: 'Push to talk' },
+  { value: 'announce_only', label: 'Announce only' },
+  { value: 'mic_off', label: 'Mic off' },
+  { value: 'silent', label: 'Silent' },
+];
+// D31: the web turns the mic off, never back on.
+const MIC_ON_AT_BOB = 'Turn the mic back on at Bob.';
+/** What the box's mode control shows: Mic off over Silent over the wire mode. */
+function boxMode(mode: ListeningMode, os: OsSettings): BoxMode {
+  if (os.mic_off === true) return 'mic_off';
+  if (os.silent === true) return 'silent';
+  return mode;
+}
+/** The PATCH for a chosen box mode; a wire mode also leaves Silent. */
+function boxModePatch(choice: BoxMode, os: OsSettings): DeviceSettingsPatch {
+  if (choice === 'mic_off') return { mic_off: true };
+  if (choice === 'silent') return { silent: true };
+  return os.silent === true ? { mode: choice, silent: false } : { mode: choice };
+}
 // #389: the ring lengths offered, in seconds; the server accepts any whole 10..120.
 const RING_SECONDS_CHOICES = [10, 20, 30, 45, 60, 90, 120];
 const RING_SOUND_OPTIONS: Array<{ value: RingSound; label: string }> = [
@@ -32,15 +60,57 @@ const RING_SOUND_OPTIONS: Array<{ value: RingSound; label: string }> = [
   { value: 'chime', label: 'Chime' },
   { value: 'pulse', label: 'Pulse' },
 ];
+// Row 19 (decision O6): Full and Private; Auto stays hidden until recognition, but a stored Auto still shows.
+const PRIVACY_OPTIONS: Array<{ value: NotificationPrivacy; label: string }> = [
+  { value: 'full', label: 'Show the message' },
+  { value: 'private', label: "Just say there's a message" },
+  { value: 'auto', label: 'Decided by Bob' },
+];
+// Row 16: how Bob talks on a Bob OS box; the server pushes the change to the live box.
+const PERSONALITY_OPTIONS: Array<{ value: Personality; label: string }> = [
+  { value: 'cheerful', label: 'Cheerful' },
+  { value: 'calm', label: 'Calm' },
+  { value: 'playful', label: 'Playful' },
+  { value: 'gentle', label: 'Gentle' },
+];
+// Row 2.2: the slideshow's offered timings, in seconds (the server takes 30..3600 and 5..120).
+const START_AFTER_CHOICES = [60, 300, 900];
+const SLIDE_CHOICES = [10, 30, 60];
+const KIND_LABELS: Record<AmbientKind, string> = {
+  photos: 'Photos', tasks: 'Tasks', routines: 'Routines', timers: 'Timers', calendar: 'Calendar',
+};
+const PHOTOS_OPTIONS: Array<{ value: AmbientPhotos; label: string }> = [
+  { value: 'selfies', label: "Bob's selfies" },
+  { value: 'selfies_and_chat', label: 'Selfies and chat photos' },
+];
+/** "10 seconds", "1 minute", "5 minutes"; an odd stored value still reads plainly. */
+function durationLabel(seconds: number): string {
+  if (seconds % 60 !== 0) return `${seconds} seconds`;
+  const minutes = seconds / 60;
+  return minutes === 1 ? '1 minute' : `${minutes} minutes`;
+}
+/** The offered timings, plus the stored one when it is not among them. */
+function durationOptions(choices: number[], current: number): Array<{ value: string; label: string }> {
+  const seconds = choices.includes(current) ? choices : [...choices, current].sort((a, b) => a - b);
+  return seconds.map((value) => ({ value: String(value), label: durationLabel(value) }));
+}
+function privacyOptions(current: NotificationPrivacy): Array<{ value: NotificationPrivacy; label: string }> {
+  return PRIVACY_OPTIONS.filter((option) => option.value !== 'auto' || option.value === current);
+}
 const RING_LENGTH_HINT = 'How long a timer or alarm rings, 10 to 120 seconds.';
 const SETTINGS_ERROR = 'The setting could not be saved.';
 // How long the volume waits for the next key before it saves (c1).
 const VOLUME_SETTLE_MS = 400;
 const FIRMWARE_NOTE = 'Needs a firmware update';
-const SETTING_NAMES: Record<keyof DeviceSettings, string> = {
+type SettingKey = keyof DeviceSettingsPatch;
+const SETTING_NAMES: Record<SettingKey, string> = {
   volume: 'the volume', muted: 'Mute', mode: 'how it listens', dnd: 'Do not disturb',
   ring_seconds: 'the ring length', ring_sound: 'the ring sound', wake_word: 'the wake word',
+  notification_privacy: 'notifications', personality: "Bob's personality", mic_off: 'the mic', silent: 'Silent',
+  ambient: 'the slideshow', ambient_photos: 'the slideshow photos', voice_commands: 'the voice phrases',
 };
+/** A saved change: the device settings, whether the device still has to confirm, and a Bob OS box's OS settings. */
+type OnSettingsSaved = (settings: DeviceSettings, pending: boolean, osSettings?: OsSettings) => void;
 
 function ringLengthLabel(seconds: number): string {
   if (seconds === 60) return '1 minute';
@@ -54,11 +124,6 @@ function ringLengthOptions(current: number): Array<{ value: string; label: strin
     ? RING_SECONDS_CHOICES
     : [...RING_SECONDS_CHOICES, current].sort((a, b) => a - b);
   return seconds.map((value) => ({ value: String(value), label: ringLengthLabel(value) }));
-}
-
-export function batteryText(live: DeviceLive): string {
-  if (live.battery_pct === null) return 'Battery unknown';
-  return `Battery ${live.battery_pct}%${live.charging === true ? ', charging' : ''}`;
 }
 
 function label<T extends string>(options: Array<{ value: T; label: string }>, value: T): string {
@@ -131,7 +196,7 @@ function useSettledVolume(stored: number, commit: (volume: number) => Promise<vo
  *  (#327) or the ring settings (#389) cannot take them, and every control but
  *  the Volume slider waits while a change saves. The slider stays usable while
  *  its own save is in flight (c1): a key pressed on a disabled slider was dropped. */
-function lockState(device: Device, saving: keyof DeviceSettings | null) {
+function lockState(device: Device, saving: SettingKey | null) {
   const firmwareReason = device.settings_supported ? undefined : FIRMWARE_NOTE;
   const unsupported = firmwareReason !== undefined;
   const locked = saving !== null || unsupported;
@@ -146,10 +211,10 @@ function lockState(device: Device, saving: keyof DeviceSettings | null) {
 
 export type DeviceSettingsSave = {
   /** The setting being saved, or null; every control waits while one saves. */
-  saving: keyof DeviceSettings | null;
+  saving: SettingKey | null;
   /** True after the last save failed (the control shows the stored value). */
   failed: boolean;
-  save: (patch: Partial<DeviceSettings>) => Promise<void>;
+  save: (patch: DeviceSettingsPatch) => Promise<void>;
 };
 
 /**
@@ -159,17 +224,17 @@ export type DeviceSettingsSave = {
  * the server-acknowledged value).
  */
 export function useDeviceSettingsSave(
-  device: Pick<Device, 'id'>, onSaved: (settings: DeviceSettings, pending: boolean) => void,
+  device: Pick<Device, 'id'>, onSaved: OnSettingsSaved,
 ): DeviceSettingsSave {
-  const [saving, setSaving] = useState<keyof DeviceSettings | null>(null);
+  const [saving, setSaving] = useState<SettingKey | null>(null);
   const [failed, setFailed] = useState(false);
   const toast = useToast();
-  const save = useCallback(async (patch: Partial<DeviceSettings>): Promise<void> => {
-    const key = Object.keys(patch)[0] as keyof DeviceSettings;
+  const save = useCallback(async (patch: DeviceSettingsPatch): Promise<void> => {
+    const key = Object.keys(patch)[0] as SettingKey;
     setSaving(key);
     setFailed(false);
     const result = await updateDeviceSettings(device.id, patch);
-    if (result.ok) onSaved(result.settings, result.pending);
+    if (result.ok) onSaved(result.settings, result.pending, ...(result.os_settings ? [result.os_settings] : []));
     else {
       setFailed(true);
       toast({ body: `Couldn't change ${SETTING_NAMES[key]}.`, type: 'error', isAutoHide: true, uniqueID: `device-setting-${device.id}` });
@@ -181,7 +246,7 @@ export function useDeviceSettingsSave(
 
 type DeviceSettingsGroupsProps = {
   device: Device;
-  onSaved: (settings: DeviceSettings, pending: boolean) => void;
+  onSaved: OnSettingsSaved;
   /** The page's shared save (with the header toggles); omitted, its own. */
   settingsSave?: DeviceSettingsSave;
 };
@@ -199,9 +264,7 @@ export function DeviceSettingsGroups({ device, onSaved, settingsSave }: DeviceSe
   const volume = useSettledVolume(settings.volume, (value) => save({ volume: value }));
   const { locked, volumeLocked, ringLocked, firmwareReason, ringNote } = lockState(device, saving);
   const soundSummary = `${settings.muted ? 'Muted' : `Volume ${settings.volume}`} · ${label(RING_SOUND_OPTIONS, settings.ring_sound)} ring, ${ringLengthLabel(settings.ring_seconds)}`;
-  const listeningSummary = settings.mode === 'wake' && device.wake_word_supported
-    ? `${label(MODE_OPTIONS, settings.mode)} · "Hey Bob"`
-    : label(MODE_OPTIONS, settings.mode);
+
 
   return (
     <VStack gap={2}>
@@ -250,22 +313,142 @@ export function DeviceSettingsGroups({ device, onSaved, settingsSave }: DeviceSe
             />
           </FormLayout>
         </Group>
-        <Group value="listening" name="Listening" summary={listeningSummary}>
-          <FormLayout>
-            <Selector
-              label="Listening mode"
-              description={`How ${device.name} starts listening.`}
-              options={MODE_OPTIONS}
-              value={settings.mode}
-              isDisabled={locked}
-              isLoading={saving === 'mode'}
-              onChange={(value) => void save({ mode: value as ListeningMode })}
-            />
-          </FormLayout>
-        </Group>
+        <ListeningGroup device={device} locked={locked} saving={saving} save={save} />
+        {device.os_settings !== undefined && (
+          <Group value="personality" name="Personality" summary={label(PERSONALITY_OPTIONS, device.os_settings.personality)}>
+            <FormLayout>
+              <Selector
+                label="How Bob talks"
+                description="Pick the mood Bob brings to every chat."
+                options={PERSONALITY_OPTIONS}
+                value={device.os_settings.personality}
+                isDisabled={locked}
+                isLoading={saving === 'personality'}
+                onChange={(value) => void save({ personality: value as Personality })}
+              />
+            </FormLayout>
+          </Group>
+        )}
+        {device.os_settings?.ambient !== undefined && (
+          <SlideshowGroup
+            name={device.name}
+            ambient={device.os_settings.ambient}
+            photos={device.os_settings.ambient_photos ?? 'selfies'}
+            locked={locked}
+            saving={saving}
+            save={save}
+          />
+        )}
+        {device.os_settings !== undefined && (
+          <Group
+            value="notifications"
+            name="Notifications"
+            summary={label(PRIVACY_OPTIONS, device.os_settings.notification_privacy)}
+          >
+            <FormLayout>
+              <Selector
+                label="Notifications on Bob"
+                description={`What ${device.name} shows when a message comes in.`}
+                options={privacyOptions(device.os_settings.notification_privacy)}
+                value={device.os_settings.notification_privacy}
+                isDisabled={locked}
+                isLoading={saving === 'notification_privacy'}
+                onChange={(value) => void save({ notification_privacy: value as NotificationPrivacy })}
+              />
+            </FormLayout>
+          </Group>
+        )}
       </CollapsibleGroup>
       {saving !== null && <Text type="supporting" size="sm" role="status">Saving…</Text>}
       {failed && <Banner status="error" title={SETTINGS_ERROR} />}
     </VStack>
+  );
+}
+
+type SlideshowGroupProps = {
+  name: string; ambient: AmbientSettings; photos: AmbientPhotos; locked: boolean;
+} & Pick<DeviceSettingsSave, 'saving' | 'save'>;
+
+/** Row 2.2: Bob's idle slideshow. The server takes `ambient` whole (strict), so every change sends all of it. */
+function SlideshowGroup({ name, ambient, photos, locked, saving, save }: SlideshowGroupProps): ReactElement {
+  const saveAmbient = (change: Partial<AmbientSettings>): void => void save({ ambient: { ...ambient, ...change } });
+  const busy = saving === 'ambient';
+  const summary = ambient.enabled ? `On · starts after ${durationLabel(ambient.start_after_s)}` : 'Off';
+  return (
+    <Group value="slideshow" name="Slideshow" summary={summary}>
+      <FormLayout>
+        <Switch
+          label="Slideshow"
+          description={`${name} shows a few things while it rests.`}
+          value={ambient.enabled}
+          isDisabled={locked}
+          isLoading={busy}
+          onChange={(enabled) => saveAmbient({ enabled })}
+        />
+        <Selector
+          label="Starts after"
+          options={durationOptions(START_AFTER_CHOICES, ambient.start_after_s)}
+          value={String(ambient.start_after_s)}
+          isDisabled={locked}
+          isLoading={busy}
+          onChange={(value) => saveAmbient({ start_after_s: Number(value) })}
+        />
+        <Selector
+          label="Each slide"
+          options={durationOptions(SLIDE_CHOICES, ambient.slide_s)}
+          value={String(ambient.slide_s)}
+          isDisabled={locked}
+          isLoading={busy}
+          onChange={(value) => saveAmbient({ slide_s: Number(value) })}
+        />
+        <CheckboxList
+          label="Shows"
+          value={ambient.kinds}
+          isDisabled={locked}
+          onChange={(values) => saveAmbient({ kinds: AMBIENT_KINDS.filter((kind) => values.includes(kind)) })}
+        >
+          {AMBIENT_KINDS.map((kind) => <CheckboxListItem key={kind} value={kind} label={KIND_LABELS[kind]} />)}
+        </CheckboxList>
+        <Selector
+          label="Photos"
+          options={PHOTOS_OPTIONS}
+          value={photos}
+          isDisabled={locked}
+          isLoading={saving === 'ambient_photos'}
+          onChange={(value) => void save({ ambient_photos: value as AmbientPhotos })}
+        />
+        <SlideshowFolder isDisabled={locked} />
+      </FormLayout>
+    </Group>
+  );
+}
+
+type ListeningGroupProps ={ device: Device; locked: boolean } & Pick<DeviceSettingsSave, 'saving' | 'save'>;
+
+/** How the device listens; a Bob OS box (row 6.4) offers its own modes, Mic off and Silent among them. */
+function ListeningGroup({ device, locked, saving, save }: ListeningGroupProps): ReactElement {
+  const { settings } = device;
+  const os = device.os_settings;
+  const mode = os === undefined ? settings.mode : boxMode(settings.mode, os);
+  const modeOptions = os === undefined ? MODE_OPTIONS : BOX_MODE_OPTIONS;
+  const micOff = mode === 'mic_off';
+  const listeningSummary = mode === 'wake' && device.wake_word_supported
+    ? `${label(modeOptions, mode)} · "Hey Bob"`
+    : label(modeOptions, mode);
+  return (
+    <Group value="listening" name="Listening" summary={listeningSummary}>
+      <FormLayout>
+        <Selector
+          label="Listening mode"
+          description={micOff ? MIC_ON_AT_BOB : `How ${device.name} starts listening.`}
+          options={modeOptions}
+          value={mode}
+          isDisabled={locked || micOff}
+          disabledMessage={micOff ? MIC_ON_AT_BOB : undefined}
+          isLoading={saving === 'mode' || saving === 'mic_off' || saving === 'silent'}
+          onChange={(value) => void save(os === undefined ? { mode: value as ListeningMode } : boxModePatch(value as BoxMode, os))}
+        />
+      </FormLayout>
+    </Group>
   );
 }

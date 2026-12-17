@@ -97,17 +97,21 @@ describe('withTtsCache', () => {
 });
 
 describe('withTtsCache with a progressive MP3 (#1391)', () => {
-  const progressive = (calls: string[], tail: () => Promise<Buffer>): SpeechPort => ({
+  /** A port whose clip is the head [1, 2], then a slice [3], then the last slice `last()`. */
+  const progressive = (calls: string[], last: () => Promise<Buffer>): SpeechPort => ({
     ...counting([]),
-    synthesizeMp3: (t) => { calls.push(t); return Promise.resolve({ mp3: Buffer.from([1, 2]), tail: tail(), timing: { decode_ms: 1, encode_ms: 2 } }); },
+    synthesizeMp3: (t) => {
+      calls.push(t);
+      return Promise.resolve({ mp3: Buffer.from([1, 2]), tail: [Promise.resolve(Buffer.from([3])), last()], timing: { decode_ms: 1, encode_ms: 2 } });
+    },
   });
 
-  it('returns the tail on a miss, then serves the whole clip with no tail and no timing', async () => {
+  it('returns the tail slices on a miss, then serves the whole clip with no tail and no timing', async () => {
     const calls: string[] = [];
-    const port = withTtsCache(progressive(calls, () => Promise.resolve(Buffer.from([3, 4]))));
+    const port = withTtsCache(progressive(calls, () => Promise.resolve(Buffer.from([4]))));
     const miss = await port.synthesizeMp3('Done.');
     expect(miss.mp3).toEqual(Buffer.from([1, 2]));
-    expect(await miss.tail).toEqual(Buffer.from([3, 4]));
+    expect(await Promise.all(miss.tail!)).toEqual([Buffer.from([3]), Buffer.from([4])]);
     expect(miss.timing).toBeDefined();
     const hit = await port.synthesizeMp3('Done.');
     expect(hit.mp3).toEqual(Buffer.from([1, 2, 3, 4]));
@@ -117,24 +121,25 @@ describe('withTtsCache with a progressive MP3 (#1391)', () => {
   });
 
   it('a miss does not wait for the tail', async () => {
-    let release: (tail: Buffer) => void = () => undefined;
+    let release: (last: Buffer) => void = () => undefined;
     const port = withTtsCache(progressive([], () => new Promise<Buffer>((resolve) => { release = resolve; })));
     const miss = await port.synthesizeMp3('Done.');
     expect(miss.mp3).toEqual(Buffer.from([1, 2]));
-    release(Buffer.from([3]));
-    expect(await miss.tail).toEqual(Buffer.from([3]));
+    expect(await miss.tail![0]).toEqual(Buffer.from([3]));
+    release(Buffer.from([4]));
+    expect(await miss.tail![1]).toEqual(Buffer.from([4]));
   });
 
-  it('a rejected tail leaves the key uncached', async () => {
+  it('a rejected slice leaves the key uncached', async () => {
     const calls: string[] = [];
     let fail = true;
     const port = withTtsCache(progressive(calls, () => (fail ? Promise.reject(new Error('encode failed')) : Promise.resolve(Buffer.from([9])))));
     const miss = await port.synthesizeMp3('Done.');
-    await expect(miss.tail).rejects.toThrow('encode failed');
+    await expect(miss.tail![1]).rejects.toThrow('encode failed');
     await new Promise((resolve) => setTimeout(resolve, 5));
     fail = false;
     const retry = await port.synthesizeMp3('Done.');
-    expect(await retry.tail).toEqual(Buffer.from([9]));
+    expect(await retry.tail![1]).toEqual(Buffer.from([9]));
     expect(calls).toEqual(['Done.', 'Done.']);
   });
 });

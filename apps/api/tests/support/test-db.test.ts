@@ -15,7 +15,13 @@ import {
   type TestAccount,
   type TestDb,
 } from './test-db.ts';
-import { databaseExists } from './pg-template.ts';
+import { adminDatabaseUrl, databaseExists, staleTestDatabases, withAdmin } from './pg-template.ts';
+
+/** Backends connected to a database, read as the stack admin from `postgres`. */
+async function connectionsTo(database: string): Promise<number> {
+  return withAdmin(await adminDatabaseUrl('postgres'), async (sql) =>
+    (await sql<{ n: number }[]>`select count(*)::int as n from pg_stat_activity where datname = ${database}`)[0]!.n);
+}
 
 /** Creates a conversation row under `owner` through real account-scoped SQL. */
 async function insertConversation(
@@ -201,15 +207,21 @@ describe('real-Postgres test database (S14-PGSQL-HARNESS)', () => {
     }
   });
 
-  it('teardown drops the per-test database', async () => {
+  it('teardown ends every connection and leaves the drop to the sweep, which waits for the process to exit', async () => {
     const db = await createTestDb();
     const current = await db.query<{ database: string }>('select current_database() as database');
     const name = current.rows[0]!.database;
-    expect(await databaseExists(name)).toBe(true);
 
     await closeTestDb(db);
 
-    expect(await databaseExists(name)).toBe(false);
+    // No DROP on the test's clock (it forces a checkpoint of the whole cluster):
+    // the database stays, with nothing connected, until its process is gone.
+    expect(await databaseExists(name)).toBe(true);
+    expect(await connectionsTo(name)).toBe(0);
+    expect(staleTestDatabases([name])).toEqual([]);
+    expect(staleTestDatabases([name], () => false)).toEqual([{ name, force: true }]);
+    // A name the sweep cannot attribute is dropped only with nothing connected.
+    expect(staleTestDatabases(['bob_test_legacy'], () => false)).toEqual([{ name: 'bob_test_legacy', force: false }]);
   });
 
   it('asDb is the Db port over the handle: rows, and one transaction a nested tx() shares', async () => {

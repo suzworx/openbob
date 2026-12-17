@@ -1,5 +1,5 @@
 /**
- * Memory agent tools (`remember`, `forget`, `list_actions`, `complete_action`)
+ * Memory agent tools (`remember`, `forget`, `list_memories`, `list_actions`, `complete_action`)
  * over injected callbacks. apps/ai NEVER imports the DB: apps/api implements
  * MemoryToolCallbacks and passes it in.
  *
@@ -115,15 +115,21 @@ export const rememberOutputSchema = z
   .strict();
 export type RememberOutput = z.infer<typeof rememberOutputSchema>;
 
-/** Contract forgetInputSchema: exactly one of id or query. */
+/** Contract forgetInputSchema: exactly one of id, query, recent or confirm.
+ *  `recent` is "the memory this conversation saved last", resolved to an id by
+ *  the server from the turn's conversation, never by a text search. The first
+ *  three only ask (D-24.2-d, O22); `confirm` deletes the memory the server
+ *  asked about in this conversation, so it carries no id to guess. */
 export const forgetInputSchema = z
   .object({
     id: z.string().min(1).optional(),
     query: z.string().trim().min(1).max(200).optional(),
+    recent: z.literal(true).optional(),
+    confirm: z.literal(true).optional(),
   })
   .strict()
-  .refine((v) => (v.id === undefined) !== (v.query === undefined), {
-    message: 'provide exactly one of id or query',
+  .refine((v) => [v.id, v.query, v.recent, v.confirm].filter((x) => x !== undefined).length === 1, {
+    message: 'provide exactly one of id, query, recent or confirm',
   });
 export type ForgetInput = z.infer<typeof forgetInputSchema>;
 
@@ -153,7 +159,30 @@ export type RememberCallbackResult =
 export type ForgetCallbackResult =
   | { disabled: true }
   | { deleted: number; memory_id: string | null }
-  | { deleted: 0; memory_id: null; candidates: ActionItemCandidate[] };
+  | { deleted: 0; memory_id: null; candidates: ActionItemCandidate[] }
+  | { deleted: 0; memory_id: null; none_recent: true }
+  | { deleted: 0; memory_id: null; pending: true; would_forget: string }
+  | { deleted: 0; memory_id: null; refused: ForgetRefusal };
+
+/** Why a forget was refused, so the tool result can tell the model what to do. */
+type ForgetRefusal = 'no_pending' | 'same_turn' | 'no_conversation';
+
+/** list_memories output (O24): the count of current memories, the newest few
+ *  as short snippets (a sensitive one by kind only), and where the rest are. */
+export const listMemoriesOutputSchema = z
+  .object({
+    count: z.number().int().nonnegative(),
+    recent: z.array(z.string()),
+    note: z.string().optional(),
+    disabled: z.boolean().optional(),
+  })
+  .strict();
+type ListMemoriesOutput = z.infer<typeof listMemoriesOutputSchema>;
+
+/** The callback result for list_memories: the snippets, or the disabled bag. */
+export type ListMemoriesCallbackResult =
+  | { disabled: true }
+  | { count: number; recent: string[] };
 
 /** The callback bag implemented by apps/api against the store under withUser. */
 export interface MemoryToolCallbacks {
@@ -161,6 +190,7 @@ export interface MemoryToolCallbacks {
   completeAction(input: CompleteActionInput): Promise<CompleteActionCallbackResult>;
   remember(input: RememberInput): Promise<RememberCallbackResult>;
   forget(input: ForgetInput): Promise<ForgetCallbackResult>;
+  listMemories(): Promise<ListMemoriesCallbackResult>;
 }
 
 /** Short, non-error result for a disabled (memory-off) bag (T-10). */
@@ -178,6 +208,12 @@ const DISABLED_REMEMBER: RememberOutput = {
   disabled: true,
 };
 const DISABLED_FORGET: ForgetOutput = { deleted: 0, memory_id: null, disabled: true };
+/** What a refused forget tells the model to do next. */
+const FORGET_REFUSAL_HINTS: Record<ForgetRefusal, string> = {
+  same_turn: "Nothing was deleted yet: wait for the person's yes in their next reply, then call forget with confirm: true.",
+  no_conversation: "Nothing was deleted: you can't forget that here. Tell the person to use the Memory page.",
+  no_pending: 'Nothing was deleted: no forget is waiting for a yes. Name the memory with id, query or recent first and ask.',
+};
 
 /** Builds the memory tools; each maps the disabled marker to the "memory is off" result, never an error. */
 export function createMemoryTools(callbacks: MemoryToolCallbacks) {
@@ -201,12 +237,15 @@ export function createMemoryTools(callbacks: MemoryToolCallbacks) {
       },
     }),
     forget: tool({
-      description: 'Forget a memory by id or short query; a vague query returns up to three candidates instead of deleting.',
+      description: 'Forget a memory by id or short query; a vague query returns up to three candidates instead of deleting. For "forget that", use the memory_id remember returned, even if the fact was already known; only without one, pass recent: true. That only asks: say what would go, and only after a yes call confirm: true.',
       inputSchema: forgetInputSchema,
       outputSchema: forgetOutputSchema,
       execute: async (input): Promise<ForgetOutput | string> => {
         const result = await callbacks.forget(input);
         if ('disabled' in result) return DISABLED_FORGET;
+        if ('pending' in result) return `Nothing is deleted yet. Ask the person: forget ${result.would_forget}? Only if they say yes, call forget with confirm: true.`;
+        if ('refused' in result) return FORGET_REFUSAL_HINTS[result.refused];
+        if ('none_recent' in result) return 'Nothing was saved to memory in this conversation, so nothing was forgotten.';
         if ('candidates' in result) {
           const list = result.candidates
             .map((c) => `${c.content} (${c.id})`)
@@ -214,6 +253,17 @@ export function createMemoryTools(callbacks: MemoryToolCallbacks) {
           return `No single memory matched clearly enough to delete. Did you mean one of: ${list}?`;
         }
         return { deleted: result.deleted, memory_id: result.memory_id };
+      },
+    }),
+    list_memories: tool({
+      description: 'What you remember about the person: a count and the newest few. Read-only.',
+      inputSchema: z.object({}).strict(),
+      outputSchema: listMemoriesOutputSchema,
+      execute: async (): Promise<ListMemoriesOutput> => {
+        const result = await callbacks.listMemories();
+        if ('disabled' in result) return { count: 0, recent: [], disabled: true };
+        if (result.count === 0) return { count: 0, recent: [], note: 'Nothing is saved yet.' };
+        return { ...result, note: 'The rest are on the Memory page.' };
       },
     }),
     list_actions: tool({

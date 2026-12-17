@@ -550,7 +550,7 @@ describe('one model step per Simon turn', () => {
 
   it('a paused game, and no game, carry no one-step context', async () => {
     const f = await fresh();
-    expect((await f.scope()).oneStep).toBeUndefined();
+    expect((await f.scope()).oneStep?.context ?? null).toBeNull();
     await call((await f.scope()).tools, 'start_game', { game: 'simon_says' });
     await call((await f.scope()).tools, 'pause_game');
     expect((await f.scope()).oneStep).toBeUndefined();

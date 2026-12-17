@@ -5,11 +5,12 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { marketingContentRevision, runCheck, validateMarketingPack } from './check-marketing-pack.mjs';
+import { marketingContentRevision, repinDigests, runCheck, validateMarketingPack } from './check-marketing-pack.mjs';
 
 // Expected digests are fixed literals, computed with sha256sum over the exact bytes written
 // below. The checker's own hash function is never used to produce an expected value.
 const ALPHA = 'b6a98d9ce9a2d9149288fa3df42d377c3e42737afdcdaf714e33c0a100b51060'; // "alpha\n"
+const ALPHA_CHANGED = 'f05f6f5ba8b533b43627574e5fb399e547d32884ca9a563acc29a8a9cf601273'; // "alpha changed\n"
 const BRAVO = '5da8f23decf397b13f4f55b6fb8a61936238bfe08ed9d901132974f1beccc45c'; // "bravo\n"
 const ART_V1 = 'c04b2af3f2fb88eae6f9a85a1cb042cfb0b96679cf2661646dc46db4a3cacdda'; // "art-v1"
 const EXCERPT = '7d9d2dc86e79728d95394fac4c9d482ed309d6fef9545142fe66b02e76e944ea'; // "Bob. Your playful AI companion on phone and device."
@@ -294,5 +295,68 @@ describe('fail-closed structure and provenance', () => {
     source.excerpt = '';
     source.excerptSha256 = EMPTY_SHA;
     failsWith(p, 'ev.site');
+  });
+});
+
+describe('--repin', () => {
+  const DIGESTS = 'apps/ai/src/marketing-pack-digests.ts';
+  const digests = (a) => `export const localFileSha256 = {\n  'src/a.ts': '${a}',\n  'src/b.ts': '${BRAVO}',\n} as const;\n`
+    + `export const artSha256 = {\n  'bob-playful': '${ART_V1}',\n} as const;\n`;
+  function repinFixture() {
+    const dir = fixture();
+    mkdirSync(dirname(join(dir, DIGESTS)), { recursive: true });
+    writeFileSync(join(dir, DIGESTS), digests(ALPHA));
+    return dir;
+  }
+  const capture = () => {
+    const lines = [];
+    return { lines, log: { info: (line) => lines.push(line), error: (line) => lines.push(line) } };
+  };
+  const repin = (dir, paths, log) => repinDigests({ pack: pack(), root: dir, paths, log });
+
+  it('re-pins only the named changed path and names the evidence and claims to re-read', () => {
+    const dir = repinFixture();
+    writeFileSync(join(dir, 'src/a.ts'), 'alpha changed\n');
+    const { lines, log } = capture();
+    expect(repin(dir, ['src/a.ts'], log)).toBe(0);
+    expect(readFileSync(join(dir, DIGESTS), 'utf8')).toBe(digests(ALPHA_CHANGED));
+    const text = lines.join('\n');
+    expect(text).toContain('ev.a');
+    expect(text).toContain('claim.uses-a');
+    expect(text).not.toContain('claim.uses-b');
+  });
+
+  it('never re-pins a changed path that was not named', () => {
+    const dir = repinFixture();
+    writeFileSync(join(dir, 'src/a.ts'), 'alpha changed\n');
+    writeFileSync(join(dir, 'src/b.ts'), 'bravo changed\n');
+    expect(repin(dir, ['src/a.ts'], capture().log)).toBe(0);
+    expect(readFileSync(join(dir, DIGESTS), 'utf8')).toContain(`'src/b.ts': '${BRAVO}'`);
+  });
+
+  it('reports a matching path as already current and leaves the file as it was', () => {
+    const dir = repinFixture();
+    const { lines, log } = capture();
+    expect(repin(dir, ['src/b.ts'], log)).toBe(0);
+    expect(lines).toEqual(['src/b.ts: already current']);
+    expect(readFileSync(join(dir, DIGESTS), 'utf8')).toBe(digests(ALPHA));
+  });
+
+  it('refuses an unpinned path or an art id with exit 2 and writes nothing, even beside a valid path', () => {
+    const dir = repinFixture();
+    writeFileSync(join(dir, 'src/a.ts'), 'alpha changed\n');
+    for (const bad of ['unrelated.txt', 'bob-playful', 'src/missing.ts']) {
+      const { lines, log } = capture();
+      expect(repin(dir, ['src/a.ts', bad], log)).toBe(2);
+      expect(lines.join('\n')).toContain(`REFUSED ${bad}`);
+    }
+    expect(readFileSync(join(dir, DIGESTS), 'utf8')).toBe(digests(ALPHA));
+  });
+
+  it('the CLI refuses an unpinned path with exit 2 and runs no check', () => {
+    const run = spawnSync(process.execPath, ['--import', LOADER, CLI, '--repin', 'not/pinned.ts'], { cwd: tmpdir(), encoding: 'utf8' });
+    expect(run.status).toBe(2);
+    expect(run.stderr).toContain('REFUSED not/pinned.ts');
+    expect(run.stdout).not.toContain('marketing pack:');
   });
 });

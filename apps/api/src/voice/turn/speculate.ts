@@ -1,6 +1,7 @@
 /**
  * The speculative reply. At the server's end of turn the model starts on the stable STT
- * hypothesis, while the device still waits out its silence. A matching final transcript commits the run
+ * hypothesis, while the device still waits out its silence; a turn the device ended itself starts one at its turn_end, on
+ * the latest hypothesis, while the final lands. A matching final transcript commits the run
  * (its buffered text streams out at once); a different one, more speech, or a cancel aborts it. Until the
  * commit nothing reaches the socket and nothing is persisted: text is buffered, tools wait on a gate.
  * Journal fields are enums and ms only, never the hypothesis, transcript or reply.
@@ -8,10 +9,12 @@
 import { MP3_16K_MONO_FORMAT, type SessionDto } from '../protocol.ts';
 import { sincePrevTurnMs } from '../turn-core.ts';
 import { TurnCancelledError } from './abort.ts';
+import { keepSessionChat } from '../../turn/guest.ts';
 import type { TurnDeps } from './deps.ts';
 import { normaliseTranscript } from './end-of-turn.ts';
 import { generateReply, peekEarlyPrep, SpeculationIneligibleError, type EarlyPrep, type GeneratedReply } from './generate.ts';
 import type { EndOfTurnEvent } from './stream-stt.ts';
+import { endPictureSpeculation, startPictureSpeculation } from './tools.ts';
 
 /** Runs one turn may start: a second end after the user kept talking, never a third. */
 const SPECULATION_MAX_RUNS = 2;
@@ -118,23 +121,16 @@ function startRun(deps: TurnDeps, session: SessionDto, entry: Entry, early: Earl
   return run;
 }
 
-/** The turn deps' onEndOfTurn: the server's end of turn starts or keeps a run, more speech or a cancel aborts it. */
-export function onSpeculationEvent(deps: TurnDeps, session: SessionDto, turnRef: string, event: EndOfTurnEvent, hypothesis: string): void {
-  let entry = entries.get(session);
-  if (entry !== undefined && entry.turnRef !== turnRef) {
-    discardLive(entry, 'aborted');
-    entry = undefined;
-  }
-  if (entry?.taken === true) return;
-  if (event !== 'end') {
-    if (entry !== undefined) discardLive(entry, event === 'resume' ? 'kept_talking' : 'aborted');
-    return;
-  }
-  if (entry === undefined) {
-    entry = { turnRef, runs: 0, live: null, used: null, taken: false };
-    entries.set(session, entry);
-  }
-  const key = normaliseTranscript(hypothesis);
+/** The session's entry for `turnRef`; one left by another turn is discarded (aborted), and none is returned. */
+function currentEntry(session: SessionDto, turnRef: string): Entry | undefined {
+  const entry = entries.get(session);
+  if (entry === undefined || entry.turnRef === turnRef) return entry;
+  discardLive(entry, 'aborted');
+  return undefined;
+}
+
+/** Keeps the live run on the same words, else replaces it with a run on `hypothesis` within the run limit. */
+function startOrKeep(deps: TurnDeps, session: SessionDto, entry: Entry, turnRef: string, hypothesis: string, key: string): void {
   if (entry.live?.key === key) return;
   discardLive(entry, 'superseded');
   if (entry.runs >= SPECULATION_MAX_RUNS) { entry.reason = 'limit'; return; }
@@ -142,6 +138,25 @@ export function onSpeculationEvent(deps: TurnDeps, session: SessionDto, turnRef:
   if (early === undefined || !session.activeConversationId || key === '') { entry.reason = 'not_eligible'; return; }
   entry.runs += 1;
   entry.live = startRun(deps, session, entry, early, turnRef, hypothesis, key);
+}
+
+/** The turn deps' onEndOfTurn: the server's end of turn, or the device closing capture at turn_end, starts or keeps a
+ *  run; more speech or a cancel aborts it. A close on no words leaves the turn as it was. A picture ask starts its own
+ *  flow on the same event (I-42.1-lat-d): the stable hypothesis is the earliest reliable ask, and a cancel ends it. */
+export function onSpeculationEvent(deps: TurnDeps, session: SessionDto, turnRef: string, event: EndOfTurnEvent, hypothesis: string): void {
+  if (event === 'drop') endPictureSpeculation(session, turnRef, true);
+  else if (event === 'end' || event === 'closed') startPictureSpeculation(deps, session, turnRef, hypothesis, 'partial');
+  const found = currentEntry(session, turnRef);
+  if (found?.taken === true) return;
+  if (event !== 'end' && event !== 'closed') {
+    if (found !== undefined) discardLive(found, event === 'resume' ? 'kept_talking' : 'aborted');
+    return;
+  }
+  const key = normaliseTranscript(hypothesis);
+  if (event === 'closed' && key === '') return;
+  const entry: Entry = found ?? { turnRef, runs: 0, live: null, used: null, taken: false };
+  entries.set(session, entry);
+  startOrKeep(deps, session, entry, turnRef, hypothesis, key);
 }
 
 /** The turn's speculation, taken once at the start of runTurn (before anything aborts the STT stream, whose 'drop' would end it). */
@@ -168,7 +183,7 @@ export function takeSpeculation(session: SessionDto, turnRef: string): TakenSpec
     for (const delta of run.buffered.splice(0)) run.forward(delta);
     if (after === undefined) run.gate.resolve(); else after.then(run.gate.resolve, run.gate.resolve);
     return run.reply.then((reply) => {
-      if (reply.keptHistory !== undefined) session.messages = reply.keptHistory;
+      if (reply.keptHistory !== undefined) keepSessionChat(session, reply.keptHistory);
       return reply;
     });
   };

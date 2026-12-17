@@ -1,0 +1,32 @@
+{
+  "about": "Row 40.3 on the mock: open Chrome (declares PiP) from All apps with a playing video tab already loaded, make the video full screen, tap the Back to Bob disc, and see whether Chrome enters picture-in-picture over Bob. Before the run: load http://localhost:8099/index.html (a <video> page with PiP and Full buttons, served from the PC through adb reverse) in Chrome, then HOME.",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "device": { "name": "Bob" } } } },
+    { "wait": 2000 },
+    { "os": "go app:apps" },
+    { "wait": 1500 },
+    { "note": "All apps' installed section: one swipe up brings Calendar, Camera, Chrome, Clock, Contacts to the top row." },
+    { "swipe": [640, 650, 640, 150, 400] },
+    { "wait": 1000 },
+    { "shot": "installed" },
+    { "note": "The installed Chrome tile (left of Clock, top row). The grown-up gate asks 7 x 4 first: 2 then 8 opens it." },
+    { "tap": [572, 190] },
+    { "wait": 1000 },
+    { "over": "gate" },
+    { "tap": [640, 377] },
+    { "wait": 300 },
+    { "tap": [640, 545] },
+    { "wait": 3000 },
+    { "over": "chrome" },
+    { "note": "Chrome's own page button Full: play() then requestFullscreen() on the video." },
+    { "tap": [921, 650] },
+    { "wait": 2500 },
+    { "over": "chrome-fullscreen" },
+    { "note": "Tap the Back to Bob disc (left edge, centred): Bob's HOME comes to the front; Chrome may enter PiP on onUserLeaveHint." },
+    { "tap": [44, 400] },
+    { "wait": 2500 },
+    { "over": "bob-with-pip" },
+    { "wait": 2000 },
+    { "over": "bob-with-pip-settled" }
+  ]
+}

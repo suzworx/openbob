@@ -1,11 +1,28 @@
+import type { WebSocket } from 'ws';
 import { sessionBoard } from '../session-board.ts';
 import { NoTranscriptGeneratedError } from 'ai';
 import { debugLog, traceSpan, toSpanAttrs } from '@bob/ai';
-import { type SessionDto } from '../protocol.ts';
+import { transcriptDto, type SessionDto } from '../protocol.ts';
+import { socketHasCap } from '../device-caps.ts';
+import { sendDto } from '../session-handlers.ts';
+import { moduleJournal } from '../../platform/logger.ts';
 import { journalTurnStage } from '../turn-journal.ts';
 import { abortable } from './abort.ts';
 import type { TurnDeps } from './deps.ts';
-import { finishSttStream, type StreamSttOutcome } from './stream-stt.ts';
+import { startPictureSpeculation } from './tools.ts';
+import { captionsSent, finishSttStream, type StreamSttOutcome } from './stream-stt.ts';
+
+const journal = moduleJournal('voice');
+
+/** The final sentence for a socket whose hello caps list `transcript`, right after speech-to-text and before the
+ *  agent runs; '' when it heard nothing. The journal gets counts and ms only, never the text. */
+export function sendTranscriptFinal(socket: WebSocket, session: SessionDto, turnRef: string, text: string | null, turnStartedAt: number): void {
+  if (!socketHasCap(socket, 'transcript')) return;
+  sendDto(socket, transcriptDto(turnRef, text ?? '', true));
+  journal('v2.transcript_final', {
+    session: session.id, turn_id: turnRef, partials: captionsSent(session, turnRef), empty: text === null, ms: Date.now() - turnStartedAt,
+  });
+}
 
 /** The stream metadata on v2.turn_stage_stt_completed: never text. */
 function streamFields(outcome: StreamSttOutcome): Record<string, string | number | boolean> {
@@ -78,5 +95,7 @@ export async function transcribeTurn(deps: TurnDeps, session: SessionDto, pcm: B
     duration_ms: Date.now() - startedAt,
   });
   if (!transcript.text.trim()) return null;
+  // The ask is known before the model decides (I-42.1-lat-d): start the picture flow while it writes its reply.
+  startPictureSpeculation(deps, session, turnRef, transcript.text, 'final', signal);
   return transcript.text;
 }

@@ -29,6 +29,19 @@ const MEDIA_TYPE = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/;
 const BASE64_SUFFIX = ';base64';
 
 /**
+ * Whether a message's parts hold a photo: a file part whose media type is an image (Bob's selfie, an owner's upload).
+ * An exact check of the parts, never their size: a long text, a PDF or a tool reply never counts. It sets
+ * bob.messages.photo when the message is written, which the Bob box's slideshow lists by (devices/ambient.ts).
+ */
+export function holdsPhoto(parts: readonly unknown[]): boolean {
+  return parts.some((part) => {
+    if (part === null || typeof part !== 'object') return false;
+    const { type, mediaType } = part as { type?: unknown; mediaType?: unknown };
+    return type === 'file' && typeof mediaType === 'string' && mediaType.toLowerCase().startsWith('image/');
+  });
+}
+
+/**
  * Splits a base64 `data:` URL into its media type and decoded size, or returns
  * null when the string is not one. Only `data:` URLs are accepted: an
  * `http(s)` or `blob:` attachment URL would make the server (or the provider)
@@ -68,7 +81,7 @@ export function attachmentBytes(part: unknown): number {
 }
 
 /** The reason a file part is unacceptable, or null when it passes. Never quotes the input. */
-function filePartIssue(part: Record<string, unknown>): string | null {
+export function filePartIssue(part: Record<string, unknown>): string | null {
   const { mediaType, url, filename } = part as { mediaType?: unknown; url?: unknown; filename?: unknown };
   if (typeof mediaType !== 'string' || !allowedMediaTypes.has(mediaType.toLowerCase())) {
     return `attachment mediaType must be one of ${ATTACHMENT_MEDIA_TYPES.join(', ')}`;

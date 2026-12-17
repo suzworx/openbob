@@ -1,0 +1,27 @@
+{
+  "about": "E-11.1-f volume 5 clause: DND off temporarily and the volume at 5, reminder/urgent/baby injected; the three nudge kinds are logged (info, urgent, baby) and the banners show; volume 7 and DND on until MAX restored.",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "os_settings": true } } },
+    { "os": "go meet:skip" },
+    { "wait": 900 },
+    { "note": "Temporary: DND off and volume 5; both restored at the end." },
+    { "os": "go dnd off" },
+    { "os": "go qs:volume 5" },
+    { "wait": 900 },
+    { "shot": "v5-ready" },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_rem_4001", "kind": "reminder", "title": "Bins out tonight", "ring": false } } },
+    { "wait": 800 },
+    { "shot": "v5-info" },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_urg_4001", "kind": "urgent", "title": "Front door", "ring": false } } },
+    { "wait": 800 },
+    { "shot": "v5-urgent" },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_bab_4001", "kind": "baby", "title": "Baby stirring", "ring": false } } },
+    { "wait": 800 },
+    { "shot": "v5-baby" },
+    { "note": "Restore the found DND on until MAX and volume 7." },
+    { "os": "go dnd on" },
+    { "os": "go qs:volume 7" },
+    { "wait": 900 },
+    { "shot": "v5-restored" }
+  ]
+}

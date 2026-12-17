@@ -17,6 +17,7 @@ import { createJwtWebAuthGuard, requireActiveSession } from '../../src/platform/
 import { createAccountRouter } from '../../src/account/http.ts';
 import { purgeAccountNotifications } from '../../src/account/store.ts';
 import { createConversation } from '../../src/conversations/store.ts';
+import { controlRegistry } from '../../src/devices/control/registry.ts';
 import { listDevices } from '../../src/devices/store.ts';
 import { createSpace, addMember, listMembers } from '../../src/spaces/store.ts';
 import { signToken, testIssuer, testJwks } from '../support/test-auth.ts';
@@ -255,6 +256,10 @@ describe('account API (G6, issue #143)', () => {
   it('204 happy path purges content, revokes google + devices, removes group membership; other accounts unaffected', async () => {
     const { account, token } = await freshAccount();
     const { deviceId } = await seedContent(account.userId);
+    // The device is a Bob box: its control socket is open on the real control registry, with a diagnostics bundle.
+    const box = { readyState: 1, send: vi.fn(), close: vi.fn(), terminate: vi.fn() };
+    controlRegistry.connect({ userId: account.userId, deviceId }, box as never);
+    controlRegistry.putDiagnostics({ userId: account.userId, deviceId }, '{}');
     const b = await addAccount(pg);
     const group = await makeGroup(b.userId, 'Shared', [account.userId]);
     const other = await addAccount(pg);
@@ -281,6 +286,11 @@ describe('account API (G6, issue #143)', () => {
     expect(revokeToken).toHaveBeenCalledTimes(1);
     expect(revokeToken).toHaveBeenCalledWith(account.userId, expect.stringMatching(/^[0-9a-f-]{36}$/));
     expect(closeDevice).toHaveBeenCalledWith(deviceId, 4003, 'revoked');
+    // Its control socket is closed and everything the box reported is gone.
+    expect(controlRegistry.snapshot(account.userId, deviceId)).toEqual({
+      online: false, last_seen: null, status: null, crashes: [], update: null, diagnostics: null, logs: { streaming: false },
+      remote: { active: false, stopped_at_box: null }, mirror: { active: false, fps: null },
+    });
 
     const members = await listMembers(db, b.userId, group.id);
     expect(members.some((m) => m.userId === account.userId)).toBe(false);

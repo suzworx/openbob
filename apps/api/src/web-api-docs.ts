@@ -3,11 +3,19 @@ import { z } from 'zod';
 import type { ApiOverrides } from './platform/http/api-docs.ts';
 import * as web from './web-schemas.ts';
 import { stopRequestSchema } from './conversations/chat-http.ts';
-import { PromoteBody, HaltBody, IngestBody, BoardQuery } from './firmware/operator-http.ts';
+import { PromoteBody, HaltBody, IngestBody, BoardQuery, AndroidHaltBody } from './firmware/operator-http.ts';
 import { QuerySchema } from './platform/observability/operator-metrics.ts';
 import { BobAppActionSchema, BobAppCreateSchema, BobAppDeleteSchema, BobAppMutationSchema, BobAppsQuerySchema } from './bob-apps/api-schemas.ts';
+import { DiagnosticsBundleSchema } from './devices/control/protocol.ts';
+import { TimerCancelResponseSchema } from './timers/http.ts';
 
 const id = z.object({ id: z.string().uuid() });
+const notOwnedDevice = { description: 'The device is missing or belongs to another account.' };
+/** GET /v2/app/android's 200 body (firmware/android-http.ts): the channel's newer release with a signed APK URL. */
+const AndroidReleaseOfferSchema = z.object({
+  version_code: z.number().int().min(0), version_name: z.string().regex(/^[0-9A-Za-z._-]{1,32}$/), size: z.number().int().positive(),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/), url: z.url(), notes: z.string().max(500),
+}).strict();
 const googleConnectionErrors = {
   '403': { description: 'Google consent is missing, expired, replayed, revoked, or lacks the required permission.' },
   '500': { description: 'Account or consent persistence failed.' },
@@ -46,6 +54,16 @@ const webApiOperationDescriptions: Record<string, string> = {
   'POST /api/devices/:id/announce': 'Queues a notice for an owned device and returns its accepted delivery status. A disconnected device is not queued.',
   'PATCH /api/devices/:id': 'Renames an owned paired device and returns its updated summary.',
   'DELETE /api/devices/:id': 'Revokes an owned device token, closes its live connection, and returns no content.',
+  'GET /api/devices/photo-folders': 'Lists the owner’s photo folders, oldest first, with how many photos each holds and which one feeds the Bob box slideshow.',
+  'POST /api/devices/photo-folders': 'Creates a photo folder (name trimmed, 1-40 characters). A name the owner already has, ignoring case, answers 200 with that folder; a 21st folder is refused.',
+  'PUT /api/devices/photo-folders/slideshow': 'Chooses the owner’s folder that feeds the Bob box slideshow, clearing any other, or none with null.',
+  'DELETE /api/devices/photo-folders/:folderId': 'Deletes one of the owner’s photo folders; the photos themselves stay in their chats.',
+  'GET /api/devices/:id/voice-catalog': 'Returns an owned box’s voice targets and phrases from its last screen catalog, for the owner to see and edit. Only a connected box has them: offline it answers connected false with no targets, and in guest mode only the guest targets.',
+  'GET /api/devices/:id/control': 'Returns what an owned Bob box last reported over its control socket: online, last seen, status, crashes, update state, its latest diagnostics bundle, whether a log stream runs, its remote session and whether it is mirroring.',
+  'POST /api/devices/:id/control/commands': 'Sends one command to an owned Bob box over its control socket and waits up to 10 s for its acknowledgement. Offline, timeout, no private chat and the box’s own refusals answer 200 with ok false. mirror_start asks for 1-5 frames a second, and mirror_stop ends the mirror and its remote session.',
+  'GET /api/devices/:id/control/logs': 'Returns an owned Bob box’s kept log lines (redacted, the last 2000) with a server sequence above after, whether a log stream runs, and the after to ask with next.',
+  'GET /api/devices/:id/control/diagnostics': 'Downloads an owned Bob box’s latest diagnostics bundle, kept in memory for 24 hours, as a JSON attachment.',
+  'GET /api/devices/:id/mirror/frame': 'Returns the newest frame of an owned Bob box’s live mirror as image/jpeg: one picture per box, held in memory for 5 seconds, served only while the box is mirroring and never stored on disk or logged. Before the first frame, after mirror_stop or a Stop at the box, after a quiet end and once the last frame expires it answers 204 with no body; an If-None-Match for the same frame answers 304. It is not a video stream.',
   'GET /api/memories': 'Lists the account’s saved memories with optional kind, sensitivity, current-state, text, and cursor filters.',
   'POST /api/memories': 'Creates a saved memory unless matching current content already exists; secret-like content is refused.',
   'DELETE /api/memories': 'Deletes all saved memories belonging to the signed-in account and returns no content.',
@@ -141,6 +159,8 @@ const webApiOperationDescriptions: Record<string, string> = {
   'POST /api/push/devices': 'Registers this installation and APNs token for the active account session, including local timer delivery coverage and server delivery readiness.',
   'DELETE /api/push/devices/:installationId': 'Removes this account’s remote-notification registration for the installation.',
   'PUT /api/notification-preferences': 'Creates or updates a notification preference at the supplied scope.',
+  'GET /api/game-settings': 'Returns the signed-in account’s parental game settings and every game it may allow.',
+  'PATCH /api/game-settings': 'Saves any subset of the account’s parental game settings; unknown games, bands and keys are refused.',
   'DELETE /api/account': 'Starts self-service account erasure and dependent cleanup. Erasure can be retried after a partial failure; accounts that own groups are refused.',
   'GET /api/search': 'Searches accessible tasks, notes, events, and threads; inaccessible spaces produce no results rather than a permission error.',
   'GET /api/me/usage': 'Returns usage counts and active-day totals for the signed-in account over the requested range.',
@@ -274,10 +294,74 @@ const explicitWebApiDocOverrides: ApiOverrides = {
     '304': { description: 'Image has not changed.' },
     '416': { description: 'Requested range cannot be served.' },
   }, description: 'A paired device token downloads a .bin image or signed .manifest JSON.', responseDescription: 'Firmware image bytes, or JSON for a .manifest file.' },
+  'POST /v2/device/selfie': { security: 'device', noBody: true, responseStatus: 201, responseSchema: web.SelfieMintSchema, additionalResponses: {
+    '409': { description: 'The box has no active private chat to post a selfie into (no_private_chat).' },
+    '429': { description: 'More than 60 selfie requests (a mint or an upload) in a minute from this address.' },
+  }, description: 'A paired Bob box\'s own Camera app mints a selfie for its active private chat; it then uploads the photo to POST /v2/device/selfie/:selfieId. The box checks its Camera switch, privacy and guest mode before it asks.' },
+  // The body is raw JPEG bytes, not JSON: no JSON request schema to publish.
+  'POST /v2/device/selfie/:selfieId': { security: 'device', noBody: true, responseStatus: 201, responseSchema: z.object({ ok: z.literal(true) }).strict(), additionalResponses: {
+    '400': { description: 'The body is not a JPEG.' },
+    '404': { description: 'No live selfie with this id was asked of this device, or its conversation is gone.' },
+    '413': { description: 'The photo is larger than 1 MiB.' },
+    '415': { description: 'The body is not image/jpeg.' },
+    '429': { description: 'More than 60 selfie requests (a mint or an upload) in a minute from this address.' },
+  }, description: 'A paired Bob box uploads the selfie take_selfie asked it for, as raw image/jpeg bytes of at most 1 MiB; it is posted into the owner\'s private chat.' },
+  'POST /v2/device/diagnostics': { security: 'device', body: DiagnosticsBundleSchema, responseStatus: 201, responseSchema: z.object({ ok: z.literal(true) }).strict(), additionalResponses: {
+    '400': { description: 'The body is not a valid diagnostics bundle.' },
+    '413': { description: 'The bundle is larger than 2 MiB.' },
+    '415': { description: 'The body is not application/json.' },
+    '429': { description: 'More than 20 diagnostics uploads in a minute from this address.' },
+  }, description: 'A paired Bob box uploads the diagnostics bundle collect_diagnostics asked it for. Its log lines are redacted again and it replaces the box\'s last bundle, kept in memory for 24 hours.' },
+  // Raw JPEG bytes again: the frame is held in memory, never stored or logged.
+  'POST /v2/device/mirror/frame': { security: 'device', noBody: true, responseStatus: 201, responseSchema: z.object({ ok: z.literal(true) }).strict(), additionalResponses: {
+    '400': { description: 'The body is not a JPEG.' },
+    '409': { description: 'The box is not mirroring: no mirror_start is live (never written, refused, stopped or timed out).' },
+    '413': { description: 'The frame is larger than 1 MiB.' },
+    '415': { description: 'The body is not image/jpeg.' },
+    '429': { description: 'More than 600 frames in a minute from this address.' },
+  }, description: 'A paired Bob box uploads the newest frame of its live mirror, as raw image/jpeg bytes of at most 1 MiB, only while its mirror_start is live. The owner sees it through GET /api/devices/:id/mirror/frame. One picture per box is held in memory until it is 5 seconds old; the frame is never stored on disk or logged.' },
+  'GET /v2/device/ambient': { security: 'device', responseSchema: web.AmbientFeedSchema, parameters: [
+    { name: 'If-None-Match', in: 'header', required: false, schema: { type: 'string' } },
+  ], additionalResponses: {
+    '304': { description: 'The feed is unchanged since the ETag sent in If-None-Match.' },
+    '429': { description: 'More than 10 feed reads in a minute from this box.' },
+  }, description: 'A paired Bob box reads its ambient slideshow: its ambient settings and, for the kinds they enable, open tasks, today\'s routine results, the next day\'s agenda (Bob\'s calendars and connected Google ones) and up to 30 photo ids: Bob\'s selfies, and the owner\'s chat uploads once they opt in (ambient_photos). No timers: the box has them live over its socket. Built, and Google asked, at most once every five minutes per box; a kind that failed is left out and the box keeps its own copy. A Google calendar that needs reconnecting or access leaves out only its own items.' },
+  'GET /v2/device/ambient/games': { security: 'device', responseSchema: z.object({ games: z.array(z.object({ game: z.string().min(1), title: z.string().min(1), pitch: z.string().optional(), bands: z.array(z.string().min(1)).min(1) }).strict()) }).strict(), additionalResponses: {
+    '429': { description: 'More than 10 feed and games reads in a minute from this box (shared with the ambient feed).' },
+  }, description: 'A paired Bob box’s Games app lists its tiles: the games and reducer-less presets list_games offers the owner’s account, under the same allow list and age band (games turned off: none), each with its title, optional pitch and bands, so a new preset gets a tile with no box code. Not cached: Cache-Control private, no-cache.' },
+  'GET /v2/device/ambient/photos': { security: 'device', responseSchema: web.GalleryPhotosSchema, additionalResponses: {
+    '429': { description: 'More than 60 photo reads in a minute from this box (shared with the photo downloads).' },
+  }, description: 'A paired Bob box\'s Gallery lists up to 60 photo ids, newest first: the photos its ambient_photos source allows, whether or not the slideshow is on. While a guest is at the box, the list is the owner\'s chosen slideshow folder when one is chosen; with no folder chosen the D31 rules stand. A folder chosen and then deleted or emptied during the visit leaves an empty list (D-40.4-b4). Each is fetched from GET /v2/device/ambient/photo/:id. Not cached: Cache-Control private, no-cache.' },
+  'GET /v2/device/ambient/photo/:id': { security: 'device', responseType: 'image/jpeg', additionalResponseTypes: ['image/png', 'image/webp', 'image/gif'], additionalResponses: {
+    '404': { description: 'The id names none of Bob\'s selfies in the owner\'s shown private chats, nor one of their uploads after they opted in; while a guest is at the box, an in-account photo outside the chosen slideshow folder. With no folder chosen the D31 rules stand; a folder deleted or emptied during the visit refuses every photo (D-40.4-b4).' },
+    '429': { description: 'More than 60 photo reads in a minute from this box.' },
+  }, description: 'A paired Bob box downloads one photo its ambient feed listed, as the image bytes, privately cacheable for a day.' },
+  'GET /v2/device/ambient/picture/:id': { security: 'device', responseType: 'image/jpeg', additionalResponseTypes: ['image/png', 'image/webp'], additionalResponses: {
+    '404': { description: 'The id names none of the owner’s cleared pictures from the last 24 hours (or is not a picture id).' },
+    '429': { description: 'More than 60 photo and picture reads in a minute from this box.' },
+  }, description: 'A paired Bob box downloads one cleared picture Bob showed, by the id its picture message carried, as the image bytes in their stored type, privately cacheable for an hour. The box never gets the image host’s URL.' },
+  'DELETE /v2/device/timers/:id': { security: 'device', responseSchema: TimerCancelResponseSchema, additionalResponses: {
+    '404': { description: 'No pending timer or alarm with this id in the box owner’s account.' },
+  }, description: 'A paired Bob box’s Timers app Stop cancels one of its owner’s pending timers or alarms by id, with no model turn; the owner’s devices then get the new timers_state.' },
+  'GET /v2/app/android': { security: 'device', query: z.object({ version_code: z.string().regex(/^(0|[1-9]\d{0,9})$/) }), responseSchema: AndroidReleaseOfferSchema, additionalResponses: {
+    '204': { description: 'Nothing newer than version_code on the device\'s channel.' },
+    '503': { description: 'Release storage is not configured or did not answer.' },
+  }, description: 'A paired Bob box asks whether its firmware channel (default stable) has an app newer than the installed version_code; a newer one comes with a short-lived signed APK URL from GitHub Releases or Release storage. Every answer names the control cap it accepts in X-Bob-Control-Caps (update_unavailable), the 503 included: the box reports an update check that could not run as unavailable only to a server that takes it.' },
+  'GET /v2/app/android/download': {
+    security: 'public', query: z.object({ token: z.string().min(1).max(200) }), responseType: 'application/vnd.android.package-archive',
+    responseDescription: 'The offered Bob box APK bytes.',
+    additionalResponses: {
+      '403': { description: 'The short-lived link is malformed, tampered with or expired.' },
+      '502': { description: 'GitHub Releases could not serve the asset.' },
+    },
+    description: 'The no-auth fallback for a GitHub Releases asset whose signed redirect could not be read: a five-minute HMAC-signed link streams the APK (the link is the capability).',
+  },
   'GET /api/operator/firmware': { query: z.object({ board: BoardQuery }), description: 'For an authorized operator, reports channel rollout state, release metadata, and recent attempt and rollback counts for the selected board or boards.' },
   'POST /api/operator/firmware/channel': { body: PromoteBody, description: 'For an authorized operator, promotes a registered release to a channel for a board with the requested rollout percentage.' },
   'POST /api/operator/firmware/halt': { body: HaltBody, description: 'For an authorized operator, halts or resumes firmware offers for the specified channel and board.' },
   'POST /api/operator/firmware/ingest': { body: IngestBody, description: 'For an authorized operator, fetches and verifies the release identified by a GitHub tag before recording its firmware assets.' },
+  'GET /api/operator/firmware/android': { description: 'For an authorized operator, reports each channel\'s halted Bob box release: its version code, bounded reason, the last good build a roll-forward rebuilds, and when it was marked.' },
+  'POST /api/operator/firmware/android/halt': { body: AndroidHaltBody, description: 'For an authorized operator, marks a Bob box release bad on a channel (with the last good build a roll-forward rebuilds) or clears the marker. A box\'s own failed health report marks the installed build bad automatically; this route overrides or clears it.' },
   'POST /api/chat': { body: web.webChatRequestSchema, responseType: 'text/event-stream', description: 'Streams AI SDK data stream parts. Optional appBinding targets a personal Marketing installation in Run or Refine mode, or a personal declarative app installation in Refine mode. Core resolves the app kind. Declarative bindings do not accept channel, campaign or intent fields and offer only the open app read/proposal and scoped Notes idea tools. Explicit binding is checked before conversation creation, pointer changes or message truncation/appending. Shared apps require their group invocation surface. Tools require an active authenticated session and persisted sender message; targeting grants no Apply authority. Clients must read until the stream closes.', additionalResponses: { '404': { description: 'The conversation, explicit installation, saved campaign or live private scope is unavailable. An explicit denied binding never falls back or changes conversation state.' } } },
   'PATCH /api/conversations/:id': { body: web.conversationUpdateSchema },
   'POST /api/conversations/:id/activate': { body: web.ActivateRequestSchema },
@@ -321,7 +405,28 @@ const explicitWebApiDocOverrides: ApiOverrides = {
   'GET /api/google-accounts/:accountId/calendars': { description: 'Available when the Google runtime is configured. Lists bounded calendars and saved selection IDs for the owned account, with optional pagination. Calendar projections are read-only. No-store.', additionalResponses: googleCalendarErrors },
   'PUT /api/google-accounts/:accountId/calendars/selection': { description: 'Available when the Google runtime is configured. Replaces the owned account\'s agenda selection with at most five distinct calendars; an empty list clears it. No-store.', additionalResponses: googleCalendarErrors },
   'GET /api/agenda': { description: 'Returns native agenda items and optional read-only Google remote_items and source freshness states. Provider failures preserve native items with partial/unavailable status. No-store.' },
-  'PATCH /api/devices/:id/settings': { body: web.DeviceSettingsPatchSchema, responseSchema: web.DeviceSettingsResponseSchema },
+  'PATCH /api/devices/:id/settings': { body: web.DeviceSettingsPatchSchema, responseSchema: web.DeviceSettingsResponseSchema, additionalResponses: {
+    '400': { description: 'A field is off the schema (named in fields), or mic_off is false: only a touch on the box turns the mic back on.' },
+  } },
+  'POST /api/devices/photo-folders': { additionalResponses: {
+    '400': { description: 'The body is off the schema (name missing, extra keys, or more than 200 characters), or the name is empty or longer than 40 characters after trimming.' },
+    '409': { description: 'limit: the account already has 20 folders.' },
+  } },
+  'PUT /api/devices/photo-folders/slideshow': { additionalResponses: { '404': { description: 'The folder is unknown or another account’s.' } } },
+  'DELETE /api/devices/photo-folders/:folderId': { additionalResponses: { '404': { description: 'The folder is unknown or another account’s.' } } },
+  'GET /api/devices/:id/voice-catalog': { additionalResponses: { '404': notOwnedDevice } },
+  'GET /api/devices/:id/control': { additionalResponses: { '404': notOwnedDevice } },
+  'POST /api/devices/:id/control/commands': { body: web.DeviceControlCommandRequestSchema, additionalResponses: {
+    '400': { description: 'unknown_command for a name the box does not take, invalid_args for anything else off the schema.' },
+    '404': notOwnedDevice,
+  } },
+  'GET /api/devices/:id/control/logs': { additionalResponses: { '404': notOwnedDevice } },
+  'GET /api/devices/:id/control/diagnostics': { additionalResponses: { '404': { description: 'The device is missing or another account\'s, or it has no bundle from the last 24 hours.' } } },
+  'GET /api/devices/:id/mirror/frame': { responseType: 'image/jpeg', additionalResponses: {
+    '204': { description: 'No live frame: the box has not posted one, is not mirroring (mirror_stop, a Stop at the box or a quiet end), or the last frame is 5 seconds old.' },
+    '304': { description: 'The same frame as the ETag sent in If-None-Match.' },
+    '404': notOwnedDevice,
+  } },
   'GET /api/operator/metrics/:page': { params: z.object({ page: z.enum(['users', 'usage', 'voice', 'platform', 'ai', 'devices', 'features']) }), query: QuerySchema, description: 'Requires metrics.operator or accounts.admin and an active session. Users reports current account and waitlist inventory; signups and message activity use the selected window. Active cohorts below three are suppressed (null). Activated means an account with a retained human message before the window end. The response schema varies by page.' },
   'GET /api/operator/access': { responseStatus: 204, description: 'Checks operator scope and active account session.' },
   'POST /api/invitations/:token/accept': { noBody: true },

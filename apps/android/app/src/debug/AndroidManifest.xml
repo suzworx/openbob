@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only. Tuning knobs and the screen driver, reachable from adb alone: android.permission.DUMP is held by
+     the shell, never by a third-party app, so no other app can change Bob's mic or wake settings or drive his screen. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Cleartext for a dev server (-PbobServer=ws://...): anywhere in an ordinary debug build (res/xml/network_debug),
+         to 127.0.0.1 and localhost only in the local test build (res/xml/network_local, -PbobLocal=true). A release
+         build has neither: the main manifest sets no network config, so Android forbids cleartext (targetSdk 28+). -->
+    <application android:networkSecurityConfig="${bobNetworkConfig}">
+        <receiver
+            android:name=".DebugKnobs"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="fun.openbob.box.DEBUG_KNOBS" />
+            </intent-filter>
+        </receiver>
+        <!-- npm run portal:shots: fake server messages and events with no server (DebugDriver.kt). -->
+        <receiver
+            android:name=".DebugDriver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="fun.openbob.box.DEBUG_DRIVE" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
