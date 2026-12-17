@@ -125,7 +125,6 @@ Run before each release. Touches: `scripts/hil/scenarios`, `server-harness.ts`. 
 
 | Unit | owns | gates |
 |---|---|---|
-| TG-MERGE-TRAIN | branch protection (lead, no files) | `gh api repos/suzworx/Bob/branches/main2/protection` shows strict=true |
 | TG-GAME-MODES | `apps/api/tests/voice/game-modes.test.ts`, `apps/api/tests/support/game-states.ts` | `npx vitest run --root apps/api tests/voice/game-modes.test.ts` |
 | TG-SAFETY-MATRIX | `apps/ai/tests/fixtures/hostile-samples.ts`, `apps/ai/tests/memory-write-paths.test.ts`, `apps/api/tests/guard-views.test.ts`, `apps/ai/src/memory-safety.ts`, `apps/ai/src/memory-tools.ts` | `npx vitest run --root apps/ai tests/memory-write-paths.test.ts`; `npx vitest run --root apps/api tests/guard-views.test.ts` |
 | TG-AGENT-HARNESS | `apps/api/tests/support/agent-harness.ts`, `apps/api/tests/support/paired-turn.ts`, `scripts/no-agent-doubles.test.mjs` | `npx vitest run scripts/no-agent-doubles.test.mjs`; `npm run test:unit` |

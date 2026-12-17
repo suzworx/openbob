@@ -46,4 +46,4 @@ See `AGENTS.md` (Astryx rules, CLI workflow, self-check before finishing) and `C
 
 Template-first: `npx astryx build "<idea>"` → pick the result → `astryx template <name>` → customize → typecheck → test.
 
-Independent static hosting from this workspace is documented in [the web deployment guide](../../docs/deploy-web.md). Railway remains the production fallback until cutover is verified.
+Independent static hosting from this workspace is documented in [the web deployment guide](../../docs/deploy-web.md).

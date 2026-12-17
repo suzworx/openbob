@@ -27,7 +27,7 @@ Every number carries a label: **measured** (from this checkout's build), **docs*
   - So every check must run **before** those calls, not after them.
 - **Connection.**
   - The device holds one TLS WebSocket to `api.heybob.xyz`. It trusts four bundled roots: ISRG X1 and X2, and GTS R1 and R4 (`apps/cardputer/include/ca_roots.h`, `apps/cardputer/src/network.cpp:163`).
-  - Railway's edge certificate chains to one of these roots today.
+  - The hosting edge's certificate must chain to one of these roots.
   - The device authenticates with a bearer device token held in NVS.
 - **Heap is tight.**
   - The MP3 decoder needs 32 KB or more free (`kMp3MinDecodeHeapBytes`, `apps/cardputer/include/config.h:78`).
@@ -172,7 +172,7 @@ Why not `esp_https_ota`:
 - The release job publishes the `.bin`, `manifest.json` and the signature to the GitHub Release.
 - The API serves `GET /v2/firmware/:version.bin`:
   - it accepts the device bearer token;
-  - it fetches the asset once, checks the signed `sha256`, and holds its 1,401,488 B (**measured**, today's size) in memory, because the Railway service has no volume attached.
+  - it fetches the asset once, checks the signed `sha256`, and holds its 1,401,488 B (**measured**, today's size) in memory, because the server is not assumed to have a persistent volume.
 - Why not download straight from GitHub? A GitHub download redirects to an asset host whose chain may use roots that are not in `ca_roots.h` **[est; check the chain before any change]**. It would also mean following redirects on the device, and it would expose device downloads to a third party.
 
 **How the device learns of an update.**
@@ -245,7 +245,7 @@ Channels (`dev`, `beta`, `stable`), deterministic bucketing and the rollout pane
 
 ## Server and web patches
 
-Today, Railway deploys the server and web image on every green push to `main`, and rollback is manual. Supabase migrations deploy through `.github/workflows/supabase.yml` (`docs/deploy.md`). Migration ordering is **#349**, post-deploy verification and a rehearsed rollback are **#350**, and the emergency path and the compatibility block in release notes are **#351**. The one constraint from this record: **ship the server before the firmware that needs it**, which `min_server` enforces.
+The server and web image are deployed from `main`, and rollback is manual. Supabase migrations deploy through `.github/workflows/supabase.yml` (`docs/deploy.md`). Migration ordering is **#349**, post-deploy verification and a rehearsed rollback are **#350**, and the emergency path and the compatibility block in release notes are **#351**. The one constraint from this record: **ship the server before the firmware that needs it**, which `min_server` enforces.
 
 ## HIL gate for releases
 

@@ -48,8 +48,7 @@ the scene engine onto.
   `apps/cardputer/test/host/` (`test_bob_rig`, `test_bob_life`, `test_bob_face_aa`, `test_round_ring_*`, `test_scene`).
 
 A change here counts as a firmware change: `scripts/hil/firmware-hash.mjs` hashes `libs/bob-device/`, and the visual
-gate requires a pass for `libs/bob-device/src/` (`tools/visual-gate/flash-guard.mjs`). The `cardputer-ui` domain owns it
-(`.claude/domains.json`).
+gate requires a pass for `libs/bob-device/src/` (`tools/visual-gate/flash-guard.mjs`).
 
 ## Rules
 

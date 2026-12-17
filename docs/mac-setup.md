@@ -1,4 +1,4 @@
-# Continuing Bob on macOS
+# Running Bob on macOS
 
 This repository was developed on Windows. Everything in `apps/` is Node or PlatformIO and runs
 unchanged on macOS; the differences are the Python launcher and the serial port. This page is the
@@ -7,8 +7,8 @@ complete list.
 ## 1. Clone and install
 
 ```bash
-git clone https://github.com/suzworx/bob.git
-cd bob
+git clone https://github.com/suzworx/openbob.git
+cd openbob
 npm run setup       # Node check, .env from example if missing, npm install, prerequisite checks
 ```
 
@@ -33,13 +33,10 @@ npm run validate:non-device   # the gate, plus live HTTP checks against a real s
 Expect `==== validate: PASS non-device autonomous (18 live checks) ====`. Add `--live-only` to skip
 the three full gate runs inside it while iterating.
 
-## 2. Agent skills and commands are in the repository
+## 2. Machine-local files
 
-`.claude/skills/` (the project's own `bob-*` skills), `.claude/commands/` and `.claude/agents/` are
-tracked. Third-party skills listed in `skills-lock.json` are installed per machine.
-
-Still machine-local and absent on a fresh clone: `.claude/settings.local.json` (per-machine tool
-permissions), `.env`, `certs/`, `data/`, and `apps/cardputer/include/secrets.h`.
+Absent on a fresh clone and never committed: `.env`, `certs/`, `data/`, and
+`apps/cardputer/include/secrets.h`.
 
 ## 3. Cardputer firmware
 
