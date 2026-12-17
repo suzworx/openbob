@@ -9,7 +9,7 @@ Object.assign(process.env, { BOB_SYSTEM_TEST: '1', BOB_AI_STUB: 'scripted', BOB_
   BOB_DATABASE_URL: 'postgresql://bob_server@127.0.0.1:1/bob_no_shared_db',
   OTEL_SDK_DISABLED: 'true', BOB_RATE_LIMIT_API_RPM: '3000', BOB_DEV_SIGN_IN: '1' });
 // Config reads stub selection at import time: dynamic imports follow the guards.
-const { acquireDatabase, PgTestDb } = await import('../apps/api/tests/support/pg-template.ts');
+const { acquireDatabase, PgTestDb, releaseDatabase } = await import('../apps/api/tests/support/pg-template.ts');
 const { addAccount, asDb } = await import('../apps/api/tests/support/test-db.ts');
 const { setSharedDb, withUser } = await import('../apps/api/src/platform/db/db.ts');
 const { createAppDeps } = await import('../apps/api/src/app-deps.ts');
@@ -141,6 +141,7 @@ async function shutdown(): Promise<void> {
   server.closeAllConnections();
   await new Promise<void>(resolveClose => server.close(() => resolveClose()));
   await pg.close();
+  await releaseDatabase(fixture.database);
   process.exit(0);
 }
 process.on('SIGINT', () => { void shutdown(); });

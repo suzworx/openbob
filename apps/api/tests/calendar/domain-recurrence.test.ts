@@ -5,11 +5,23 @@
  * 2025-11-02 01:00; Asia/Kolkata +05:30 no DST; Europe/London; Australia/Sydney
  * southern-hemisphere).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { expandOccurrences, previewOccurrences, ruleError, type ReminderRule } from '../../src/calendar/recurrence.ts';
 
 const to = (y: number, mo: number, d: number): number => Date.UTC(y, mo - 1, d);
 const toH = (y: number, mo: number, d: number, h: number, mi: number): number => Date.UTC(y, mo - 1, d, h, mi);
+
+/** Zone lookups (Intl formatToParts) `run` makes: the work an expansion does, counted rather than timed, so a busy
+ *  machine cannot fail it. Walking from the series start to a far `from` would make one per hour or day crossed. */
+function zoneLookups<T>(run: () => T): { result: T; lookups: number } {
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+  try {
+    const result = run();
+    return { result, lookups: spy.mock.calls.length };
+  } finally {
+    spy.mockRestore();
+  }
+}
 
 describe('recurrence DST handling (America/Toronto)', () => {
   it('1. daily 08:00 stays at 08:00 local across the March gap; UTC offset changes', () => {
@@ -343,23 +355,23 @@ describe('skipping ahead to the window (PREVIEW-BOUND)', () => {
     });
   }
 
-  it('a far from on every frequency answers fast, with the same wall times', () => {
+  it('a far from on every frequency answers in bounded work, with the same wall times', () => {
     const rules: ReminderRule[] = [
       { freq: 'daily' }, { freq: 'daily', count: 1_000_000_000 }, { freq: 'weekly', byWeekday: [0, 6] },
       { freq: 'monthly', count: 1_000_000_000 }, { freq: 'yearly' }, { freq: 'hourly', interval: 6 },
     ];
     for (const rule of rules) {
-      const started = performance.now();
-      const got = previewOccurrences({ rule, dueAt: toH(2026, 1, 31, 8, 0), zone: 'UTC', from: 8e15 });
-      expect(performance.now() - started).toBeLessThan(200);
+      // ~250,000 millennia away: a walk would make billions of lookups; the jump makes a handful.
+      const { result: got, lookups } = zoneLookups(() => previewOccurrences({ rule, dueAt: toH(2026, 1, 31, 8, 0), zone: 'UTC', from: 8e15 }));
+      expect(lookups).toBeLessThan(1_000);
       expect(got).toHaveLength(3);
       expect(got.every((o) => o.at >= 8e15)).toBe(true);
     }
-    const started = performance.now();
-    const hourly = previewOccurrences({
+    // 100 years of hours (876,000) through Toronto's DST changes: a walk would look up every hour; the count jumps.
+    const { result: hourly, lookups } = zoneLookups(() => previewOccurrences({
       rule: { freq: 'hourly', count: 1_000_000_000 }, dueAt: toH(1970, 1, 1, 0, 0), zone: 'America/Toronto', from: toH(2070, 1, 1, 0, 0),
-    });
-    expect(performance.now() - started).toBeLessThan(200);
+    }));
+    expect(lookups).toBeLessThan(20_000);
     expect(hourly.map((o) => o.wallTime)).toEqual(['2069-12-31T19:00', '2069-12-31T20:00', '2069-12-31T21:00']);
   });
 

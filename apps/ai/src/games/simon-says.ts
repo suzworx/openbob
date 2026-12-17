@@ -57,7 +57,7 @@ export function commandId(command: Pick<SimonCommand, 'text'>): string {
 
 // ---- State and reducer -----------------------------------------------------
 
-const simonStateSchema = z
+export const simonStateSchema = z
   .object({
     tone: bandSchema,                                            // the youngest band in the game: sets the pool and copy
     salt: z.number().int().min(0),                               // seeds each pick with rngAt(salt, count)

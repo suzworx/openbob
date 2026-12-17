@@ -100,6 +100,28 @@ export function createApiRateLimitMiddleware() {
   };
 }
 
+/**
+ * Per-IP guard for one device HTTP route (`/v2/device/*`), mounted BEFORE its bearer check so a burst is refused
+ * before the device-token lookup reads the store. A refused request answers 429 `rate_limited` and writes exactly
+ * one `v2.rate_limited` line (its route and the hashed address, never the header, body, photo or token). The bucket
+ * is per router instance, so a test or a second mount starts empty.
+ */
+export function createDeviceRouteRateLimit(
+  route: string,
+  perMinute: number,
+): (request: Request, response: Response, next: NextFunction) => void {
+  const bucket = createTokenBucket(perMinute);
+  return (request: Request, response: Response, next: NextFunction): void => {
+    const ip = clientIp(request);
+    if (!bucket.take(ip)) {
+      journal('v2.rate_limited', { route, ip_hash: hashIp(ip) });
+      response.status(429).json({ error: { code: 'rate_limited' } });
+      return;
+    }
+    next();
+  };
+}
+
 /** The part of a connection socket a slot needs: whether it is gone, and its close. */
 export interface SlotSocket {
   readonly destroyed: boolean;

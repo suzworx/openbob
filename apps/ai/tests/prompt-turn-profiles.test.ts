@@ -98,24 +98,26 @@ export function profileOf(build: () => unknown): { tools: string[]; instructions
   };
 }
 
-/** The production bytes (HONEST rule on), re-recorded when the single Bob brand dropped the per-turn name line. */
-const INSTRUCTIONS = '5cd57d574526991e';
+/** The production bytes (HONEST rule on), re-recorded when the single Bob brand dropped the per-turn name line
+ *  and again for the tightened base rules. */
+const INSTRUCTIONS = 'c59c511f12838c7f';
 const PRIVATE_DELEGATES = ['apps_agent', 'productivity_agent', 'marketing_agent', 'health_agent'];
 const PRIVATE_TOOLS = ['currentDateTime', 'set_timer', 'list_tasks', 'create_task', 'search_gmail', 'remember', 'forget', 'set_volume', 'device_status', ...PRIVATE_DELEGATES];
 const GROUP_TOOLS = ['currentDateTime', 'list_tasks', 'create_task', 'list_space_members'];
 const row = (context: string, tools: string[]): ReturnType<typeof profileOf> => ({
   tools, instructions: INSTRUCTIONS, context, delegates: tools.filter((key) => key.endsWith('_agent')), stepCap: 6,
 });
+/** Row 30 (stop-only turns) re-recorded the voice context rows; instructions unchanged. */
 const EXPECTED: Record<string, ReturnType<typeof profileOf>> = {
-  device: row('000b154a3357af13', PRIVATE_TOOLS),
-  device_degraded: row('95348c6211730ab2', []),
+  device: row('33c811ef523db6c8', PRIVATE_TOOLS),
+  device_degraded: row('d7ffaa2f5981fb7a', []),
   unpaired: row('95fd5798adfb5a43', ['currentDateTime']),
   chat: row('a315972ebd63e732', PRIVATE_TOOLS),
   chat_degraded: row('db787357c0a143ce', []),
-  web_voice: row('a2803cfc0e3b816c', PRIVATE_TOOLS),
-  web_voice_degraded: row('95348c6211730ab2', []),
+  web_voice: row('27e524bb165fa79b', PRIVATE_TOOLS),
+  web_voice_degraded: row('d7ffaa2f5981fb7a', []),
   bound_app: row('962d2ad67d901c29', ['currentDateTime', 'apps_agent']),
-  bound_app_voice: row('92acfc45d2f73f33', ['currentDateTime', 'apps_agent']),
+  bound_app_voice: row('8a01657889b3ea97', ['currentDateTime', 'apps_agent']),
   group: row('ad3b7a975eb88656', GROUP_TOOLS),
   shared_app_run: row('0180aba5de542d77', [...GROUP_TOOLS, 'marketing_agent']),
   shared_app_refine: row('ad3b7a975eb88656', [...GROUP_TOOLS, 'apps_agent']),
@@ -167,6 +169,42 @@ describe('TURN_PROFILES', () => {
     expect(() => createBobAgent({ mode: 'chat', stopWhen: neverStop })).toThrow('Game hooks require a device turn');
     expect(profileOf(() => createBobAgent())).toEqual(EXPECTED.unpaired);
     expect(() => createBobAgent({ mode: 'device', stopWhen: neverStop })).not.toThrow();
+  });
+
+  // I-42.2-fix4: the turn context names no tool that is hidden when the call starts.
+  it('leaves a hidden tool out of the offered tool lines', () => {
+    const context = (hidden: string[]): string => {
+      const before = constructed.length;
+      createBobAgent({ mode: 'device', filterTools: keep, capabilityTools: tools('show_picture'), hiddenTools: () => hidden });
+      const prepared = (constructed[before]?.prepareCall as (call: object) => { messages: Array<{ role: string; content: unknown }> })({ prompt: 'Hi.' });
+      return String(prepared.messages.find((message) => message.role === 'system')?.content);
+    };
+    expect(context([])).toContain('This Bob box has a screen');
+    expect(context(['show_picture'])).not.toContain('This Bob box has a screen');
+  });
+
+  // I-42.2-fix3: a no-game turn registers game_state but keeps it off the step until start_game opens Pictionary.
+  it('hides hiddenTools() from each step, keeping the caller prepareStep, and only on a device row', async () => {
+    let hidden: string[] = ['game_state'];
+    const before = constructed.length;
+    const forced = ({ stepNumber }: { stepNumber: number }) => (stepNumber === 0 ? { toolChoice: 'required' as const } : {});
+    createBobAgent({ mode: 'device', filterTools: keep, capabilityTools: tools('start_game', 'game_state'), hiddenTools: () => hidden, prepareStep: forced });
+    const prepare = constructed[before]?.prepareStep as (o: { stepNumber: number }) => Promise<{ activeTools?: string[]; toolChoice?: unknown }>;
+    const first = await prepare({ stepNumber: 0 });
+    expect(first.toolChoice).toBe('required');
+    expect(first.activeTools).toContain('start_game');
+    expect(first.activeTools).not.toContain('game_state');
+    hidden = [];
+    expect((await prepare({ stepNumber: 1 })).activeTools).toBeUndefined();
+    expect(() => createBobAgent({ mode: 'chat', hiddenTools: () => [] })).toThrow('Game hooks require a device turn');
+    // I-42.2-fix5: the step forced after start_game keeps its own activeTools and toolChoice once game_state is revealed.
+    const wordStep = () => ({ toolChoice: 'required' as const, activeTools: ['show_picture', 'game_state'] });
+    const at = constructed.length;
+    createBobAgent({ mode: 'device', filterTools: keep, capabilityTools: tools('show_picture', 'game_state'), hiddenTools: () => hidden, prepareStep: wordStep });
+    const word = constructed[at]?.prepareStep as (o: { stepNumber: number }) => Promise<{ activeTools?: string[]; toolChoice?: unknown }>;
+    expect(await word({ stepNumber: 1 })).toEqual({ toolChoice: 'required', activeTools: ['show_picture', 'game_state'] });
+    hidden = ['game_state'];
+    expect((await word({ stepNumber: 1 })).activeTools).toEqual(['show_picture']);
   });
 
   it('the degraded rows offer no tools whatever the caller passes', () => {

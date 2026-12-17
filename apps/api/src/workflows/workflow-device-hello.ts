@@ -25,7 +25,7 @@ import { moduleJournal } from '../platform/logger.ts';
 import { getActive } from '../conversations/active.ts';
 import { getActiveSpace } from '../spaces/active.ts';
 import { getAccountEvents } from '../devices/pairing-service.ts';
-import { forFirmware, getDeviceSettings, refreshModelFromBoard } from '../devices/settings-store.ts';
+import { forFirmware, getDeviceSettings, pendingOnly, refreshModelFromBoard } from '../devices/settings-store.ts';
 import { offerOnHello } from '../firmware/device-offer.ts';
 import { rememberSocketCaps, socketHasCap } from '../voice/device-caps.ts';
 import { sendTimersStateOnWelcome } from '../voice/device-tools.ts';
@@ -73,7 +73,7 @@ async function offerForHello(ctx: ControlContext, payload: HelloPayload): Promis
 type ActiveRef = { id: string | null; title: string | null };
 
 type WelcomePayload = Extract<ServerControlDto, { type: 'welcome' }>['payload'];
-const ACKED_CAPS = ['device_log', 'turn_conversation', 'assistant_name', 'turn_timing'] as const;
+const ACKED_CAPS = ['device_log', 'turn_conversation', 'assistant_name', 'turn_timing', 'ui', 'os_settings', 'typed_turn', 'picture_ask'] as const;
 
 /** The account's active-conversation pointer for the welcome. null when no
  *  pointer row exists (whole-object null on the wire); {id:null,title:null}
@@ -122,8 +122,9 @@ async function helloActiveSpace(ctx: ControlContext, userId: string, deviceId: s
 /** The device's persisted settings seed the session until its first
  *  device_state, so a DND set before a reboot still holds announcements
  *  replayed after welcome. A store failure leaves them unknown (not DND).
- *  Returns the settings to push when a web change was made offline (ring keys once
- *  reported, a wake word only as an unconfirmed web pick); a Waveshare board refreshes the model. */
+ *  Returns the settings to push when a web change was made offline: only the keys that change left pending, never the
+ *  whole stored set (a box muted while offline is not unmuted; ring keys once reported, a wake word only as an
+ *  unconfirmed web pick); a Waveshare board refreshes the model. */
 async function seedStoredSettings(ctx: ControlContext, board: string | undefined): Promise<DeviceControlPatch | undefined> {
   const { deps, session } = ctx;
   const userId = sessionUserId(session);
@@ -132,8 +133,10 @@ async function seedStoredSettings(ctx: ControlContext, board: string | undefined
     await refreshModelFromBoard(await deps.getDb(), userId, session.auth.deviceId, board).catch((error: unknown) => journal('v2.device_model_refresh_failed', { session: session.id, error: errorName(error) }));
     const stored = await getDeviceSettings(await deps.getDb(), userId, session.auth.deviceId);
     if (stored === null) return undefined;
-    session.deviceState = forFirmware(stored, stored.ringReported);
-    return stored.pendingPush ? forFirmware(stored, stored.ringReported, stored.wakeWordPending) : undefined;
+    // A Bob OS box's stored OS settings seed its session too (a silent box stays silent from its first turn).
+    const os = socketHasCap(ctx.socket, 'os_settings') ? stored.os : undefined;
+    session.deviceState = forFirmware(stored, stored.ringReported, false, os);
+    return stored.pendingPush ? pendingOnly(forFirmware(stored, stored.ringReported, stored.wakeWordPending, os), stored.pendingKeys) : undefined;
   } catch (error) {
     journal('v2.device_settings_read_failed', { session: session.id, error: errorName(error) });
     return undefined;

@@ -20,6 +20,8 @@ if ((process.env.AI_GATEWAY_API_KEY ?? '') === '') {
 export default defineConfig({
   test: {
     root: rootDir,
+    // closeTestDb leaves each per-test database to this main-process sweep.
+    globalSetup: ['apps/api/tests/support/test-db-sweep.ts'],
     include: ['apps/api/tests/scenarios/**/*.scenario.ts'],
     exclude: ['**/node_modules/**', '**/dist/**', '.claude/**', 'data/**'],
     // One model call per turn, sometimes two or three steps with tools.

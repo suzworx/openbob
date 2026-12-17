@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WebSocket } from 'ws';
-import { tool, type ToolSet } from 'ai';
+import { tool, type Tool, type ToolSet } from 'ai';
 import { z } from 'zod';
 import type { bobAgent } from '@bob/ai';
 import { MP3_16K_MONO_FORMAT, type SessionDto } from '../../src/voice/protocol.ts';
@@ -62,7 +62,7 @@ import { preflightMarketingTurn, marketingToolsForTurn } from '../../src/bob-app
 import { createAppTurnExtension } from '../../src/bob-apps/app-turn-extension.ts';
 import { saveAppIdea } from '../../src/workflows/workflow-app-idea.ts';
 import { persistTurn } from '../../src/voice/turn/persist.ts';
-import { startEarlyPrep } from '../../src/voice/turn/generate.ts';
+import { peekEarlyPrep, startEarlyPrep } from '../../src/voice/turn/generate.ts';
 import { onSpeculationEvent } from '../../src/voice/turn/speculate.ts';
 import { recordServerEndOfTurn, recordTurnEnd } from '../../src/voice/turn/stream-stt.ts';
 
@@ -81,6 +81,13 @@ const NO_RETRIEVAL = {
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
 const flush = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve); });
+
+/** Waits on what the fakes record, never on the clock: `until(ready)` settles once `ready()` holds, re-tested by `check()`. */
+function recorder(): { until: (ready: () => boolean) => Promise<void>; check: () => void } {
+  const waiting = new Set<{ ready: () => boolean; resolve: () => void }>();
+  const check = (): void => { for (const wait of waiting) if (wait.ready()) { waiting.delete(wait); wait.resolve(); } };
+  return { check, until: (ready) => new Promise((resolve) => { waiting.add({ ready, resolve }); check(); }) };
+}
 
 /** An MP3 of `bytes` that opens with a parseable MPEG1 Layer III header. */
 function mp3Of(bytes: number): Buffer {
@@ -116,23 +123,38 @@ function pairedSession(): SessionDto {
   return session;
 }
 
-/** What the fake agents saw: one entry per agent built (one model run each). */
-interface Fakes { deps: TurnDeps; aborts: Array<AbortSignal | undefined>; toolRuns: string[]; models: () => number }
+/** What the fake agents saw: one entry per agent built (one model run each); `aborts` one per model call, `requested` each
+ *  tool a model called, before any gate it waits on. `until` waits for either, with no clock. */
+interface Fakes {
+  deps: TurnDeps; aborts: Array<AbortSignal | undefined>; toolRuns: string[]; requested: string[]; models: () => number;
+  until: (ready: () => boolean) => Promise<void>;
+}
 
-/** A TurnDeps whose agent is a real ToolLoopAgent per run; `steps(n)` scripts run n; filterTools is applied to the fake tools as the real agent would. */
+/** A TurnDeps whose agent is a real ToolLoopAgent per run; `steps(n)` scripts run n; filterTools is applied to the fake tools as the
+ *  real agent would, over the groups in its merge order (createBobAgent: capability, memory, late). */
 function fakeDeps(steps: (run: number) => ScriptStep[], finalText = FINAL): Fakes {
   const aborts: Array<AbortSignal | undefined> = [];
   const toolRuns: string[] = [];
+  const requested: string[] = [];
+  const record = recorder();
   const clock = tool({ description: 'The time.', inputSchema: z.object({}), execute: async () => { toolRuns.push('clock'); return { time: '3:30' }; } });
+  /** The offered tools as the model calls them: each records its name first, outside any gate it then waits on. */
+  const recorded = (tools: ToolSet): ToolSet => Object.fromEntries(Object.entries(tools).map(([name, offered]) => {
+    const execute = offered.execute;
+    return [name, execute === undefined ? offered : {
+      ...offered, execute: (...args: Parameters<typeof execute>) => { requested.push(name); record.check(); return execute(...args); },
+    }];
+  }));
   let runs = 0;
-  const create = (options: { filterTools?: (tools: ToolSet) => ToolSet; capabilityTools?: ToolSet }): typeof bobAgent => {
-    const harness = createAgentHarness(steps(runs), { tools: (options.filterTools ?? ((tools) => tools))({ clock, ...options.capabilityTools }) });
+  const create = (options: { filterTools?: (tools: ToolSet) => ToolSet; capabilityTools?: ToolSet; memoryTools?: ToolSet; lateTools?: ToolSet }): typeof bobAgent => {
+    const merged = { clock, ...options.capabilityTools, ...options.memoryTools, ...options.lateTools };
+    const harness = createAgentHarness(steps(runs), { tools: recorded((options.filterTools ?? ((tools) => tools))(merged)) });
     runs += 1;
     const agent = harness.agent;
     const stream = agent.stream.bind(agent);
     const generate = agent.generate.bind(agent);
-    agent.stream = ((call: { abortSignal?: AbortSignal }) => { aborts.push(call.abortSignal); return stream(call as never); }) as typeof agent.stream;
-    agent.generate = ((call: { abortSignal?: AbortSignal }) => { aborts.push(call.abortSignal); return generate(call as never); }) as typeof agent.generate;
+    agent.stream = ((call: { abortSignal?: AbortSignal }) => { aborts.push(call.abortSignal); record.check(); return stream(call as never); }) as typeof agent.stream;
+    agent.generate = ((call: { abortSignal?: AbortSignal }) => { aborts.push(call.abortSignal); record.check(); return generate(call as never); }) as typeof agent.generate;
     return agent as unknown as typeof bobAgent;
   };
   const unexpected = (name: string) => (): never => { throw new Error(`unexpected deps.${name}`); };
@@ -147,7 +169,7 @@ function fakeDeps(steps: (run: number) => ScriptStep[], finalText = FINAL): Fake
     // The real extension over the mocked marketing-turn functions, wired as app-deps.ts does.
     appTurnTools: createAppTurnExtension(saveAppIdea),
   } as unknown as TurnDeps;
-  return { deps, aborts, toolRuns, models: () => runs };
+  return { deps, aborts, toolRuns, requested, models: () => runs, until: record.until };
 }
 
 let lines: Array<Record<string, unknown>>;
@@ -181,14 +203,18 @@ const completed = (): Record<string, unknown> => event('v2.turn_completed') ?? {
 
 interface Driven { sent: Sent[]; session: SessionDto; firstAudioMs: number }
 
-/** One turn: turn_start's early prep, `during` (the end-of-turn events), the device's silence wait, then turn_end -> runTurn. */
-async function drive(fakes: Fakes, during: (session: SessionDto) => void | Promise<void>, session = pairedSession()): Promise<Driven> {
+/** One turn: turn_start's early prep, `during` (the end-of-turn events), the device's silence wait, then turn_end:
+ *  `atTurnEnd` (what handleTurnEnd hands the speculation before the pipeline), then runTurn. */
+async function drive(
+  fakes: Fakes, during: (session: SessionDto) => void | Promise<void>, session = pairedSession(), atTurnEnd?: (session: SessionDto) => void,
+): Promise<Driven> {
   lines.length = 0;
   startEarlyPrep(fakes.deps, session, REF);
   await flush();
   await during(session);
   await sleep(SILENCE_MS);
   const { socket, sent } = recordingSocket();
+  atTurnEnd?.(session);
   await runTurn(fakes.deps, socket, session, REF);
   return { sent, session, firstAudioMs: Number(completed().first_audio_ms) };
 }
@@ -293,6 +319,78 @@ describe('speculative reply: discard', () => {
     await sleep(40);
     ev('drop');
     expect(takeSpeculation(session, REF).outcome()).toEqual({ speculation: 'discarded', speculation_reason: 'aborted' });
+  });
+});
+
+describe('speculative reply: a turn the device ended speculates at its turn_end (closed)', () => {
+  /** The streamed final's wait after turn_end: production device-ended turns, p50 89 ms (62-847 ms). */
+  const FINAL_WAIT_MS = 150;
+  const slowFinal = (fakes: Fakes, text = FINAL): Fakes => {
+    vi.mocked(fakes.deps.stt).mockImplementation(async () => { await sleep(FINAL_WAIT_MS); return { text, model: 'stt-1', seconds: 1 }; });
+    return fakes;
+  };
+  const closed = (fakes: Fakes, hypothesis = HYPOTHESIS) => (session: SessionDto): void => {
+    onSpeculationEvent(fakes.deps, session, REF, 'closed', hypothesis);
+  };
+  const indexOf = (match: (line: Record<string, unknown>) => boolean): number => lines.findIndex(match);
+
+  it('starts the model at turn_end on the latest hypothesis, before the final lands; the final commits it and the first audio comes sooner', async () => {
+    const plain = slowFinal(fakeDeps(answer));
+    const without = await drive(plain, () => undefined);
+    expect(completed()).toMatchObject({ speculation: 'none', speculation_reason: 'no_end_of_turn', eot_source: 'device' });
+    const atEnd = slowFinal(fakeDeps(answer));
+    const withSpec = await drive(atEnd, () => undefined, pairedSession(), closed(atEnd));
+    expect(atEnd.models()).toBe(1);
+    expect(completed()).toMatchObject({ speculation: 'used', eot_source: 'device' });
+    expect(completed()).not.toHaveProperty('speculation_reason');
+    expect(completed().saved_ms as number).toBeGreaterThan(0);
+    // The model started on the hypothesis while the final was still on its way.
+    const modelStarted = indexOf((line) => line.stage === 'agent' && line.outcome === 'started' && line.speculative === true);
+    const finalLanded = indexOf((line) => line.event === 'v2.turn_stage_stt_completed');
+    expect(modelStarted).toBeGreaterThanOrEqual(0);
+    expect(modelStarted).toBeLessThan(finalLanded);
+    expect(withSpec.sent.filter((item) => item.type === 'reply_text')).toHaveLength(1);
+    expect(withSpec.session.messages.at(-1)).toEqual({ role: 'assistant', content: REPLY });
+    const gained = without.firstAudioMs - withSpec.firstAudioMs;
+    console.info(`turn_end speculation measured: first_audio ${without.firstAudioMs} ms -> ${withSpec.firstAudioMs} ms, gained ${gained} ms (final wait ${FINAL_WAIT_MS} ms)`);
+    expect(withSpec.firstAudioMs).toBeLessThan(without.firstAudioMs);
+  });
+
+  it('a closed on the live run\'s words keeps that run: one model run, used', async () => {
+    const fakes = fakeDeps(answer);
+    await drive(fakes, endOf(fakes), pairedSession(), closed(fakes, 'what time is it'));
+    expect(fakes.models()).toBe(1);
+    expect(fakes.aborts[0]?.aborted).toBe(false);
+    expect(completed()).toMatchObject({ speculation: 'used' });
+  });
+
+  it('after kept_talking, the closed run is the one the final commits', async () => {
+    const fakes = fakeDeps(answer);
+    await drive(fakes, async (session) => {
+      onSpeculationEvent(fakes.deps, session, REF, 'end', 'What time?');
+      await sleep(60);
+      onSpeculationEvent(fakes.deps, session, REF, 'resume', 'What time is');
+    }, pairedSession(), closed(fakes));
+    expect(fakes.models()).toBe(2);
+    expect(fakes.aborts[0]?.aborted).toBe(true);
+    expect(fakes.aborts[1]?.aborted).toBe(false);
+    expect(completed()).toMatchObject({ speculation: 'used' });
+  });
+
+  it('a closed with no words starts nothing and leaves the turn none/no_end_of_turn; a mismatching final discards a closed run', async () => {
+    const silent = fakeDeps(answer);
+    const { session } = await listening(silent);
+    onSpeculationEvent(silent.deps, session, REF, 'closed', ' ');
+    await sleep(40);
+    expect(silent.models()).toBe(0);
+    expect(takeSpeculation(session, REF).outcome()).toEqual({ speculation: 'none', speculation_reason: 'no_end_of_turn' });
+    // The final lands after the closed run's model started: that run is aborted and the real run replies.
+    const mismatch = slowFinal(fakeDeps(answer), 'what time was it');
+    const driven = await drive(mismatch, () => undefined, pairedSession(), closed(mismatch));
+    expect(mismatch.models()).toBe(2);
+    expect(mismatch.aborts[0]?.aborted).toBe(true);
+    expect(completed()).toMatchObject({ speculation: 'discarded', speculation_reason: 'mismatch' });
+    expect(driven.session.messages.at(-1)).toEqual({ role: 'assistant', content: REPLY });
   });
 });
 
@@ -623,12 +721,16 @@ describe('speculative Marketing: committed anchors only', () => {
   beforeEach(() => { delete memory.prepared; });
   afterEach(() => { delete memory.prepared; });
 
-  async function started(): Promise<{ fakes: Fakes; session: SessionDto; executed: string[] }> {
+  /** As production does (LATENCY-APP-TOOLS): the early prep builds Marketing at turn_start on a lazy anchor (a resolver, not a
+   *  message id), and save_draft records the anchor it resolved when it executes; `anchorCalls` counts the resolutions. */
+  async function started(): Promise<{ fakes: Fakes; session: SessionDto; executed: string[]; anchorCalls: string[] }> {
     const executed: string[] = [];
+    const anchorCalls: string[] = [];
     vi.mocked(preflightMarketingTurn).mockResolvedValue(binding);
     vi.mocked(marketingToolsForTurn).mockImplementation(async (_db, _user, _binding, _conversation, anchor) => ({
       save_draft: tool({ description: 'Save a draft.', inputSchema: z.object({}), execute: async () => {
-        executed.push(anchor ?? 'missing'); return { ok: true };
+        if (typeof anchor === 'function') anchorCalls.push('anchor');
+        executed.push(typeof anchor === 'function' ? await anchor() : anchor ?? 'missing'); return { ok: true };
       } }),
     }));
     const fakes = fakeDeps(() => [[{ type: 'tool', name: 'save_draft' }], words('Saved.')]);
@@ -637,39 +739,46 @@ describe('speculative Marketing: committed anchors only', () => {
     await flush();
     onSpeculationEvent(fakes.deps, session, REF, 'end', HYPOTHESIS);
     await flush();
-    return { fakes, session, executed };
+    return { fakes, session, executed, anchorCalls };
   }
+  /** The anchor write as runTurn does it: memory.prepared is set, then the early prep's gate opens. */
+  const written = (session: SessionDto): void => { memory.prepared = prepared; peekEarlyPrep(session, REF)?.openGate(); };
 
-  it('waits before the factory and model, then offers Marketing with the real committed user anchor', async () => {
+  it('offers Marketing at once on a lazy anchor and runs the model before the commit; the write waits for it, on the real committed user anchor', async () => {
     const { fakes, session, executed } = await started();
-    expect(marketingToolsForTurn).not.toHaveBeenCalled();
-    expect(fakes.models()).toBe(0);
+    expect(marketingToolsForTurn).toHaveBeenCalledTimes(1);
+    expect(marketingToolsForTurn).toHaveBeenCalledWith(memory.db, memory.userId, binding, scope.conversationId, expect.any(Function));
+    expect(fakes.models()).toBe(1);
+    expect(executed).toEqual([]);
     const speculation = takeSpeculation(session, REF);
-    memory.prepared = prepared;
+    written(session);
     await speculation.commit(undefined, undefined, Promise.resolve());
-    expect(marketingToolsForTurn).toHaveBeenCalledWith(memory.db, memory.userId, binding, scope.conversationId, prepared.userMessageId);
     expect(fakes.models()).toBe(1);
     expect(executed).toEqual([prepared.userMessageId]);
     expect(speculation.outcome()).toMatchObject({ speculation: 'used' });
   });
 
-  it('a discarded Marketing run never constructs a tool map or executes a write', async () => {
-    const { fakes, session, executed } = await started();
+  it('a discarded Marketing run never resolves its anchor or executes a write, even once the anchor is written', async () => {
+    const { fakes, session, executed, anchorCalls } = await started();
+    expect(fakes.models()).toBe(1);
+    // The model asked for save_draft: its call now waits on the run's commit gate.
+    await fakes.until(() => fakes.requested.includes('save_draft'));
+    written(session);
     takeSpeculation(session, REF).discard('mismatch');
     await flush();
-    expect(marketingToolsForTurn).not.toHaveBeenCalled();
     expect(executed).toEqual([]);
-    expect(fakes.models()).toBe(0);
+    expect(anchorCalls).toEqual([]);
   });
 
-  it('an aborted commit never constructs a tool map or executes a write', async () => {
-    const { fakes, session, executed } = await started();
+  it('an aborted commit never resolves its anchor or executes a write', async () => {
+    const { fakes, session, executed, anchorCalls } = await started();
+    await fakes.until(() => fakes.requested.includes('save_draft'));
     const controller = new AbortController();
-    controller.abort(); memory.prepared = prepared;
+    controller.abort();
+    written(session);
     await expect(takeSpeculation(session, REF).commit(undefined, controller.signal, Promise.resolve())).rejects.toThrow();
-    expect(marketingToolsForTurn).not.toHaveBeenCalled();
     expect(executed).toEqual([]);
-    expect(fakes.models()).toBe(0);
+    expect(anchorCalls).toEqual([]);
   });
 
   it('an active game neither resolves Marketing nor waits for its commit before starting the model', async () => {
@@ -684,5 +793,112 @@ describe('speculative Marketing: committed anchors only', () => {
     expect(fakes.models()).toBe(1);
     const speculation = takeSpeculation(session, REF);
     await speculation.commit();
+  });
+});
+
+describe('speculative reply: the early prep\'s tools, not a rebuild at the end of turn (LATENCY-REUSE-PREP)', () => {
+  /** Games on, none open: the common private turn, whose capabilities are reused (only an ACTIVE game's are rebuilt). */
+  const noGame = (): TurnCapabilities['game'] => ({ mode: 'none', tools: {}, turn: newGameTurnState() });
+  const specLine = (stage: string, outcome: string): Record<string, unknown> | undefined =>
+    lines.find((line) => line.stage === stage && line.outcome === outcome && line.speculative === true);
+  const write = (executed: string[], name: string) => tool({
+    description: `Writes ${name}.`, inputSchema: z.object({}), execute: async () => { executed.push(name); return { ok: true }; },
+  });
+  /** The end of turn, held until its speculative run's model started (its tools journaled): before turn_end at any runner speed. */
+  const speculated = (fakes: Fakes) => async (session: SessionDto): Promise<void> => {
+    endOf(fakes)(session);
+    await fakes.until(() => fakes.aborts.length === 1);
+  };
+
+  it('builds the capabilities, Google and app tools once per turn: the model starts at the end of turn, its prep waits on none of them', async () => {
+    // Each read settles on its first call, the early prep's (prod: capabilities 96-244 ms, Google 241-255 ms). A read made
+    // again never settles and names itself, so a run whose prep waited on one could never start its model.
+    let rebuild!: (read: string) => void;
+    const rebuilt = new Promise<string>((resolve) => { rebuild = resolve; });
+    const firstCallOnly = <T>(read: string, value: T) => {
+      let calls = 0;
+      return (): Promise<T> => {
+        calls += 1;
+        if (calls === 1) return Promise.resolve(value);
+        rebuild(read);
+        return new Promise<T>(() => undefined);
+      };
+    };
+    vi.mocked(buildTurnCapabilities).mockImplementation(firstCallOnly('capabilities', capabilities({ game: noGame() })));
+    vi.mocked(googleTurnTools).mockImplementation(firstCallOnly<Record<string, Tool>>('google', {}));
+    vi.mocked(preflightMarketingTurn).mockImplementation(firstCallOnly('app', null));
+    const fakes = fakeDeps(answer);
+    await drive(fakes, async (session) => {
+      // The early prep (capabilities, then the Google and app tools beside the game) settled while the user spoke.
+      const early = await peekEarlyPrep(session, REF)?.snapshot;
+      expect(early?.source).toBe('early');
+      await Promise.all([early?.capabilities, early?.google, early?.appTools]);
+      endOf(fakes)(session);
+      // Its model starts before turn_end, with no read made again.
+      await expect(Promise.race([fakes.until(() => fakes.aborts.length === 1).then(() => 'model'), rebuilt])).resolves.toBe('model');
+    });
+    expect(completed()).toMatchObject({ speculation: 'used' });
+    expect(fakes.models()).toBe(1);
+    expect(buildTurnCapabilities).toHaveBeenCalledTimes(1);
+    expect(googleTurnTools).toHaveBeenCalledTimes(1);
+    expect(preflightMarketingTurn).toHaveBeenCalledTimes(1);
+    expect(specLine('prep', 'completed')).toMatchObject({ prep_source: 'early' });
+  });
+
+  it('offers the real run\'s tools in the real run\'s order (the prompt-cache prefix): a discarded run, its real run, a committed run, a plain turn', async () => {
+    const executed: string[] = [];
+    vi.mocked(buildTurnCapabilities).mockResolvedValue(capabilities({
+      capabilityTools: { set_timer: write(executed, 'set_timer'), create_task: write(executed, 'create_task') },
+      lateTools: { set_volume: write(executed, 'set_volume') }, game: noGame(),
+    }));
+    vi.mocked(googleTurnTools).mockResolvedValue({ calendar_list: write(executed, 'calendar_list') });
+    const offered: string[] = [];
+    const mismatch = fakeDeps(answer, 'what time was it');
+    await drive(mismatch, speculated(mismatch));
+    expect(completed()).toMatchObject({ speculation: 'discarded', speculation_reason: 'mismatch' });
+    offered.push(...lines.filter((line) => line.event === 'v2.agent_tools').map((line) => String(line.tools)));
+    const committed = fakeDeps(answer);
+    await drive(committed, speculated(committed));
+    expect(completed()).toMatchObject({ speculation: 'used' });
+    offered.push(...lines.filter((line) => line.event === 'v2.agent_tools').map((line) => String(line.tools)));
+    await drive(fakeDeps(answer), () => undefined);
+    offered.push(...lines.filter((line) => line.event === 'v2.agent_tools').map((line) => String(line.tools)));
+    expect(offered).toHaveLength(4);
+    expect(new Set(offered).size).toBe(1);
+    const names = offered[0]?.split(',') ?? [];
+    // Capability, then Google (after the game tools), then late (after memory): the order the agent merges them in.
+    expect(names.indexOf('set_timer')).toBeLessThan(names.indexOf('create_task'));
+    expect(names.indexOf('create_task')).toBeLessThan(names.indexOf('calendar_list'));
+    expect(names.indexOf('calendar_list')).toBeLessThan(names.indexOf('set_volume'));
+    expect(executed).toEqual([]);
+  });
+
+  it('a discarded run performs no writes: the early prep\'s tools it called never execute, and only the real reply is saved', async () => {
+    const executed: string[] = [];
+    vi.mocked(buildTurnCapabilities).mockResolvedValue(capabilities({
+      capabilityTools: { create_task: write(executed, 'create_task') }, lateTools: { set_volume: write(executed, 'set_volume') }, game: noGame(),
+    }));
+    vi.mocked(googleTurnTools).mockResolvedValue({ calendar_create: write(executed, 'calendar_create') });
+    const writes: ScriptStep = [{ type: 'tool', name: 'create_task' }, { type: 'tool', name: 'set_volume' }, { type: 'tool', name: 'calendar_create' }];
+    const fakes = fakeDeps((run) => (run === 0 ? [writes, words('All done.')] : answer()), 'what time was it');
+    const driven = await drive(fakes, async (session) => {
+      endOf(fakes)(session);
+      // The speculative model asks for all three before turn_end: each waits at the commit gate, none has run.
+      await fakes.until(() => fakes.requested.length === 3);
+      expect(fakes.requested).toEqual(expect.arrayContaining(['create_task', 'set_volume', 'calendar_create']));
+      expect(executed).toEqual([]);
+      expect(specLine('agent', 'started')).toBeDefined();
+      expect(prepareTurn).not.toHaveBeenCalled();
+    });
+    expect(completed()).toMatchObject({ speculation: 'discarded', speculation_reason: 'mismatch' });
+    expect(fakes.models()).toBe(2);
+    expect(fakes.aborts[0]?.aborted).toBe(true);
+    const held = lines.find((line) => line.event === 'v2.agent_tools' && line.speculative === true);
+    expect(String(held?.tools).split(',')).toEqual(expect.arrayContaining(['create_task', 'set_volume', 'calendar_create']));
+    expect(executed).toEqual([]);
+    expect(prepareTurn).toHaveBeenCalledTimes(1);
+    expect(persistTurn).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(persistTurn).mock.calls[0]?.[4]).toBe(REPLY);
+    expect(driven.session.messages.at(-1)).toEqual({ role: 'assistant', content: REPLY });
   });
 });

@@ -1,0 +1,25 @@
+{
+  "about": "Row 39.7 on the Portal: the Clock tile opens the big clock and today's date; Add a city opens the picker; London asks the grown-up sum (a driven run's first is 7 x 4) and, answered, London's clock joins with how far ahead it is. A driven run saves nothing over the household's settings (OsController driven), so London is gone after the run.",
+  "steps": [
+    {"msg": {"type": "welcome", "payload": {"assistant_name": true, "device": {"name": "Bob"}}}},
+    {"wait": 2500},
+    {"note": "The Clock tile (932,588)."},
+    {"tap": [932, 588]},
+    {"wait": 1500},
+    {"shot": "clock"},
+    {"note": "Add a city: the picker."},
+    {"tap": [583, 427]},
+    {"wait": 1200},
+    {"shot": "picker"},
+    {"note": "London: a setting, so the sum asks first (7 x 4)."},
+    {"tap": [122, 231]},
+    {"wait": 1200},
+    {"shot": "asks"},
+    {"note": "2, then 8."},
+    {"tap": [640, 376]},
+    {"wait": 400},
+    {"tap": [640, 544]},
+    {"wait": 1500},
+    {"shot": "london-added"}
+  ]
+}

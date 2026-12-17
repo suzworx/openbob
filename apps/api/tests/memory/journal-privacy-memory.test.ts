@@ -38,6 +38,7 @@ const memoriesStore = vi.hoisted(() => ({
   deleteMemory: vi.fn(),
   deleteAllMemories: vi.fn(),
   findBestMatch: vi.fn(),
+  getMemory: vi.fn(),
   applyExtractionOps: vi.fn(),
   matchMemories: vi.fn(),
   matchMemoriesFullText: vi.fn(),
@@ -291,6 +292,7 @@ describe('journal privacy: memory (T024, FR-013, SC-006)', () => {
       { op: 'add', memoryId: 'mem_canary', targetId: null, dupOf: null, guard: 'none' },
     ]);
     memoriesStore.deleteMemory.mockResolvedValue(true);
+    memoriesStore.getMemory.mockResolvedValue(storedMemory({ id: 'mem_canary', content: `remember ${CANARY}` }));
     actionItemsStore.completeBestMatch.mockResolvedValue({
       completed: false,
       candidates: [{ id: 'act_1', content: `todo ${CANARY}` }],
@@ -303,11 +305,14 @@ describe('journal privacy: memory (T024, FR-013, SC-006)', () => {
         return fn(callbackDb);
       },
     };
-    const callbacks = createMemoryCallbacks(callbackDb, USER_ID, {
+    // D-24.2-d: forget holds its ask per conversation and a later turn (a new bag) confirms.
+    const bag = (): ReturnType<typeof createMemoryCallbacks> => createMemoryCallbacks(callbackDb, USER_ID, {
       isAvailable: async () => true,
       journal,
-      turn: { conversationId: null, messageId: null, surface: 'web_text' },
+      turn: { conversationId: 'conv-privacy', messageId: null, surface: 'web_text' },
     });
+    const callbacks = bag();
+    const nextTurn = createMemoryTools(bag()) as unknown as { forget: { execute: (i: unknown, o: unknown) => Promise<unknown> } };
     const tools = createMemoryTools(callbacks) as unknown as {
       remember: { execute: (i: unknown, o: unknown) => Promise<unknown> };
       forget: { execute: (i: unknown, o: unknown) => Promise<unknown> };
@@ -315,7 +320,9 @@ describe('journal privacy: memory (T024, FR-013, SC-006)', () => {
     };
 
     await tools.remember.execute({ content: `remember ${CANARY}` }, {});
+    // D-24.2-d: forget asks first (the paraphrase goes to the model, never the journal), then deletes on confirm.
     await tools.forget.execute({ id: 'mem_canary' }, {});
+    await nextTurn.forget.execute({ confirm: true }, {});
     await tools.complete_action.execute({ query: `todo ${CANARY}` }, {});
     // A refused secret (FR-018) never reaches a callback or the journal.
     await tools.remember.execute({ content: `sk-${CANARY}${'a'.repeat(20)}` }, {});

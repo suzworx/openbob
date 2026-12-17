@@ -23,7 +23,8 @@ const fail = (response: Response, status: number, code: string): void => {
   response.status(status).json({ error: { code } });
 };
 
-async function deviceIdFor(db: Db, request: Request): Promise<string | null> {
+/** The active paired device named by the request's `Bearer olxd_...` header; null for none, unknown, revoked or disabled. */
+export async function deviceIdFor(db: Db, request: Request): Promise<string | null> {
   const header = request.get('authorization') ?? '';
   const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : '';
   if (!TOKEN_RE.test(token)) return null;

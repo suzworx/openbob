@@ -7,6 +7,8 @@ import { DeviceSettingsGroups } from './device-settings-groups';
 
 const fetchWithAuth = vi.hoisted(() => vi.fn<typeof fetch>());
 vi.mock('@/lib/auth/use-session', () => ({ fetchWithAuth }));
+// The folder Selector loads its own list; slideshow-folder.test.tsx covers it, so these settings tests stay on PATCH.
+vi.mock('./slideshow-folder', () => ({ SlideshowFolder: () => null }));
 
 const SETTINGS: Device['settings'] = {
   volume: 6, muted: false, mode: 'ptt', dnd: false, ring_seconds: 30, ring_sound: 'classic', wake_word: 'bob',
@@ -45,7 +47,7 @@ function patchBodies(): unknown[] {
 // As the page does: a saved change replaces the device's settings and pending.
 function Harness({ initial }: { initial: Device }) {
   const [device, setDevice] = useState(initial);
-  return <DeviceSettingsGroups device={device} onSaved={(settings, pending) => setDevice((d) => ({ ...d, settings, pending }))} />;
+  return <DeviceSettingsGroups device={device} onSaved={(settings, pending, os_settings) => setDevice((d) => ({ ...d, settings, pending, ...(os_settings ? { os_settings } : {}) }))} />;
 }
 
 function renderGroups(overrides: Partial<Device> = {}) {
@@ -71,7 +73,7 @@ describe('DeviceSettingsGroups: the folded groups (#668, #1240)', () => {
   it('lists Sound and Listening folded, each with a one-line summary; Mute, DND, Screen and About live elsewhere', () => {
     renderGroups({ settings: { ...SETTINGS, volume: 4, mode: 'wake', ring_sound: 'chime', ring_seconds: 60, wake_word: 'bob' }, wake_word_supported: true, live: ONLINE });
     expect(groupRow('Sound').textContent).toContain('Volume 4 · Chime ring, 1 minute');
-    expect(groupRow('Listening').textContent).toContain('Wake word · "Hey Bob"');
+    expect(groupRow('Listening').textContent).toContain('Hands-free · "Hey Bob"');
     for (const name of ['Sound', 'Listening']) expect(groupRow(name).getAttribute('aria-expanded')).toBe('false');
     for (const gone of ['Quiet', 'Screen', 'Voice and language', 'About']) expect(screen.queryByRole('button', { name: new RegExp(`^${gone}`) })).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
@@ -104,7 +106,7 @@ describe('DeviceSettingsGroups controls (#327)', () => {
     await open(user, 'Sound');
     expect(screen.getByRole('slider', { name: 'Volume' }).getAttribute('aria-valuenow')).toBe('4');
     await open(user, 'Listening');
-    expect(screen.getByRole('combobox', { name: 'Listening mode' }).textContent).toContain('Wake word');
+    expect(screen.getByRole('combobox', { name: 'Listening mode' }).textContent).toContain('Hands-free');
     expect(screen.queryByText(/back online/)).toBeNull();
   });
 
@@ -235,5 +237,192 @@ describe('DeviceSettingsGroups timer ring settings (#389)', () => {
     expect(isDisabled(screen.getByRole('combobox', { name: 'Ring sound' }))).toBe(true);
     expect(screen.getAllByText('Needs a firmware update').length).toBeGreaterThan(0);
     expect(screen.getByRole('slider', { name: 'Volume' }).getAttribute('aria-disabled')).not.toBe('true');
+  });
+});
+
+describe('DeviceSettingsGroups notification privacy (Bob OS row 19)', () => {
+  it('shows only for a Bob OS device', () => {
+    renderGroups();
+    expect(screen.queryByRole('button', { name: /^Notifications/ })).toBeNull();
+  });
+
+  it('a stored auto reads as a plain sentence, never "Auto"', () => {
+    renderGroups({ os_settings: { notification_privacy: 'auto', personality: 'cheerful' } });
+    expect(groupRow('Notifications').textContent).toContain('Decided by Bob');
+    expect(groupRow('Notifications').textContent).not.toMatch(/\bAuto\b/);
+  });
+
+  it.each([
+    ["Just say there's a message", 'private', 'full'],
+    ['Show the message', 'full', 'private'],
+  ] as const)('choosing "%s" saves notification_privacy %s', async (option, value, stored) => {
+    fetchWithAuth.mockResolvedValueOnce(new Response(JSON.stringify({
+      id: DEVICE.id, settings: SETTINGS, os_settings: { notification_privacy: value, personality: 'cheerful' }, delivered: true, pending: true,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    const user = renderGroups({ os_settings: { notification_privacy: stored, personality: 'cheerful' } });
+    await open(user, 'Notifications');
+    await user.click(screen.getByRole('combobox', { name: 'Notifications on Bob' }));
+    await user.click(await screen.findByRole('option', { name: option }));
+    expect(patchBodies()).toEqual([{ notification_privacy: value }]);
+    await waitFor(() => expect(groupRow('Notifications').textContent).toContain(option));
+  });
+});
+
+describe('DeviceSettingsGroups personality (Bob OS row 16)', () => {
+  it('shows only for a Bob OS device', () => {
+    renderGroups();
+    expect(screen.queryByRole('button', { name: /^Personality/ })).toBeNull();
+  });
+
+  it.each([
+    ['Cheerful', 'cheerful', 'calm'],
+    ['Calm', 'calm', 'cheerful'],
+    ['Playful', 'playful', 'cheerful'],
+    ['Gentle', 'gentle', 'cheerful'],
+  ] as const)('choosing "%s" saves personality %s', async (option, value, stored) => {
+    fetchWithAuth.mockResolvedValueOnce(new Response(JSON.stringify({
+      id: DEVICE.id, settings: SETTINGS, os_settings: { notification_privacy: 'full', personality: value }, delivered: true, pending: true,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    const user = renderGroups({ os_settings: { notification_privacy: 'full', personality: stored } });
+    await open(user, 'Personality');
+    await user.click(screen.getByRole('combobox', { name: 'How Bob talks' }));
+    await user.click(await screen.findByRole('option', { name: option }));
+    expect(patchBodies()).toEqual([{ personality: value }]);
+    await waitFor(() => expect(groupRow('Personality').textContent).toContain(option));
+  });
+});
+
+describe('DeviceSettingsGroups listening modes from the web (Bob OS row 6.4, O3/O4, D31)', () => {
+  const OS = { notification_privacy: 'full', personality: 'cheerful' } as const;
+  function savedOs(settings: Partial<Device['settings']>, os: { mic_off?: boolean; silent?: boolean }): Response {
+    return new Response(JSON.stringify({
+      id: DEVICE.id, settings: { ...SETTINGS, ...settings }, os_settings: { ...OS, mic_off: false, silent: false, ...os }, delivered: true, pending: true,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }
+  async function modeOptions(user: ReturnType<typeof userEvent.setup>): Promise<string[]> {
+    await open(user, 'Listening');
+    await user.click(screen.getByRole('combobox', { name: 'Listening mode' }));
+    return (await screen.findAllByRole('option')).map((option) => option.textContent ?? '');
+  }
+
+  it('a device without Bob OS keeps its three modes, with wake word named Hands-free', async () => {
+    const user = renderGroups();
+    expect(await modeOptions(user)).toEqual(['Push to talk', 'Hands-free', 'Announcements only']);
+  });
+
+  it("a Bob OS device offers the box's modes: Hands-free, Push to talk, Announce only, Mic off, Silent", async () => {
+    const user = renderGroups({ os_settings: { ...OS, mic_off: false, silent: false } });
+    expect(await modeOptions(user)).toEqual(['Hands-free', 'Push to talk', 'Announce only', 'Mic off', 'Silent']);
+  });
+
+  it('Mic off saves mic_off true and then shows as chosen', async () => {
+    fetchWithAuth.mockResolvedValueOnce(savedOs({}, { mic_off: true }));
+    const user = renderGroups({ os_settings: { ...OS, mic_off: false, silent: false } });
+    await modeOptions(user);
+    await user.click(await screen.findByRole('option', { name: 'Mic off' }));
+    expect(patchBodies()).toEqual([{ mic_off: true }]);
+    await waitFor(() => expect(groupRow('Listening').textContent).toContain('Mic off'));
+  });
+
+  it('Silent saves silent true', async () => {
+    fetchWithAuth.mockResolvedValueOnce(savedOs({}, { silent: true }));
+    const user = renderGroups({ os_settings: { ...OS, mic_off: false, silent: false } });
+    await modeOptions(user);
+    await user.click(await screen.findByRole('option', { name: 'Silent' }));
+    expect(patchBodies()).toEqual([{ silent: true }]);
+    await waitFor(() => expect(groupRow('Listening').textContent).toContain('Silent'));
+  });
+
+  it('leaving Silent for a listening mode saves the mode and silent false', async () => {
+    fetchWithAuth.mockResolvedValueOnce(savedOs({ mode: 'wake' }, {}));
+    const user = renderGroups({ os_settings: { ...OS, mic_off: false, silent: true } });
+    await modeOptions(user);
+    await user.click(await screen.findByRole('option', { name: 'Hands-free' }));
+    expect(patchBodies()).toEqual([{ mode: 'wake', silent: false }]);
+  });
+
+  it('with the mic off, Mic off shows as chosen and the control is off: the mic comes back on only at Bob', async () => {
+    const user = renderGroups({ os_settings: { ...OS, mic_off: true, silent: false } });
+    expect(groupRow('Listening').textContent).toContain('Mic off');
+    await open(user, 'Listening');
+    const mode = screen.getByRole('combobox', { name: 'Listening mode' });
+    expect(mode.textContent).toContain('Mic off');
+    expect(isDisabled(mode)).toBe(true);
+    expect(screen.getAllByText('Turn the mic back on at Bob.').length).toBeGreaterThan(0);
+    expect(patchBodies()).toEqual([]);
+  });
+});
+
+describe('DeviceSettingsGroups slideshow (Bob OS row 2.2)', () => {
+  type Kind = 'photos' | 'tasks' | 'routines' | 'timers' | 'calendar';
+  const AMBIENT = { enabled: true, start_after_s: 300, slide_s: 10, kinds: ['photos', 'tasks'] as Kind[] };
+  const OS = { notification_privacy: 'full', personality: 'cheerful', ambient: AMBIENT, ambient_photos: 'selfies' } as const;
+  function savedAmbient(os: Record<string, unknown>): Response {
+    return new Response(JSON.stringify({
+      id: DEVICE.id, settings: SETTINGS, os_settings: { ...OS, ...os }, delivered: true, pending: true,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }
+  const whole = (change: Partial<typeof AMBIENT>) => ({ ambient: { ...AMBIENT, ...change } });
+
+  it('shows only for a Bob OS device', () => {
+    renderGroups();
+    expect(screen.queryByRole('button', { name: /^Slideshow/ })).toBeNull();
+  });
+
+  it('sums up as on, starting after 5 minutes', () => {
+    renderGroups({ os_settings: OS });
+    expect(groupRow('Slideshow').textContent).toContain('On · starts after 5 minutes');
+  });
+
+  it('turning it off sends the whole ambient object', async () => {
+    fetchWithAuth.mockResolvedValueOnce(savedAmbient(whole({ enabled: false })));
+    const user = renderGroups({ os_settings: OS });
+    await open(user, 'Slideshow');
+    await user.click(screen.getByRole('switch', { name: 'Slideshow' }));
+    expect(patchBodies()).toEqual([{ ambient: { enabled: false, start_after_s: 300, slide_s: 10, kinds: ['photos', 'tasks'] } }]);
+    await waitFor(() => expect(groupRow('Slideshow').textContent).toContain('Off'));
+  });
+
+  it('Starts after saves start_after_s inside the whole ambient object', async () => {
+    fetchWithAuth.mockResolvedValueOnce(savedAmbient(whole({ start_after_s: 900 })));
+    const user = renderGroups({ os_settings: OS });
+    await open(user, 'Slideshow');
+    await user.click(screen.getByRole('combobox', { name: 'Starts after' }));
+    await user.click(await screen.findByRole('option', { name: '15 minutes' }));
+    expect(patchBodies()).toEqual([{ ambient: { enabled: true, start_after_s: 900, slide_s: 10, kinds: ['photos', 'tasks'] } }]);
+  });
+
+  it('Each slide saves slide_s inside the whole ambient object', async () => {
+    fetchWithAuth.mockResolvedValueOnce(savedAmbient(whole({ slide_s: 60 })));
+    const user = renderGroups({ os_settings: OS });
+    await open(user, 'Slideshow');
+    await user.click(screen.getByRole('combobox', { name: 'Each slide' }));
+    await user.click(await screen.findByRole('option', { name: '1 minute' }));
+    expect(patchBodies()).toEqual([{ ambient: { enabled: true, start_after_s: 300, slide_s: 60, kinds: ['photos', 'tasks'] } }]);
+  });
+
+  it('Shows adds a kind in the server order and keeps the rest of ambient', async () => {
+    fetchWithAuth.mockResolvedValueOnce(savedAmbient(whole({ kinds: ['photos', 'tasks', 'timers'] })));
+    const user = renderGroups({ os_settings: { ...OS, ambient: { ...AMBIENT, kinds: ['tasks', 'photos'] } } });
+    await open(user, 'Slideshow');
+    await user.click(screen.getByRole('checkbox', { name: 'Timers' }));
+    expect(patchBodies()).toEqual([{ ambient: { enabled: true, start_after_s: 300, slide_s: 10, kinds: ['photos', 'tasks', 'timers'] } }]);
+  });
+
+  it('Shows removes a kind', async () => {
+    fetchWithAuth.mockResolvedValueOnce(savedAmbient(whole({ kinds: ['photos'] })));
+    const user = renderGroups({ os_settings: OS });
+    await open(user, 'Slideshow');
+    await user.click(screen.getByRole('checkbox', { name: 'Tasks' }));
+    expect(patchBodies()).toEqual([{ ambient: { enabled: true, start_after_s: 300, slide_s: 10, kinds: ['photos'] } }]);
+  });
+
+  it('Photos saves ambient_photos', async () => {
+    fetchWithAuth.mockResolvedValueOnce(savedAmbient({ ambient_photos: 'selfies_and_chat' }));
+    const user = renderGroups({ os_settings: OS });
+    await open(user, 'Slideshow');
+    await user.click(screen.getByRole('combobox', { name: 'Photos' }));
+    await user.click(await screen.findByRole('option', { name: 'Selfies and chat photos' }));
+    expect(patchBodies()).toEqual([{ ambient_photos: 'selfies_and_chat' }]);
   });
 });

@@ -37,7 +37,7 @@ async function execute(tool: Tool | undefined, input: unknown): Promise<unknown>
 }
 it('captures one app, saves a member proposal and leaves Apply/Undo to managers with records intact', async () => {
   const f = await fixture();
-  expect(Object.keys(f.tools).sort()).toEqual(['read_bob_app', 'revise_bob_app', 'save_app_idea']);
+  expect(Object.keys(f.tools).sort()).toEqual(['act_on_bob_app', 'read_bob_app', 'revise_bob_app', 'save_app_idea']);
   expect(await execute(f.tools.read_bob_app, {})).toMatchObject({ ok: true, data: { revision: f.active.revision, definition: packing } });
   const input = { expectedRevision: f.active.revision, definition: { ...packing, title: 'Our new title' } };
   expect(await execute(f.tools.revise_bob_app, input)).toMatchObject({ ok: true, data: { requiresApply: true } });
@@ -84,6 +84,44 @@ it('saves a personal app idea only in the actual private conversation space', as
   expect(saved).toMatchObject({ ok: true, data: { note: { createdBy: actor.userId } } });
   const [scope] = await withUser(db, actor.userId, (tx) => tx.query<{ space_id: string }>('select space_id from bob.conversations where id=$1', [conversation.id]));
   expect(saved).toMatchObject({ data: { note: { spaceId: scope?.space_id } } });
+});
+
+/** A bound personal app in the owner's private conversation: the one place a record change is offered without a name. */
+async function personalBound() {
+  const actor = await addAccount(pg);
+  const draft = await createBobApp(db, actor.userId, { definition: packing, mutationId: randomUUID() });
+  const active = await mutateBobApp(db, actor.userId, draft.id, { operation: 'activate', expectedRevision: draft.revision, mutationId: randomUUID() });
+  const conversation = await createConversation(db, actor.userId, 'My packing');
+  const sourceId = `msg_${randomUUID()}`;
+  await appendMessage(db, actor.userId, conversation.id, { id: sourceId, role: 'user', parts: [{ type: 'text', text: 'Add a wet diaper' }] });
+  const context = { db, actor: actor.userId, sessionId: actor.sessionId, binding: { installationId: active.installationId, mode: 'refine' as const }, conversationId: conversation.id, sourceId };
+  return { actor, active, context };
+}
+
+it('acts only on the open app: no app key, one record added, and the delete asks before it writes', async () => {
+  const f = await personalBound();
+  const tools = createBoundAppTools(f.context, saveAppIdea);
+  // The schema is strict without `app`: a cross-app target is a validation error before any store read.
+  expect(await execute(tools.act_on_bob_app, { app: { id: f.active.id }, collection: 'items', operation: 'add', values: { label: 'Wet diaper', packed: false } }))
+    .toMatchObject({ ok: false, error: 'invalid_app_input' });
+  const added = await execute(tools.act_on_bob_app, { collection: 'items', operation: 'add', values: { label: 'Wet diaper', packed: false } });
+  expect(added).toMatchObject({ ok: true, untrusted: true, data: { app: { id: f.active.id }, operation: 'add', record: { label: 'Wet diaper' }, done: true } });
+  expect((await getBobApp(db, f.actor.userId, f.active.id)).state.items).toHaveLength(1);
+  const asked = await execute(tools.act_on_bob_app, { collection: 'items', operation: 'delete', record: { latest: true } });
+  expect(asked).toMatchObject({ ok: true, data: { operation: 'delete', asked: { expires_in_s: 120 } } });
+  expect((await getBobApp(db, f.actor.userId, f.active.id)).state.items).toHaveLength(1);
+  // A later turn's tool set is a new bag, so its confirm applies the held ask once.
+  const later = createBoundAppTools(f.context, saveAppIdea);
+  expect(await execute(later.act_on_bob_app, { confirm: true })).toMatchObject({ ok: true, data: { operation: 'delete', done: true } });
+  expect((await getBobApp(db, f.actor.userId, f.active.id)).state.items).toHaveLength(0);
+  expect(await execute(later.act_on_bob_app, { confirm: true })).toMatchObject({ ok: false, error: 'no_pending' });
+});
+
+it('refuses a shared app by voice: its records belong to the space', async () => {
+  const f = await fixture();
+  expect(await execute(f.tools.act_on_bob_app, { collection: 'items', operation: 'add', values: { label: 'Wet diaper', packed: false } }))
+    .toMatchObject({ ok: false, error: 'shared_app_not_supported' });
+  expect((await getBobApp(db, f.owner.userId, f.active.id)).state).toEqual(f.active.state);
 });
 
 function signal() {

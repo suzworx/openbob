@@ -9,12 +9,11 @@ import {
   createConversation,
   getConversation,
   loadRecentHistory,
-  selectVersion,
   type RecentMessage,
 } from '../../src/conversations/store.ts';
 import { MAX_HISTORY_MESSAGES, trimHistory } from '../../src/voice/turn-core.ts';
 import { resolveDevAccount } from '../../src/account/dev-account.ts';
-import { asDb, addAccount, closeTestDb, createTestDb, withUserRaw, type TestDb } from '../support/test-db.ts';
+import { asDb, addAccount, closeTestDb, createTestDb, selectStoredVersion, withUserRaw, type TestDb } from '../support/test-db.ts';
 
 let pg: TestDb;
 let db: Db;
@@ -84,7 +83,7 @@ describe('loadRecentHistory', () => {
     const answer = await appendMessage(db, userId, conversation.id, { role: 'assistant', parts: [{ type: 'text', text: 'a1' }] });
     await addReplyVersion(db, userId, conversation.id, [{ type: 'text', text: 'a2' }]);
     await addReplyVersion(db, userId, conversation.id, [{ type: 'text', text: 'a3' }]);
-    await selectVersion(db, userId, answer!.id, 1);
+    await selectStoredVersion(pg, userId, answer!.id, 1);
 
     const recent = await loadRecentHistory(db, userId, conversation.id, MAX_HISTORY_MESSAGES);
     expect(recent.map((message) => message.parts)).toEqual([
@@ -125,6 +124,29 @@ describe('loadRecentHistory', () => {
 
     const full = await loadRecentHistory(db, userId, conversation.id, MAX_HISTORY_MESSAGES);
     expect(full[0]!.parts).toEqual(parts);
+  });
+
+  it("drops a file part from Bob's message, full and textOnly, and keeps the reader's as stored", async () => {
+    const conversation = await createConversation(db, userId, 'selfie');
+    const url = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+    const question = [
+      { type: 'text', text: 'is this my cat' },
+      { type: 'file', mediaType: 'image/jpeg', url, filename: 'cat.jpg' },
+    ];
+    await appendMessage(db, userId, conversation.id, { role: 'user', parts: question });
+    await appendMessage(db, userId, conversation.id, {
+      role: 'assistant',
+      origin: 'device',
+      parts: [{ type: 'text', text: "Here's our selfie!" }, { type: 'file', mediaType: 'image/jpeg', url, filename: 'bob-selfie.jpg' }],
+    });
+
+    const full = await loadRecentHistory(db, userId, conversation.id, MAX_HISTORY_MESSAGES);
+    expect(full.map((message) => message.parts)).toEqual([question, [{ type: 'text', text: "Here's our selfie!" }]]);
+    const textOnly = await loadRecentHistory(db, userId, conversation.id, MAX_HISTORY_MESSAGES, { textOnly: true });
+    expect(textOnly.map((message) => message.parts)).toEqual([
+      [{ type: 'text', text: 'is this my cat' }, { type: 'file', mediaType: 'image/jpeg', filename: 'cat.jpg' }],
+      [{ type: 'text', text: "Here's our selfie!" }],
+    ]);
   });
 
   it('answers [] to another account (RLS) and to an unknown id', async () => {

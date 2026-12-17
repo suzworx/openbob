@@ -3,12 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { runGates, STEPS } from './check-unit-gates.mjs';
 
 describe('check-unit-gates step list', () => {
-  it('runs, in order, boundaries, quality, agents manifest, dead code, no-agent-doubles, typecheck', () => {
+  it('runs, in order, boundaries, quality, agents manifest, dead code, marketing pack, no-agent-doubles, typecheck', () => {
     expect(STEPS.map((step) => step.label)).toEqual([
       'import boundaries',
       'code quality (complexity, typing, size, cycles)',
       'domain agents manifest',
       'dead code (knip)',
+      'marketing pack digests',
       'no agent doubles',
       'typecheck',
     ]);
@@ -16,7 +17,7 @@ describe('check-unit-gates step list', () => {
 
   it('reuses the existing npm scripts and vitest run instead of reimplementing checks', () => {
     const scriptArgs = STEPS.filter((step) => step.args[0] === 'run').map((step) => step.args[1]);
-    expect(scriptArgs).toEqual(['check:boundaries', 'check:quality', 'check:agents', 'lint:dead', 'typecheck']);
+    expect(scriptArgs).toEqual(['check:boundaries', 'check:quality', 'check:agents', 'lint:dead', 'check:marketing-pack', 'typecheck']);
 
     const vitestStep = STEPS.find((step) => step.label === 'no agent doubles');
     expect(vitestStep.args).toEqual(['vitest', 'run', 'scripts/no-agent-doubles.test.mjs']);

@@ -1,0 +1,1 @@
+{"v":1,"type":"log","id":"lg_0123456789abcdef0123","payload":{"seq":0,"lines":["11-26 22:31:43.316 I/BobBox  ( 4242): control connected","11-26 22:31:44.020 W/BobBox  ( 4242): socket failed status=0 url=[redacted]"],"done":false}}

@@ -23,6 +23,7 @@ are reached through the [Vercel AI Gateway](https://vercel.com/ai-gateway).
 | Agent layer | `apps/ai` | The agent loop and tools on the Vercel AI SDK, imported by the server as `@bob/ai` |
 | Web app | `apps/ui-v2` | React 19 + Vite on the Astryx design system: chat, voice, tasks, notes, calendar, memory, devices |
 | Device firmware | `apps/cardputer` | PlatformIO ESP32 firmware for the Cardputer |
+| Bob box (Meta Portal) | `apps/android` | Kotlin + Jetpack Compose Android app ("Bob OS") for the Meta Portal Go and other Android 9+ tablets; see `apps/android/README.md` |
 | iPhone app | `apps/ios` | Native SwiftUI app (`BobKit` holds the API clients and state) |
 | iOS web shell | `apps/mobile` | Capacitor shell that wraps the web app |
 | Database | `supabase/` | Migrations, auth config, edge functions and email templates |

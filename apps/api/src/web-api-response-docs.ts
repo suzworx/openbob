@@ -9,7 +9,11 @@ import { AdminAccountResponseSchema, AdminMutationResponseSchema, AdminSearchRes
 import { UsageResponseSchema } from './account/usage-http.ts';
 import { AccountExportResponseSchema } from './account/export-http.ts';
 import { SearchResponseSchema } from './conversations/search-http.ts';
-import { DeviceConversationPendingSchema, DeviceConversationResponseSchema } from './devices/http.ts';
+import {
+  DeviceConversationPendingSchema, DeviceConversationResponseSchema, DeviceVoiceCatalogResponseSchema, PhotoFolderCreateResponseSchema,
+  PhotoFoldersResponseSchema, PhotoFolderSlideshowSchema,
+} from './devices/http.ts';
+import { DiagnosticsBundleSchema } from './devices/control/protocol.ts';
 import { ProposalViewSchema } from './conversations/approval.ts';
 import { NoteRevisionsResponseSchema, NotesResponseSchema, NoteSummarySchema } from './notes/http.ts';
 import { MarkReadResponseSchema, NotificationsResponseSchema, PreferenceSchema, PreferencesResponseSchema } from './notifications/http.ts';
@@ -18,6 +22,7 @@ import { ReadStateSchema, RevisionsResponseSchema, MessagesResponseSchema, Threa
 import { TimerCancelResponseSchema, TimersResponseSchema } from './timers/http.ts';
 import { TimerNotificationStateResponseSchema } from './timers/schemas.ts';
 import { PushRegisteredSchema } from './notifications/push-schemas.ts';
+import { GameSettingsResponseSchema, GameSettingsSavedResponseSchema } from './voice/game-settings-http.ts';
 import { InvocationResponseSchema } from './conversations/invocations-http.ts';
 import { SCHEMAS as operatorMetricSchemas } from './platform/observability/operator-metrics-schemas.ts';
 import { BobAppConversationResponseSchema, BobAppExportSchema, BobAppResponseSchema, BobAppsResponseSchema } from './bob-apps/api-schemas.ts';
@@ -121,6 +126,15 @@ export const webApiResponseDocOverrides: ApiOverrides = {
   'PATCH /api/devices/:id/settings': { responseSchema: web.DeviceSettingsResponseSchema },
   'GET /api/devices/:id/activity': { responseSchema: web.DeviceActivityResponseSchema },
   'POST /api/devices/:id/announce': { responseStatus: 202, responseSchema: web.DeviceAnnounceResponseSchema },
+  'GET /api/devices/photo-folders': { responseSchema: PhotoFoldersResponseSchema },
+  'POST /api/devices/photo-folders': { responseStatus: 201, responseSchema: PhotoFolderCreateResponseSchema, additionalResponses: { '200': jsonResponse(PhotoFolderCreateResponseSchema, 'The owner already has a folder by that name: that folder.') } },
+  'PUT /api/devices/photo-folders/slideshow': { responseSchema: PhotoFolderSlideshowSchema },
+  'DELETE /api/devices/photo-folders/:folderId': { responseStatus: 204 },
+  'GET /api/devices/:id/voice-catalog': { responseSchema: DeviceVoiceCatalogResponseSchema },
+  'GET /api/devices/:id/control': { responseSchema: web.DeviceControlStateResponseSchema },
+  'POST /api/devices/:id/control/commands': { responseSchema: web.DeviceControlCommandResponseSchema },
+  'GET /api/devices/:id/control/logs': { responseSchema: web.DeviceControlLogsResponseSchema },
+  'GET /api/devices/:id/control/diagnostics': { responseSchema: DiagnosticsBundleSchema, responseDescription: 'The latest diagnostics bundle as a JSON attachment (Content-Disposition: attachment).' },
   'PATCH /api/devices/:id': { responseSchema: web.DeviceRenameResponseSchema },
   'DELETE /api/devices/:id': { responseStatus: 204 },
   'GET /api/memories': { responseSchema: web.MemoriesResponseSchema },
@@ -239,6 +253,8 @@ export const webApiResponseDocOverrides: ApiOverrides = {
   'POST /api/push/devices': { responseSchema: PushRegisteredSchema },
   'DELETE /api/push/devices/:installationId': { responseStatus: 204 },
   'PUT /api/notification-preferences': { responseSchema: PreferenceSchema },
+  'GET /api/game-settings': { responseSchema: GameSettingsResponseSchema },
+  'PATCH /api/game-settings': { responseSchema: GameSettingsSavedResponseSchema },
   'DELETE /api/account': { responseStatus: 204, additionalResponses: { '409': jsonResponse(web.AccountDeleteRefusedSchema, 'Account still owns groups.') } },
   'GET /api/account/export': { responseSchema: AccountExportResponseSchema, responseDescription: 'Streaming JSON account export attachment.' },
   'GET /api/search': { responseSchema: SearchResponseSchema },
@@ -253,5 +269,7 @@ export const webApiResponseDocOverrides: ApiOverrides = {
   'POST /api/operator/firmware/channel': { responseSchema: z.object({ channel: z.string(), board: z.string(), version: z.string(), rollout_pct: z.number() }) },
   'POST /api/operator/firmware/halt': { responseSchema: z.object({ channel: z.string(), board: z.string(), halted: z.boolean() }) },
   'POST /api/operator/firmware/ingest': { responseSchema: z.object({ version: z.string(), inserted: z.boolean(), advanced: z.array(z.string()) }) },
+  'GET /api/operator/firmware/android': { responseSchema: z.object({ channels: z.array(z.object({ channel: z.enum(['dev', 'beta', 'stable']), halted: z.object({ version_code: z.number(), reason: z.enum(['health_failed', 'bad_build', 'operator']), last_good: z.object({ version_code: z.number(), version_name: z.string() }).nullable(), updated_at: z.string() }).nullable() })) }) },
+  'POST /api/operator/firmware/android/halt': { responseSchema: z.object({ channel: z.enum(['dev', 'beta', 'stable']), halted: z.boolean(), version_code: z.number().optional(), reason: z.enum(['health_failed', 'bad_build', 'operator']).optional(), last_good: z.object({ version_code: z.number(), version_name: z.string() }).nullable().optional() }) },
   'GET /api/operator/metrics/:page': { responseSchema: z.union([operatorMetricSchemas.users, operatorMetricSchemas.usage, operatorMetricSchemas.voice, operatorMetricSchemas.platform, operatorMetricSchemas.ai, operatorMetricSchemas.devices, operatorMetricSchemas.features]), responseDescription: 'Aggregate metrics; schema selected by the page parameter.' },
 };

@@ -30,6 +30,7 @@ const SERVER_ONLY = new Map<string, string>([
   ['firmware_images', 'server-only OTA image bytes: read and written only through bob_private definers'],
   ['firmware_channels', 'server-only OTA channel pointers and halt flags: read and written only through bob_private definers'],
   ['firmware_events', 'server-only OTA offer and result events: read and written only through bob_private definers'],
+  ['android_release_health', 'server-only Bob box OTA release health: the one bad code per channel and the operator\'s last good pointer, read and written only through bob_private definers'],
   [
     'pairing_requests',
     'server-only pairing queue: authenticated sees nothing here (bob_init 3.6)',

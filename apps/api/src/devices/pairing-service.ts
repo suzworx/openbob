@@ -21,6 +21,7 @@ import {
   denyPairing,
   issuePairing,
   lookupPairing,
+  pendingPairing,
   PairingCodeCollisionError,
   PairingNotFoundError,
   sha256,
@@ -243,7 +244,10 @@ export function registerWaiting(pairingId: string, socket: WaitingSocket): void 
   waitingSockets.set(pairingId, socket);
 }
 
-export function unregisterWaiting(pairingId: string): void {
+/** Drops the pairing's waiting socket; with `send`, only when that entry is still this socket's (a newer
+ *  socket that re-attached to the same pairing keeps its registration). */
+export function unregisterWaiting(pairingId: string, send?: WaitingSocket['send']): void {
+  if (send !== undefined && waitingSockets.get(pairingId)?.send !== send) return;
   waitingSockets.delete(pairingId);
 }
 
@@ -259,12 +263,16 @@ function generateDeviceToken(): string {
  */
 async function deliver(db: Db, pairingId: string): Promise<boolean> {
   const socket = waitingSockets.get(pairingId);
-  if (socket === undefined) return false;
+  return socket !== undefined && deliverTo(db, pairingId, socket);
+}
+
+/** Delivers to `socket`, registered or not; a mismatch drops only this socket's own registration. */
+async function deliverTo(db: Db, pairingId: string, socket: WaitingSocket): Promise<boolean> {
   const token = generateDeviceToken();
   const result = await claimPairing(db, pairingId, sha256(socket.claim), sha256(token));
   if (result === null) {
     // Claim mismatch or device already authenticated: never leak the token.
-    unregisterWaiting(pairingId);
+    unregisterWaiting(pairingId, socket.send);
     return false;
   }
   socket.send({ kind: 'paired', deviceId: result.deviceId, deviceToken: token, name: result.name });
@@ -313,17 +321,40 @@ export async function deny(db: Db, userId: string, pairingId: string): Promise<v
 
 type SocketIo = Pick<WaitingSocket, 'send' | 'close'>;
 
+export type ResumeResult = { kind: 'delivered' } | { kind: 'pending'; expiresAt: number } | { kind: 'none' };
+
 /**
- * Same-boot resume: re-registers the reconnected socket with the replayed
- * claim and attempts delivery. A claim mismatch yields no token (claimPairing
- * returns null); the caller falls back to issuing a fresh code (R8, S-3).
+ * Same-boot resume. A claim mismatch never registers the socket, so it cannot
+ * displace the real socket's waiting entry, and never yields a token
+ * (claimPairing returns null). With `keepPending`, a pairing that is still
+ * pending, unexpired and held by this claim stays attached to this socket, so
+ * its code keeps working and approval reaches the socket (D-pair-1). When
+ * approve() (or deny()) already answered the registered socket during resume,
+ * the result is 'delivered', so no pair_resumed follows. Anything else is
+ * 'none': the caller issues a fresh code (R8, S-3).
  */
 export async function resume(
   db: Db,
   pairingId: string,
   claim: string,
   socket: SocketIo,
-): Promise<boolean> {
-  registerWaiting(pairingId, { claim, send: socket.send, close: socket.close });
-  return deliver(db, pairingId);
+  options: { keepPending?: boolean } = {},
+): Promise<ResumeResult> {
+  const waiting: WaitingSocket = { claim, send: socket.send, close: socket.close };
+  const claimHash = sha256(claim);
+  // The claim check comes first: only a matching claim registers.
+  if (options.keepPending === true && (await pendingPairing(db, pairingId, claimHash)) !== null) {
+    registerWaiting(pairingId, waiting);
+    // Re-read now the socket is registered: an approve() that landed during the first read missed it and
+    // takes the deliver path below; one landing from here on finds the socket.
+    const expiresAt = await pendingPairing(db, pairingId, claimHash);
+    if (waitingSockets.get(pairingId) !== waiting) return { kind: 'delivered' };
+    if (expiresAt !== null) {
+      journal('v2.pair_resumed', { pairing_id: pairingId });
+      return { kind: 'pending', expiresAt };
+    }
+  }
+  if (await deliverTo(db, pairingId, waiting)) return { kind: 'delivered' };
+  unregisterWaiting(pairingId, socket.send);
+  return { kind: 'none' };
 }

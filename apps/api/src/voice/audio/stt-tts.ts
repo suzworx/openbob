@@ -21,7 +21,9 @@ const MP3_KBPS = 32;
 /** Samples encoded before the first frames go out: 16 MPEG-2 granules (1152 samples each), ~1.15 s, so the head holds >= 1 s of audio past the encoder delay. */
 const MP3_HEAD_SAMPLES = 16 * 1152;
 
-/** Samples per tail slice (7 granules, ~0.5 s); the event loop runs between slices. */
+/** Samples per tail slice: seven 1152-sample blocks, ~0.5 s, which lamejs returns as
+ *  14 whole frames, 2016 B (two nearly full audio_down frames). Each slice goes out
+ *  as soon as it is encoded, and the event loop runs before each one. */
 const MP3_TAIL_SLICE_SAMPLES = 7 * 1152;
 
 export function assemblePcm16(chunks: Buffer[]): Buffer {
@@ -117,36 +119,49 @@ export async function synthesizeMp3(
     const { mp3, encodeMs } = encodePcmMp3Timed(pcm);
     return { mp3, timing: { decode_ms: 0, ...timing, encode_ms: encodeMs } };
   }
-  // One encoder for the whole clip: the head goes out now, the tail follows in
-  // slices that yield to the event loop, and head ++ tail is the one-shot stream.
+  // One encoder for the whole clip: the head goes out now, the tail follows
+  // slice by slice as each is encoded, and head ++ slices is the one-shot stream.
   const encoder = new Mp3Encoder(1, PCM16_16K_MONO_RATE_HZ, MP3_KBPS);
   const headStartNs = process.hrtime.bigint();
   const mp3 = Buffer.from(encoder.encodeBuffer(samples.subarray(0, MP3_HEAD_SAMPLES)));
   const encodeMs = elapsedMs(headStartNs);
   const result: TtsMp3Result = { mp3, timing: { decode_ms: 0, ...timing, encode_ms: encodeMs } };
   result.tail = encodeTail(encoder, samples, result);
-  // Consumers await the tail; this keeps an abandoned one from an unhandled rejection.
-  result.tail.catch(() => undefined);
   return result;
 }
 
-/** Encodes the samples after the head in ~0.5 s slices, then flushes; fills in the tail timing and the debug log. */
-async function encodeTail(encoder: Mp3Encoder, samples: Int16Array, head: TtsMp3Result): Promise<Buffer> {
-  const parts: Buffer[] = [];
+/**
+ * The samples after the head as slices of the same encoder stream, encoded one
+ * after another, each after a turn of the event loop (so the socket and pacer
+ * run) and resolved as soon as it is encoded; the last one carries the flush,
+ * fills in the tail timing and logs the clip. A failed slice rejects the rest.
+ */
+function encodeTail(encoder: Mp3Encoder, samples: Int16Array, head: TtsMp3Result): Promise<Buffer>[] {
+  const slices: Promise<Buffer>[] = [];
+  let previous: Promise<unknown> = Promise.resolve();
+  let bytes = head.mp3.length;
   let tailMs = 0;
   for (let at = MP3_HEAD_SAMPLES; at < samples.length; at += MP3_TAIL_SLICE_SAMPLES) {
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    const startNs = process.hrtime.bigint();
-    parts.push(Buffer.from(encoder.encodeBuffer(samples.subarray(at, at + MP3_TAIL_SLICE_SAMPLES))));
-    tailMs += elapsedMs(startNs);
+    const end = Math.min(at + MP3_TAIL_SLICE_SAMPLES, samples.length);
+    const slice = previous.then(async () => {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const startNs = process.hrtime.bigint();
+      const encoded = Buffer.from(encoder.encodeBuffer(samples.subarray(at, end)));
+      const out = end < samples.length ? encoded : Buffer.concat([encoded, Buffer.from(encoder.flush())]);
+      tailMs += elapsedMs(startNs);
+      bytes += out.length;
+      if (end === samples.length) {
+        if (head.timing !== undefined) head.timing.encode_tail_ms = tailMs;
+        logMp3(bytes, (head.timing?.encode_ms ?? 0) + tailMs, samples.length);
+      }
+      return out;
+    });
+    // A consumer that stops early (a cancel, a cut) never awaits the rest; this keeps them from an unhandled rejection.
+    slice.catch(() => undefined);
+    slices.push(slice);
+    previous = slice;
   }
-  const flushStartNs = process.hrtime.bigint();
-  parts.push(Buffer.from(encoder.flush()));
-  tailMs += elapsedMs(flushStartNs);
-  const tail = Buffer.concat(parts);
-  if (head.timing !== undefined) head.timing.encode_tail_ms = tailMs;
-  logMp3(head.mp3.length + tail.length, (head.timing?.encode_ms ?? 0) + tailMs, samples.length);
-  return tail;
+  return slices;
 }
 
 const elapsedMs = (startNs: bigint): number => Number(process.hrtime.bigint() - startNs) / 1_000_000;

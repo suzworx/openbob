@@ -14,10 +14,14 @@ import type { AgentImpl } from '../voice/agent-port.ts';
 import type { TurnMemoryContext } from '../voice/turn/context.ts';
 import type { TurnDeps } from '../voice/turn/deps.ts';
 import type { TurnCapabilities } from '../voice/turn/tools.ts';
+import { GUEST_NOTE, guestTurn } from './guest.ts';
+import { personalityStyle } from './personality.ts';
 
-/** Missing policy storage must never restore the unfiltered singleton: the no-tools device row. */
+/** Missing policy storage must never restore the unfiltered singleton: the no-tools device row. A Bob OS box keeps
+ *  its personality's style sentence in the per-turn context, after the guest note on a guest's turn. */
 export function voiceAgent(deps: TurnDeps, session: SessionDto): AgentImpl {
-  return deps.agent.create({ mode: 'device_degraded' });
+  const context = [guestTurn(session) ? GUEST_NOTE : null, personalityStyle(session)].filter((part): part is string => part !== null).join('\n\n');
+  return deps.agent.create({ mode: 'device_degraded', ...(context === '' ? {} : { memoryContext: context }) });
 }
 
 /** The device may target an active group while retaining its private chat history.

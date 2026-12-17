@@ -20,10 +20,12 @@ import {
   messageId,
   parseAudioUp,
   parseClientControl,
+  riskFor,
   serializeAudioFrame,
   ServerControlDtoSchema,
   type AudioFrameDto,
   type SessionDto,
+  type UiTarget,
 } from '../../src/voice/protocol.ts';
 
 const ID = 'worker_schema_test_1';
@@ -188,6 +190,53 @@ describe('parseClientControl', () => {
   it('rejects an unknown message type', () => {
     const raw = Buffer.from(JSON.stringify({ v: 1, type: 'nope', id: ID }));
     expect(parseClientControl(raw)).toEqual({ ok: false, code: 'BAD_MESSAGE' });
+  });
+});
+
+describe('picture_ask control dto (plan 42.1 B1/B2)', () => {
+  const ask = (payload: Record<string, unknown>, extra: Record<string, unknown> = {}): Buffer =>
+    Buffer.from(JSON.stringify({ v: 1, type: 'picture_ask', id: ID, turn_ref: TURN_REF, payload, ...extra }));
+
+  it('accepts a query of 1..60 characters with its turn_ref, strict against unknown keys', () => {
+    expect(parseClientControl(ask({ query: 'red panda' }))).toEqual({
+      ok: true, value: { v: 1, type: 'picture_ask', id: ID, turn_ref: TURN_REF, payload: { query: 'red panda' } },
+    });
+    expect(parseClientControl(ask({ query: 'a' })).ok).toBe(true);
+    expect(parseClientControl(ask({ query: 'x'.repeat(60) })).ok).toBe(true);
+  });
+
+  it.each([
+    ['an empty query', { query: '' }],
+    ['a 61-character query', { query: 'x'.repeat(61) }],
+    ['a missing query', {}],
+    ['an unknown payload key', { query: 'red panda', subject: 'panda' }],
+    ['a non-string query', { query: 42 }],
+  ])('refuses %s', (_label, payload) => {
+    expect(parseClientControl(ask(payload))).toEqual({ ok: false, code: 'BAD_MESSAGE' });
+  });
+
+  it('requires the turn_ref and refuses a seq or a non-opaque ref', () => {
+    expect(parseClientControl(Buffer.from(JSON.stringify({ v: 1, type: 'picture_ask', id: ID, payload: { query: 'red panda' } }))))
+      .toEqual({ ok: false, code: 'BAD_MESSAGE' });
+    expect(parseClientControl(ask({ query: 'red panda' }, { turn_ref: 'bad ref!' }))).toEqual({ ok: false, code: 'BAD_MESSAGE' });
+    expect(parseClientControl(ask({ query: 'red panda' }, { seq: 0 }))).toEqual({ ok: false, code: 'BAD_MESSAGE' });
+  });
+});
+
+describe('welcome picture_ask acknowledgement', () => {
+  const welcome = (payload: Record<string, unknown>): Record<string, unknown> => ({
+    v: 1, type: 'welcome', id: ID,
+    payload: {
+      protocol: 'bob.v2', format_id: 2, max_audio_bytes: AUDIO_PAYLOAD_LIMIT_BYTES,
+      credit_bytes: INITIAL_CREDIT_BYTES, session_id: 'session_0123456789abcdef', ...payload,
+    },
+  });
+
+  it('parses picture_ask: true and its absence, and refuses any other value', () => {
+    expect(ServerControlDtoSchema.safeParse(welcome({ picture_ask: true })).success).toBe(true);
+    expect(ServerControlDtoSchema.safeParse(welcome({})).success).toBe(true);
+    expect(ServerControlDtoSchema.safeParse(welcome({ picture_ask: false })).success).toBe(false);
+    expect(ServerControlDtoSchema.safeParse(welcome({ picture_ask: 'yes' })).success).toBe(false);
   });
 });
 
@@ -495,5 +544,33 @@ describe('turn_timing: firmware latency fields (speech end, uplink and socket ba
     ['tx_busy_max_ms', -1], ['tx_busy_max_ms', 600_001], ['tx_busy_max_ms', null],
   ])('rejects %s = %s', (key, value) => {
     expect(parse(withFields({ ...latency, [key]: value }))).toEqual({ ok: false, code: 'BAD_MESSAGE' });
+  });
+});
+
+describe('ui_catalog value_risk', () => {
+  const privacy: UiTarget = { id: 'privacy', label: 'Privacy', phrases: ['privacy'], risk: 'confirm', value: 'on|off', value_risk: { on: 'none', off: 'touch_only' } };
+  const guest: UiTarget = { id: 'guest', label: 'Guest mode', phrases: ['guest'], risk: 'confirm', value: '<name>|on|off', value_risk: { on: 'confirm', '<name>': 'confirm', off: 'touch_only' } };
+  const catalog = (target: unknown): Buffer => Buffer.from(JSON.stringify({ v: 1, type: 'ui_catalog', id: 'uicat_0123456789abcdef0123', payload: { targets: [target] } }));
+
+  it('lets value_risk override the target risk for the values it lists', () => {
+    expect(riskFor(privacy, 'on')).toBe('none');
+    expect(riskFor(privacy, 'off')).toBe('touch_only');
+    expect(riskFor(guest, 'off')).toBe('touch_only');
+  });
+
+  it("falls back to the target's risk for any value it does not list", () => {
+    expect(riskFor(guest, 'Ana')).toBe('confirm');
+    expect(riskFor(privacy, undefined)).toBe('confirm');
+    expect(riskFor(privacy, 'constructor')).toBe('confirm');
+    expect(riskFor({ id: 'qs:mic', label: 'Mic', phrases: ['mic'], value: 'on|off' }, 'off')).toBe('none');
+  });
+
+  it('accepts the map and rejects an unknown risk word, too many entries or a bad key', () => {
+    expect(parseClientControl(catalog(privacy))).toMatchObject({ ok: true });
+    expect(parseClientControl(catalog({ ...privacy, value_risk: { on: 'maybe' } }))).toEqual({ ok: false, code: 'BAD_MESSAGE' });
+    const many = Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`v${i}`, 'confirm']));
+    expect(parseClientControl(catalog({ ...privacy, value_risk: many }))).toEqual({ ok: false, code: 'BAD_MESSAGE' });
+    expect(parseClientControl(catalog({ ...privacy, value_risk: { '': 'none' } }))).toEqual({ ok: false, code: 'BAD_MESSAGE' });
+    expect(parseClientControl(catalog({ ...privacy, value_risk: { ['x'.repeat(111)]: 'none' } }))).toEqual({ ok: false, code: 'BAD_MESSAGE' });
   });
 });

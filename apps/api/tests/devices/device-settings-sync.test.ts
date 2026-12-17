@@ -109,7 +109,8 @@ describe('settings sync on reconnect (#327)', () => {
     expect(await stored(userId, deviceId)).toMatchObject({ volume: 2, dnd: true, pendingPush: true });
     const device = await connect(userId, deviceId);
     expect(sent(device).map((dto) => dto.type).slice(0, 2)).toEqual(['welcome', 'device_control']);
-    expect(pushes(device)[0]!.payload).toEqual({ volume: 2, muted: false, mode: 'ptt', dnd: true });
+    // Only the keys the change left pending, never the whole stored set.
+    expect(pushes(device)[0]!.payload).toEqual({ volume: 2, dnd: true });
     await report(device, { volume: 2, muted: false, mode: 'ptt', dnd: true });
     expect(await stored(userId, deviceId)).toMatchObject({ volume: 2, muted: false, mode: 'ptt', dnd: true, pendingPush: false });
     expect(pushes(device)).toHaveLength(1);
@@ -190,7 +191,7 @@ describe('settings sync on reconnect (#327)', () => {
     await patch(token, deviceId, { volume: 3 });
     await patch(token, deviceId, { volume: 8, mode: 'wake' });
     const device = await connect(userId, deviceId);
-    expect(pushes(device).map((dto) => dto.payload)).toEqual([{ volume: 8, muted: false, mode: 'wake', dnd: false }]);
+    expect(pushes(device).map((dto) => dto.payload)).toEqual([{ volume: 8, mode: 'wake' }]);
   });
 
   it('pushes a PATCH to a connected device at once and keeps it pending until the device reports it', async () => {
@@ -215,6 +216,33 @@ describe('settings sync on reconnect (#327)', () => {
     for (const event of events) {
       expect(Object.keys(event).filter((key) => ['volume', 'muted', 'mode', 'dnd', 'settings'].includes(key))).toEqual([]);
     }
+  });
+});
+
+// A Bob OS box (hello cap os_settings): a reconnect resends only what a web change left pending, and never mic_off.
+describe('Bob OS settings on reconnect', () => {
+  const STATE = { volume: 6, muted: false, mode: 'ptt', dnd: false };
+
+  async function connectBox(userId: string, deviceId: string): Promise<Device> {
+    const device: Device = { socket: { readyState: 1, send: vi.fn() }, session: createSession({ kind: 'device', userId, deviceId, name: 'Kitchen Bob' }) };
+    await handleControl(appDeps, device.socket as unknown as WebSocket, device.session, control('hello', { format_id: 2, caps: ['os_settings', 'reply_text'] }), vi.fn());
+    return device;
+  }
+
+  it('an offline mute, then a web edit, then a reconnect: only the edit is sent, never mic_off', async () => {
+    const { userId, token, deviceId } = await owner();
+    const first = await connectBox(userId, deviceId);
+    await report(first, { ...STATE, mic_off: false, personality: 'cheerful' });
+    getDeviceSessions().unregister(first.session);
+    // Offline, the box's mic is turned off by touch: the server still holds mic_off false. The web sets personality.
+    expect(await patch(token, deviceId, { personality: 'calm' })).toMatchObject({ delivered: false });
+    const device = await connectBox(userId, deviceId);
+    expect(pushes(device).map((dto) => dto.payload)).toEqual([{ personality: 'calm' }]);
+    await report(device, { ...STATE, mic_off: true, personality: 'calm' });
+    await report(device, { ...STATE, mic_off: true, personality: 'calm' });
+    getDeviceSessions().unregister(device.session);
+    expect(pushes(device).flatMap((dto) => Object.keys(dto.payload))).not.toContain('mic_off');
+    expect(await stored(userId, deviceId)).toMatchObject({ os: { mic_off: true, personality: 'calm' }, pendingPush: false });
   });
 });
 
@@ -245,9 +273,7 @@ describe('ring settings sync (#389)', () => {
     getDeviceSessions().unregister(first.session);
     expect(await patch(token, deviceId, { ring_seconds: 60 })).toMatchObject({ delivered: false });
     const device = await connect(userId, deviceId);
-    expect(pushes(device).map((dto) => dto.payload)).toEqual([
-      { volume: 6, muted: false, mode: 'ptt', dnd: false, ring_seconds: 60, ring_sound: 'classic' },
-    ]);
+    expect(pushes(device).map((dto) => dto.payload)).toEqual([{ ring_seconds: 60 }]);
     await report(device, { ...RING, ring_seconds: 60 });
     expect(await stored(userId, deviceId)).toMatchObject({ ring_seconds: 60, pendingPush: false });
     expect(synced().at(-1)).toMatchObject({ direction: 'to_device' });
@@ -270,9 +296,9 @@ describe('ring settings sync (#389)', () => {
     getDeviceSessions().unregister(first.session);
     await patch(token, deviceId, { volume: 2 });
     const device = await connect(userId, deviceId);
-    expect(pushes(device).map((dto) => dto.payload)).toEqual([{ volume: 2, muted: false, mode: 'ptt', dnd: false }]);
+    expect(pushes(device).map((dto) => dto.payload)).toEqual([{ volume: 2 }]);
     await report(device, { ...OLD, volume: 1 });
-    expect(pushes(device).map((dto) => dto.payload).at(-1)).toEqual({ volume: 2, muted: false, mode: 'ptt', dnd: false });
+    expect(pushes(device).map((dto) => dto.payload).at(-1)).toEqual({ volume: 2 });
     await report(device, { ...OLD, volume: 2 });
     expect(await stored(userId, deviceId)).toMatchObject({
       volume: 2, ring_seconds: 30, ring_sound: 'classic', ringReported: false, pendingPush: false,
@@ -318,14 +344,14 @@ describe('wake word sync (cap wake_word)', () => {
     expect(await patch(token, deviceId, { wake_word: 'bob' })).toMatchObject({ delivered: false });
     const device = await connectCaps(userId, deviceId, ['device_control', 'wake_word']);
     expect(pushes(device).map((dto) => Object.keys(dto.payload).at(-1))).toEqual(['wake_word']);
-    expect(pushes(device)[0]!.payload).toMatchObject({ volume: 6, wake_word: 'bob' });
+    expect(pushes(device)[0]!.payload).toEqual({ wake_word: 'bob' });
     await report(device, { ...OLD, wake_word: 'bob' });
     getDeviceSessions().unregister(device.session);
     expect(await stored(userId, deviceId)).toMatchObject({ wake_word: 'bob', pendingPush: false });
     expect(synced().at(-1)).toMatchObject({ direction: 'to_device' });
   });
 
-  it('a reconnect without the cap gets the pending settings without wake_word', async () => {
+  it('a reconnect without the cap is sent nothing when only the wake word is pending', async () => {
     const { userId, token, deviceId } = await owner();
     const first = await connectCaps(userId, deviceId, ['device_control', 'wake_word']);
     await report(first, { ...OLD, wake_word: 'bob' });
@@ -333,7 +359,7 @@ describe('wake word sync (cap wake_word)', () => {
     await patch(token, deviceId, { wake_word: 'bob' });
     const device = await connect(userId, deviceId);
     getDeviceSessions().unregister(device.session);
-    expect(pushes(device).map((dto) => dto.payload)).toEqual([{ volume: 6, muted: false, mode: 'ptt', dnd: false }]);
+    expect(pushes(device)).toEqual([]);
   });
 
   // #1228: Bob2 (a Waveshare paired as "M5Stack Cardputer") was pushed wake_word
@@ -352,7 +378,7 @@ describe('wake word sync (cap wake_word)', () => {
     const { userId, token, deviceId } = await owner();
     await patch(token, deviceId, { volume: 3 });
     const device = await connectBoard(userId, deviceId, BOARD);
-    expect(pushes(device).map((dto) => dto.payload)).toEqual([{ volume: 3, muted: false, mode: 'ptt', dnd: false }]);
+    expect(pushes(device).map((dto) => dto.payload)).toEqual([{ volume: 3 }]);
     expect(await listedRow(token)).toMatchObject({ model: 'Bob (Waveshare 1.85C)', settings: { wake_word: 'bob' } });
     await report(device, { ...OLD, volume: 3, wake_word: 'bob' });
     expect(await stored(userId, deviceId)).toMatchObject({ wake_word: 'bob', pendingPush: false, wakeWordPending: false });
@@ -369,7 +395,7 @@ describe('wake word sync (cap wake_word)', () => {
     await patch(token, deviceId, { volume: 4 });
     const device = await connectBoard(userId, deviceId, BOARD);
     getDeviceSessions().unregister(device.session);
-    expect(pushes(device).map((dto) => dto.payload)).toEqual([{ volume: 4, muted: false, mode: 'ptt', dnd: false }]);
+    expect(pushes(device).map((dto) => dto.payload)).toEqual([{ volume: 4 }]);
   });
 
   it('a user-set wake word is sent once, confirmed, and never sent again', async () => {

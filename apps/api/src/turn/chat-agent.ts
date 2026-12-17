@@ -23,7 +23,7 @@ import type { AgentImpl } from '../voice/agent-port.ts';
 import { ensurePrivateSpace } from '../spaces/store.ts';
 import { moduleJournal } from '../platform/logger.ts';
 import { StoreNotFoundError, type Db } from '../platform/db/db.ts';
-import { webTurnToolGroups, type WebChatDeps } from '../conversations/chat-tools.ts';
+import { webTurnToolGroups, type WebChatDeps, type WebTurnScope } from '../conversations/chat-tools.ts';
 import type { AppBinding, AppTurnExtension, AppTurnTools } from '../bob-apps/app-turn-extension.ts';
 import { gatedTools, started, timed, waitedFor, type PrepTimings } from './prep-kit.ts';
 import {
@@ -188,7 +188,7 @@ interface ScopedTools extends CapabilityGroups {
 
 /** Productivity tools bound to the private space, then the timer tools that lead them and the late group
  *  (voice and device tools) that trails memory. A failure drops only what it touched; the turn keeps the rest. */
-async function capabilityToolGroups(deps: WebChatDeps, db: Db, userId: string, timeZone: string): Promise<CapabilityGroups> {
+async function capabilityToolGroups(deps: WebChatDeps, db: Db, userId: string, timeZone: string, turn: WebTurnScope): Promise<CapabilityGroups> {
   // Productivity tools bound to the private space; omitted when the spaces
   // store is unavailable, and the turn proceeds with what remains.
   let capabilityTools: Record<string, Tool> | undefined;
@@ -205,7 +205,7 @@ async function capabilityToolGroups(deps: WebChatDeps, db: Db, userId: string, t
   // tools go last, after memory; a wiring failure keeps what the turn has.
   let lateTools: Record<string, Tool> | undefined;
   try {
-    const groups = webTurnToolGroups(deps, db, userId, timeZone, privateSpaceId);
+    const groups = webTurnToolGroups(deps, db, userId, timeZone, privateSpaceId, turn);
     capabilityTools = { ...groups.timers, ...(capabilityTools ?? {}) };
     lateTools = groups.late;
   } catch {
@@ -219,7 +219,7 @@ async function capabilityToolGroups(deps: WebChatDeps, db: Db, userId: string, t
 function scopeToolsToGame(game: GameScope | null, tools: ScopedTools): ScopedTools {
   if (game?.mode === 'active') {
     return {
-      capabilityTools: { ...game.tools, ...keepForActiveGame({ ...(tools.capabilityTools ?? {}), ...(tools.lateTools ?? {}) }) },
+      capabilityTools: { ...game.tools, ...keepForActiveGame({ ...(tools.capabilityTools ?? {}), ...(tools.lateTools ?? {}) }, game) },
       lateTools: undefined,
       memoryTools: tools.memoryTools,
       block: null,
@@ -228,9 +228,13 @@ function scopeToolsToGame(game: GameScope | null, tools: ScopedTools): ScopedToo
   if (game === null) return tools;
   // A game opened mid-turn closes what an active game would not have offered.
   const close = closeOnceGameOpens(game);
+  // Chat cannot hide a tool per step and shows no Pictionary picture, so the no-game turn's lazy game_state stays off
+  // chat (I-42.2-fix4); the next chat turn's active scope offers it.
+  const hidden = new Set(game.hiddenTools?.() ?? []);
+  const offered = Object.fromEntries(Object.entries(game.tools).filter(([name]) => !hidden.has(name)));
   return {
     ...tools,
-    capabilityTools: close({ ...(tools.capabilityTools ?? {}), ...game.tools }),
+    capabilityTools: close({ ...(tools.capabilityTools ?? {}), ...offered }),
     lateTools: tools.lateTools ? close(tools.lateTools) : undefined,
     memoryTools: tools.memoryTools ? close(tools.memoryTools) : undefined,
   };
@@ -312,18 +316,19 @@ export function startWebPrep(input: WebPrepInput, queryText: string): WebPrep {
   return { scope, memoryOn, retrieval, history, anchor, appTools, reads };
 }
 
-type ReadsInput = Pick<WebPrepInput, 'deps' | 'db' | 'userId' | 'conversationId' | 'timeZone' | 'timings' | 'boundApp'>;
+type ReadsInput = Pick<WebPrepInput, 'deps' | 'db' | 'userId' | 'conversationId' | 'timeZone' | 'timings' | 'boundApp' | 'pending'>;
 
 /** The build's reads, every one started now: the game scope, the capability groups, the tool policy, and Google
  *  (`google`, handed the game read; none by default). A generic bound app reads only the policy. */
 export function startAgentReads(input: ReadsInput, google: (game: Promise<GameScope | null>) => Promise<Record<string, Tool>> = async () => ({})): AgentReads {
-  const { deps, db, userId, conversationId, timeZone, timings } = input;
+  const { deps, db, userId, conversationId, timeZone, timings, pending } = input;
   const policy = started(() => timed(timings, 'policy_ms', prepareToolPolicyFilter(db, userId, { conversationId })));
   if (input.boundApp) return { game: Promise.resolve(null), capabilities: Promise.resolve({ capabilityTools: undefined, lateTools: undefined }), policy, google: Promise.resolve({}) };
   const game = started(() => timed(timings, 'game_ms', readGameScope(db, userId, { conversationId, deviceId: null, timeZone })));
   return {
     game,
-    capabilities: started(() => timed(timings, 'capabilities_ms', capabilityToolGroups(deps, db, userId, timeZone))),
+    // The user message this turn answers is the turn id a record write is made idempotent against.
+    capabilities: started(() => timed(timings, 'capabilities_ms', capabilityToolGroups(deps, db, userId, timeZone, { conversationId, turnId: pending?.id ?? null }))),
     policy,
     google: started(() => google(game)),
   };

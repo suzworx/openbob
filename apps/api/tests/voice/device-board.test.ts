@@ -1,9 +1,10 @@
 /**
  * WS185-SERVER: each device board is its own kind of client. The hello `board`
- * rides the device session into the turn journal ("cardputer" for firmware
- * that sends none), and "not connected" names the device, not the board type.
- * The wire path and `interface: 'cardputer'` stay as they are.
+ * rides the device session into the turn journal ("portal" for the Android Bob
+ * box, "cardputer" for firmware that sends none), and "not connected" names the
+ * device, not the board type. The wire path and `interface: 'cardputer'` stay as they are.
  */
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WebSocket } from 'ws';
 import { createSession, type DeviceSession } from '../../src/voice/session-handlers.ts';
@@ -45,6 +46,14 @@ describe('hello board on the device session', () => {
     const session = await connect({ format_id: 2 });
     expect(sessionBoard(session)).toBe('cardputer');
     expect(journaled('v2.hello').at(-1)?.board).toBe('cardputer');
+  });
+
+  it('names the Portal by the hello it sends (its JVM test keeps this fixture)', async () => {
+    const fixture = new URL('../../../android/app/src/test/resources/wire/hello.json', import.meta.url);
+    const portal = JSON.parse(readFileSync(fixture, 'utf8')) as { payload: Record<string, unknown> };
+    const session = await connect(portal.payload);
+    expect(sessionBoard(session)).toBe('portal');
+    expect(journaled('v2.hello').at(-1)?.board).toBe('portal');
   });
 });
 

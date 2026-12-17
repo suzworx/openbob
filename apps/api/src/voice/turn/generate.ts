@@ -20,15 +20,16 @@ import type { ModelMessage, Tool } from 'ai';
 import type { ChatMessage } from '../protocol.ts';
 import { buildAgentMessages, type TurnMemoryContext } from './context.ts';
 import type { TurnDeps } from './deps.ts';
-import { buildTurnCapabilities } from './tools.ts';
 import { type AgentImpl } from '../agent-port.ts';
 import { runAgent, StreamedAgentResult, canStream, streamAgent } from './agent.ts';
 import { started, timed } from '../../turn/prep-kit.ts';
-import { loadPrep, offeredTools, peekSincePrevTurnMs, prepScopeKey, SpeculationIneligibleError } from '../../turn/device-prep.ts';
+import { loadPrep, peekSincePrevTurnMs, prepScopeKey, SpeculationIneligibleError, speculativePrep } from '../../turn/device-prep.ts';
 import { packedMemory, type EarlyPrep } from '../../turn/early-prep.ts';
+import { guestTurn, keepSessionChat } from '../../turn/guest.ts';
 import { voiceAgent } from '../../turn/policy.ts';
-import { buildDeviceAgent } from '../../turn/device-agent.ts';
+import { buildDeviceAgent, type DeviceAgent } from '../../turn/device-agent.ts';
 import { guardDeviceReply, holdOnceGameOpens } from '../../turn/game-turn.ts';
+import { guardSecretWord } from '../../turn/speech-guard.ts';
 
 // The early prep and speculative eligibility live in turn/; speculate.ts and workflow-voice-turn.ts import them from here.
 export { peekEarlyPrep, startEarlyPrep, takeEarlyPrep, type EarlyPrep } from '../../turn/early-prep.ts';
@@ -129,12 +130,11 @@ export async function generateReply(
   // A speculative run never reads the store (the anchor runTurn writes may be there once the final lands): with no usable
   // early history it ends here, before any prep work starts.
   if (options?.speculative === true && usableHistory() === null) throw new SpeculationIneligibleError();
-  // Its own capabilities and Google/app tools (on its commit gate) go with a discarded run; history, pack, policy stay shared.
-  if (options?.speculative === true && prep !== null && memory !== null) {
-    const own: Record<string, number> = {};
-    const capabilities = started(() => timed(own, 'capabilities_ms', buildTurnCapabilities(deps, session, memory)));
-    prep = { ...prep, capabilities, timings: own, ...offeredTools(deps, memory, capabilities, own, options.toolGate, signal) };
-  }
+  // It runs on the early prep's tools, settled while the user spoke (the real run's, in its order); only an ACTIVE game's
+  // capabilities are its own, so a discarded run's game state goes with it. Every tool waits for its commit gate (toolGate).
+  if (options?.speculative === true && prep !== null && memory !== null) prep = await speculativePrep(deps, session, memory, prep, options.toolGate, signal);
+  // A game whose guess the server judges before the model runs (I-42.2-a6) is never speculated: the verdict commits.
+  if (options?.speculative === true && (await prep?.capabilities.catch(() => null))?.game?.judge !== undefined) throw new SpeculationIneligibleError();
   if (prep === null && memory !== null) {
     // No usable early prep: the anchor write may create or move the conversation, so the inline prep reads after it.
     await prepare;
@@ -163,6 +163,7 @@ export async function generateReply(
   let toolScope: 'private' | 'space' = 'private';
   let gameTurn: GameTurnState | null = null;
   let gameActive = false;
+  let secret: DeviceAgent['secret'];
   let memorySource: 'pack' | 'pack+partial' | undefined;
   let partialRecall: { partial_recall_ready: boolean; partial_recall_ms?: number } | undefined;
   if (memory !== null && prep !== null) {
@@ -170,9 +171,11 @@ export async function generateReply(
     const packed = prep.pack === null ? null : await packedMemory(prep.pack, prep.source, early, waits);
     memorySource = packed?.memorySource;
     partialRecall = packed?.partialRecall;
-    ({ agent, offeredToolMap, sections, toolScope, gameTurn, gameActive, spaceMs, gameMs } = await buildDeviceAgent({
+    ({ agent, offeredToolMap, sections, toolScope, gameTurn, gameActive, spaceMs, gameMs, secret } = await buildDeviceAgent({
       deps, session, turnRef, memory, prep, block: packed?.block ?? null, toolGate, signal, waits, speculative, journal,
+      ...(options?.speculative === true ? {} : { transcript: transcriptText }),
     }));
+    memory.gameTurn = gameTurn;
   } else {
     // Missing account/storage context cannot establish any tool policy.
     agent = voiceAgent(deps, session);
@@ -217,6 +220,7 @@ export async function generateReply(
     history_messages: history.length,
     history_chars: history.reduce((total, message) => total + messageChars(message), 0),
     history_attachment_bytes: 0,
+    ...(guestTurn(session) ? { guest: true } : {}),
     ...speculative,
   });
   journalTurnStage({
@@ -289,11 +293,13 @@ export async function generateReply(
   // save; a streamed reply whose game opened mid-turn guards only the held rest.
   // The guard runs game tools and moves the round on: it waits for the tool gate first (the anchor write, or a speculative commit).
   const guarded = gameTurn === null ? null : await guardDeviceReply(result, gameTurn, toolGate, journal);
-  const heldTail = guarded?.heldTail;
-  const replyText = guarded?.replyText ?? result.text;
+  // A Pictionary word still in play is never spoken, shown or stored (turn/speech-guard.ts): on the whole reply, and on
+  // the held rest a streamed reply speaks after the game opened (its earlier text already played).
+  const heldTail = guarded?.heldTail === undefined ? undefined : await guardSecretWord(guarded.heldTail, secret, journal);
+  const replyText = await guardSecretWord(guarded?.replyText ?? result.text, secret, journal);
   const kept = [...textTurns(messages), { role: 'assistant' as const, content: replyText }];
   const keptHistory = trimHistory(kept, MAX_HISTORY_MESSAGES, 0);
-  if (options?.speculative !== true) session.messages = keptHistory;
+  if (options?.speculative !== true) keepSessionChat(session, keptHistory);
   const metrics: ReplyMetrics = { prepMs: modelStartedAt - startedAt, modelMs: finishedAt - modelStartedAt, usage: agentUsageFields(result) };
   return {
     text: replyText, streamed, metrics, actions, toolParts: deviceToolParts(result.steps ?? []),

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bob</string>
+    <!-- D24 + row 27.1: the one accessibility service. It reads which app is in front and whether a call is up; window
+         content only for Android's own installer, to press Install on a Bob update, and never text or keys; Home, Back and
+         Recents only when Bob is asked. -->
+    <string name="accessibility_service_description">Lets Bob come back to the front and answer Home, Back and Recents for you. Bob reads which app is in front and whether a call is up, and only to install a Bob update does it read Android\'s installer to press Install. It never reads your typing or your passwords.</string>
+</resources>

@@ -307,8 +307,18 @@ export async function withUserRaw<T>(
   });
 }
 
-/** Waits for the work still in flight through asDb(db), then closes the
- *  connection and drops the per-test database. */
+/** Selects one stored version of a message as its owner, an older one say, as stored rows may hold: for the readers
+ *  that must follow is_selected, not take the newest. No product path selects an older version. */
+export async function selectStoredVersion(db: TestDb, userId: string, messageId: string, versionIndex: number): Promise<void> {
+  await withUserRaw(db, userId, (tx) => tx.query(
+    'UPDATE bob.message_versions SET is_selected = (version_index = $1) WHERE message_id = $2', [versionIndex, messageId],
+  ));
+}
+
+/** Waits for the work still in flight through asDb(db), then ends every
+ *  connection. vitest's main process drops the database once this worker has
+ *  exited (test-db-sweep.ts): a DROP here forced a checkpoint of the whole
+ *  cluster inside the caller's afterAll, up to 82 s under a parallel run. */
 export async function closeTestDb(db: TestDb): Promise<void> {
   await Promise.allSettled([...(inFlight.get(db) ?? [])]);
   await db.close();

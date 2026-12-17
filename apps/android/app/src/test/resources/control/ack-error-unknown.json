@@ -1,0 +1,1 @@
+{"v":1,"type":"ack","id":"ak_0123456789abcdef0123","payload":{"command_id":"cmd_0123456789abcdef0123","ok":false,"error":{"code":"unknown_command","message":"Bob does not know that command"}}}

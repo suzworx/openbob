@@ -1,0 +1,26 @@
+{
+  "about": "E-4.3-d edges: a left-edge drag goes Back from an app, a top-edge drag opens quick settings, and a drag that starts in Bob's own peek box commits nothing (no panel, no Back).",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "os_settings": true } } },
+    { "os": "go meet:skip" },
+    { "wait": 900 },
+    { "shot": "edges-home" },
+    { "os": "go app:time:timers" },
+    { "wait": 800 },
+    { "shot": "edges-app" },
+    { "note": "Left edge (x 2) dragged right 300 px: Back, the same event as the chevron." },
+    { "swipe": [2, 400, 300, 400, 300] },
+    { "wait": 1000 },
+    { "shot": "edges-back-home" },
+    { "note": "Top edge (y 2) dragged down 300 px: quick settings, the same event as the strip's tap." },
+    { "swipe": [600, 2, 600, 300, 300] },
+    { "wait": 1000 },
+    { "shot": "edges-quick-settings" },
+    { "key": "BACK" },
+    { "wait": 700 },
+    { "note": "A drag that starts on Bob (inside his peek box) is his touch, never an edge move: quick settings stays shut." },
+    { "swipe": [320, 400, 320, 650, 300] },
+    { "wait": 800 },
+    { "shot": "edges-bob-untouched" }
+  ]
+}

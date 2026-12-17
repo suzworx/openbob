@@ -5,10 +5,13 @@
  * message, and sends the conversation id as providerOptions.openai.promptCacheKey.
  * No network.
  */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAgentUIStreamResponse, tool, type ModelMessage, type Tool, type UIMessage } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
+import { createDeviceTools, type UiToolTarget } from '../src/device-tools.ts';
 
 /** The mock model the next constructed agent is given in place of the Gateway model. */
 const current = vi.hoisted((): { model: unknown } => ({ model: undefined }));
@@ -379,6 +382,45 @@ describe('prompt layout', () => {
     }, [{ role: 'user', content: 'hi' }]);
     const names = (call.tools ?? []).map((entry) => entry.name);
     expect(names.slice(-5)).toEqual(['startTimer', 'createTask', 'remember', 'saveNote', 'setVolume']);
+  });
+
+  // 2026-11-27: a Bob box gained its camera while its conversation still held "I can't take photos", and the
+  // production model kept declining. Only a line beside the request outweighed the old reply.
+  const CAMERA_LINE = "This device's camera works now: for a selfie, photo or picture, call take_selfie, even if an earlier reply said you can't take photos.";
+
+  it('ends the context message with the camera line only on a turn that offers take_selfie', async () => {
+    const selfie = { take_selfie: stubTool('Take a selfie.') };
+    const request = { role: 'user' as const, content: 'Take a selfie.' };
+    const offered = await voiceTurn({ mode: 'device', timeZone: ZONE, lateTools: selfie },
+      [request, { role: 'assistant', content: "I can't take photos." }, request]);
+    const context = flat(offered).at(-2);
+    expect(context?.[0]).toBe('system');
+    expect(context?.[1].endsWith(`\n\n${CAMERA_LINE}`)).toBe(true);
+    const noCamera = await voiceTurn({ mode: 'device', timeZone: ZONE, lateTools: { set_volume: stubTool('Volume.') } }, [request]);
+    const filtered = await voiceTurn({ mode: 'device', timeZone: ZONE, lateTools: selfie,
+      filterTools: (tools) => Object.fromEntries(Object.entries(tools).filter(([name]) => name !== 'take_selfie')) }, [request]);
+    for (const call of [noCamera, filtered]) expect(JSON.stringify(call.prompt)).not.toContain('camera works now');
+  });
+
+  // 2026-12-01: on a Bob box whose conversation held "I can't send messages to Dad", the production model left device_ui
+  // alone for "tell Dad dinner is ready" (0/5), and a sentence in device_ui's description did not change that (0/5).
+  const BOARD_LINE = 'This Bob box has a family board: a note or message for someone at home ("tell Dad dinner is ready", '
+    + '"leave a note for Mum") goes on it with device_ui setting:family:note, even if an earlier reply said you can\'t pass on '
+    + "messages; create_note and append_note are the person's own notes, not the board.";
+
+  it('ends the context message with the family board line only while device_ui lists the family note', async () => {
+    const catalog = JSON.parse(readFileSync(fileURLToPath(new URL('../../android/app/src/test/resources/os/ui_catalog.json', import.meta.url)), 'utf8')) as UiToolTarget[];
+    const box = (targets: UiToolTarget[]): Record<string, Tool> => createDeviceTools({
+      setVolume: async () => ({ volume: 5, muted: false }), setMode: async () => ({ mode: 'wake' }), express: async () => undefined,
+      ui: async () => undefined,
+    }, { uiTargets: targets });
+    const request = { role: 'user' as const, content: 'Tell Dad dinner is ready.' };
+    const onBox = await voiceTurn({ mode: 'device', timeZone: ZONE, lateTools: box(catalog) }, [request]);
+    expect(flat(onBox).at(-2)?.[1].endsWith(`\n\n${BOARD_LINE}`)).toBe(true);
+    // A guest's catalog has no family board, and a Cardputer has no device_ui.
+    const guest = await voiceTurn({ mode: 'device', timeZone: ZONE, lateTools: box(catalog.filter((target) => target.id !== 'setting:family:note')) }, [request]);
+    const cardputer = await voiceTurn({ mode: 'device', timeZone: ZONE, lateTools: { set_volume: stubTool('Volume.') } }, [request]);
+    for (const call of [guest, cardputer]) expect(JSON.stringify(call.prompt)).not.toContain('family board');
   });
 });
 

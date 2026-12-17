@@ -29,6 +29,7 @@ const memoryCallbacks: MemoryToolCallbacks = {
   completeAction: async () => ({ completed: true, action_item_id: 'live-check' }),
   remember: async () => ({ stored: true, memory_id: 'live-check', sensitive: false }),
   forget: async () => ({ deleted: 0, memory_id: null }),
+  listMemories: async () => ({ count: 0, recent: [] }),
 };
 
 const productivityCallbacks: ProductivityCallbacks = {

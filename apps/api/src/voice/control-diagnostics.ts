@@ -8,6 +8,7 @@ export const CONTROL_COVERAGE = {
   cancel: 'operation', device_state: 'operation', device_log: 'operation', turn_timing: 'operation', announce_ack: 'operation',
   list_conversations: 'operation', select_conversation: 'operation', new_conversation: 'operation',
   list_spaces: 'operation', select_space: 'operation', check_update: 'operation', ota_progress: 'operation',
+  ui_catalog: 'operation', ui_result: 'operation', picture_ask: 'operation',
   pong: 'summary',
 } as const satisfies Record<ClientControlDto['type'], 'operation' | 'summary'>;
 

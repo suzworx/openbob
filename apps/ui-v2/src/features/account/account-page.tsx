@@ -27,6 +27,7 @@ import { GroupedList } from '@/app/grouped-list';
 import { PAGE_WIDTH, PageTitle, usePagePadding } from '@/app/page-width';
 import { navigateTo, useLocationHash } from '@/app/routes';
 import { DeleteAccountSection } from './account-delete-section';
+import { GamesSettingsSection } from './account-games-section';
 
 const NAME_MAX = 60;
 const NAME_ERROR = 'Display name must be 1 to 60 characters.';
@@ -507,7 +508,7 @@ function ExportSection(): ReactElement {
 
 // The sections, in page order; each id is the #hash that deep-links to it.
 export const SETTINGS_SECTIONS = [
-  'profile', 'appearance', 'notifications', 'usage', 'security', 'data', 'delete',
+  'profile', 'appearance', 'notifications', 'games', 'usage', 'security', 'data', 'delete',
 ] as const;
 type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number];
 
@@ -634,6 +635,9 @@ export function SettingsPage(): ReactElement {
             </SettingsSection>
             <SettingsSection id="notifications" title="Notifications" isGrouped>
               <NotificationSettingsSection />
+            </SettingsSection>
+            <SettingsSection id="games" title="Games" isGrouped>
+              <GamesSettingsSection />
             </SettingsSection>
             <SettingsSection id="usage" title="Usage" description="Counts and times only, never what you said. Only you can see this.">
               <UsageSection />

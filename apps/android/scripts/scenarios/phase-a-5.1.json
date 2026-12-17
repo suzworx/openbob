@@ -1,0 +1,76 @@
+{
+  "hardware": true,
+  "about": "Row 5.1 on the hardware: quick settings' volume and brightness move the real speaker and backlight (a hardware run: the household's volume and brightness come back after it). The volume to 3 then 8 (each ticks at its level; the log says audio volume=3, then 8), the brightness to 20 then the system's own. Makes Bob tick: run by day, at a low volume.",
+  "steps": [
+    {
+      "msg": {
+        "type": "welcome",
+        "payload": {
+          "assistant_name": true,
+          "device": {
+            "name": "Bob"
+          }
+        }
+      }
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "tap": [
+        600,
+        20
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "os": "go qs:volume 3"
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "volume-3"
+    },
+    {
+      "os": "go qs:volume 8"
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "volume-8"
+    },
+    {
+      "os": "go qs:brightness 20"
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "brightness-20"
+    },
+    {
+      "os": "go qs:brightness auto"
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "brightness-auto"
+    },
+    {
+      "tap": [
+        1168, 696
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "home"
+    }
+  ]
+}

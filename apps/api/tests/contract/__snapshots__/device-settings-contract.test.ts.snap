@@ -713,6 +713,7 @@ exports[`settings-store contract > getDeviceSettings: missing row is null, then 
       "dnd": true,
       "mode": "wake",
       "muted": true,
+      "pendingKeys": [],
       "pendingPush": false,
       "ringReported": false,
       "ring_seconds": 30,
@@ -729,6 +730,7 @@ exports[`settings-store contract > getDeviceSettings: missing row is null, then 
       "dnd": true,
       "mode": "wake",
       "muted": true,
+      "pendingKeys": [],
       "pendingPush": false,
       "ringReported": true,
       "ring_seconds": 90,
@@ -745,6 +747,9 @@ exports[`settings-store contract > getDeviceSettings: missing row is null, then 
       "dnd": false,
       "mode": "ptt",
       "muted": false,
+      "pendingKeys": [
+        "volume",
+      ],
       "pendingPush": true,
       "ringReported": false,
       "ring_seconds": 30,
@@ -769,6 +774,11 @@ exports[`settings-store contract > patchDeviceSettings: every return value > pat
       "dnd": true,
       "mode": "wake",
       "muted": false,
+      "pendingKeys": [
+        "mode",
+        "ring_sound",
+        "dnd",
+      ],
       "pendingPush": true,
       "ringReported": true,
       "ring_seconds": 30,
@@ -869,6 +879,7 @@ exports[`settings-store contract > setDeviceSettings: stored, synced, kept_pendi
         "volume",
       ],
       "outcome": "device_override",
+      "pendingKeys": [],
       "pendingPush": false,
       "ringReported": true,
       "settings": {
@@ -891,6 +902,7 @@ exports[`settings-store contract > setDeviceSettings: stored, synced, kept_pendi
         "volume",
       ],
       "outcome": "stored",
+      "pendingKeys": [],
       "pendingPush": false,
       "ringReported": false,
       "settings": {
@@ -911,6 +923,9 @@ exports[`settings-store contract > setDeviceSettings: stored, synced, kept_pendi
     "value": {
       "changed": [],
       "outcome": "kept_pending",
+      "pendingKeys": [
+        "volume",
+      ],
       "pendingPush": true,
       "ringReported": true,
       "settings": {
@@ -930,6 +945,7 @@ exports[`settings-store contract > setDeviceSettings: stored, synced, kept_pendi
         "volume",
       ],
       "outcome": "stored",
+      "pendingKeys": [],
       "pendingPush": false,
       "ringReported": false,
       "settings": {
@@ -960,6 +976,7 @@ exports[`settings-store contract > setDeviceSettings: stored, synced, kept_pendi
         "volume",
       ],
       "outcome": "stored",
+      "pendingKeys": [],
       "pendingPush": false,
       "ringReported": true,
       "settings": {
@@ -979,6 +996,9 @@ exports[`settings-store contract > setDeviceSettings: stored, synced, kept_pendi
       "dnd": true,
       "mode": "wake",
       "muted": true,
+      "pendingKeys": [
+        "volume",
+      ],
       "pendingPush": true,
       "ringReported": true,
       "ring_seconds": 90,
@@ -993,6 +1013,7 @@ exports[`settings-store contract > setDeviceSettings: stored, synced, kept_pendi
     "value": {
       "changed": [],
       "outcome": "synced",
+      "pendingKeys": [],
       "pendingPush": false,
       "ringReported": true,
       "settings": {

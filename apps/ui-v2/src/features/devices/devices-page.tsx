@@ -29,10 +29,13 @@ import { useDeviceConversation } from '@/features/devices/use-device-conversatio
 import { useOptionalSpaces, type Space } from '@/features/spaces/use-spaces';
 import { DeviceQuickActions } from './device-quick-actions';
 import { DeviceRecent, newestTurnAt, useDeviceActivity } from './device-recent';
-import { DeviceSettingsGroups, batteryText, useDeviceSettingsSave } from './device-settings-groups';
+import { DeviceSettingsGroups, useDeviceSettingsSave } from './device-settings-groups';
+import { VoicePhrases } from './voice-phrases';
 import { NowTalkingCard } from './now-talking-card';
 import { PairDialog } from './pair-dialog';
+import { PortalControl } from './portal-control';
 import {
+  batteryLevel,
   deviceProduct,
   isDeviceOnline,
   renameDevice,
@@ -41,6 +44,7 @@ import {
   type ActiveSpace,
   type Device,
   type DeviceSettings,
+  type OsSettings,
 } from './devices-api';
 import { forgetStoredDevice, refreshDevices, updateStoredDevice, useDevices } from './use-devices';
 import { PAGE_WIDTH, PageTitle, usePagePadding } from '../../app/page-width';
@@ -261,7 +265,8 @@ function DeviceDetail({ device, devices, accountSpace, spaces, refreshKey, actio
   const conversation = useDeviceConversation({ deviceId: scopedId });
   const activity = useDeviceActivity(device.id, refreshKey);
   const onSaved = useCallback(
-    (settings: DeviceSettings, pending: boolean) => updateStoredDevice(device.id, { settings, pending }),
+    (settings: DeviceSettings, pending: boolean, os_settings?: OsSettings) =>
+      updateStoredDevice(device.id, { settings, pending, ...(os_settings ? { os_settings } : {}) }),
     [device.id],
   );
   const settingsSave = useDeviceSettingsSave(device, onSaved);
@@ -335,6 +340,8 @@ function DeviceDetail({ device, devices, accountSpace, spaces, refreshKey, actio
                 <DeviceSettingsGroups device={device} onSaved={onSaved} settingsSave={settingsSave} />
               </VStack>
             </Section>
+            <VoicePhrases device={device} onSaved={onSaved} />
+            <PortalControl device={device} />
             <Section dividers={['bottom']} paddingInline={6}>
               <VStack gap={2}>
                 <Heading level={2}>Recent</Heading>
@@ -350,7 +357,7 @@ function DeviceDetail({ device, devices, accountSpace, spaces, refreshKey, actio
                   <MetadataListItem label="Paired">
                     <Timestamp value={device.paired_at} format="date" type="inherit" color="inherit" />
                   </MetadataListItem>
-                  <MetadataListItem label="Battery">{batteryText(device.live).replace(/^Battery /, '')}</MetadataListItem>
+                  <MetadataListItem label="Battery">{batteryLevel({ percent: device.live.battery_pct, charging: device.live.charging })}</MetadataListItem>
                 </MetadataList>
               </VStack>
             </Section>

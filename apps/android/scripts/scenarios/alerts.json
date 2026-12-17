@@ -1,0 +1,32 @@
+{
+  "about": "E-11.1-e alerts, day: a reminder is a blue info banner that fades at 8 s; a timer is amber; urgent is red and baby lavender, stacking newest-first with '+N more'; the tone colours and each PlayNudge line are in the log.",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "os_settings": true } } },
+    { "os": "go meet:skip" },
+    { "wait": 900 },
+    { "note": "A reminder is INFO: blue banner, a soft single note." },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_rem_0001", "kind": "reminder", "title": "Bins out tonight", "ring": false } } },
+    { "wait": 700 },
+    { "shot": "alert-info" },
+    { "note": "Info fades after 8 s; urgent and baby would stay." },
+    { "wait": 8300 },
+    { "shot": "alert-info-faded" },
+    { "note": "A notice joins the timer: the amber timer banner sits over the fresh info." },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_not_0001", "kind": "notice", "title": "Dinner is ready", "ring": false } } },
+    { "wait": 500 },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_tmr_0001", "kind": "timer", "title": "Pasta", "ring": true } } },
+    { "wait": 800 },
+    { "shot": "alert-timer-over-info" },
+    { "note": "Urgent is red, rank 2: it takes the top, the timer and info wait behind." },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_urg_0001", "kind": "urgent", "title": "Front door", "ring": false } } },
+    { "wait": 800 },
+    { "shot": "alert-urgent-stack" },
+    { "note": "Baby is lavender with its own card, rank 2 and newest: it takes the top; '+N more' behind." },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_bab_0001", "kind": "baby", "title": "Baby stirring", "ring": false } } },
+    { "wait": 800 },
+    { "shot": "alert-baby-stack" },
+    { "note": "The ring is stopped so nothing is left sounding; the banners stay until they are dismissed or fade." },
+    { "event": "tap" },
+    { "wait": 600 }
+  ]
+}

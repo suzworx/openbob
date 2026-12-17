@@ -9,9 +9,15 @@ import {
   announceDto,
   deviceControlDto,
   expressDto,
+  gameDto,
   messageId,
   sceneDto,
+  selfieDto,
+  pictureDto,
+  type GamePayload,
+  type PicturePayload,
   titleForDevice,
+  uiDto,
   V2_VERSION,
   type ActiveConversationDto,
   type ActiveSpaceDto,
@@ -21,10 +27,14 @@ import {
   type ScenePayload,
   type ServerControlDto,
   type SessionStage,
+  type UiCommand,
+  type UiTarget,
 } from './protocol.ts';
 import type { ExpressEmotion } from '@bob/ai';
 import { socketHasCap } from './device-caps.ts';
+import { guestAtBox } from '../turn/guest.ts';
 import { getAccountEvents } from '../devices/pairing-service.ts';
+import { OS_SETTING_KEYS } from '../devices/settings.ts';
 import { type AccountEvent } from '../account/events-bus.ts';
 import { moduleJournal } from '../platform/logger.ts';
 import { traceSynchronousWorkflow } from '../platform/observability/workflow-diagnostics.ts';
@@ -37,7 +47,10 @@ const journal = moduleJournal('voice');
  * ANNOUNCE_OUTBOX_CAP (oldest dropped, journaled). An announcement is sent to
  * every registered session of the account that is `ready` and not in DND;
  * a busy (capturing/responding) or DND session is skipped and gets it on its
- * next flush (after playback_end, or when DND turns off). Each session gets an
+ * next flush (after playback_end, or when DND turns off). A Bob OS box with a
+ * guest at it, or one that has not reported its settings yet (a reconnect), gets
+ * timers and alarms only; reminders and notices wait for the guest to leave, or
+ * for the first report that names none. Each session gets an
  * announcement at most once; a new session (a reconnect) is replayed every
  * unacked, unexpired one. An announce_ack from any device removes it. The same
  * announce_id twice is dropped. Nothing is ever journaled but kind and counts:
@@ -55,6 +68,9 @@ const CONNECTED_JOURNAL_MIN_MS = 60_000;
 /** An announcement plus, for ring:false, the text to speak after it (never journaled). */
 export type Announcement = AnnouncePayload & { speech?: string };
 
+/** The kinds a guest at a Bob OS box still gets: the rings (a guest may set timers). The rest is the household's. */
+const RINGS: ReadonlySet<Announcement['kind']> = new Set(['timer', 'alarm']);
+
 /** Streams the spoken part of an announcement (turn.ts owns the audio path). */
 type AnnouncementPlayer = (socket: WebSocket, session: SessionLike, announcement: Announcement) => Promise<void>;
 
@@ -63,6 +79,8 @@ type AnnounceOutcome = 'queued' | 'duplicate' | 'expired';
 interface OutboxItem {
   announcement: Announcement;
   sentTo: Set<string>;
+  /** Sessions whose guest hold of it is already journaled (once per held item). */
+  guestHeld?: Set<string>;
   /** Only this device gets it; unset rings the whole account. */
   deviceId?: string;
 }
@@ -78,8 +96,14 @@ interface SessionLike {
   stage: SessionStage;
   /** The device's last reported settings; DND holds announcements. */
   deviceState?: DeviceSettingsState;
+  /** Set by the session's first device_state; a Bob OS box is read as having a guest until then (turn/guest.ts). */
+  settingsReported?: boolean;
   /** When device_control was last sent to this session. */
   settingsPushedAt?: number;
+  /** The conversation the device's turns land in (a `thr_` ref for a shared one); a turn pins it before its tools run. */
+  activeConversationId?: string;
+  /** The box's latest ui_catalog (session-handlers.ts), in memory only; the voice-catalog read shows it to the owner. */
+  uiCatalog?: readonly UiTarget[];
 }
 
 interface RegisteredDeviceSession {
@@ -102,6 +126,8 @@ interface Entry extends RegisteredDeviceSession {
   /** Held `active_space` push, separate from the conversation slot so neither
    *  push can overwrite the other; latest wins within the slot. */
   pendingSpacePush: ActiveSpacePush | null;
+  /** The last `game` payload sent to this socket, as JSON: an unchanged scoreboard is not sent twice (E-9.1-e4). */
+  lastGame?: string;
 }
 
 export class DeviceSessions {
@@ -201,7 +227,13 @@ export class DeviceSessions {
     const targets = this.targetsOf(userId, deviceId);
     let sent = 0;
     for (const target of targets) {
-      if (this.pushDeviceControl(target.socket, target.session, patch)) sent += 1;
+      if (!this.pushDeviceControl(target.socket, target.session, patch)) continue;
+      sent += 1;
+      // The box never reports its personality back, so the session takes it now: the next turn speaks in it.
+      const { deviceState } = target.session;
+      if (patch.personality !== undefined && deviceState !== undefined && socketHasCap(target.socket, 'os_settings')) {
+        target.session.deviceState = { ...deviceState, personality: patch.personality };
+      }
     }
     if (sent === 0) journal('v2.device_control_undelivered', { fields: Object.keys(patch).sort().join(',') });
     if (targets.length === 0) traceSynchronousWorkflow('device-control', { metadata: { reason: 'no_device' } }, (outcome) => outcome('skipped'));
@@ -223,6 +255,43 @@ export class DeviceSessions {
     const sessions = this.pushToCapable(userId, deviceId, 'scene', () => sceneDto(scene));
     for (const id of sessions) journal('v2.scene', { session: id, scene: scene.scene, seconds: scene.seconds });
     return sessions.length;
+  }
+
+  /** Pushes `selfie` to the device when its hello has the `selfie` cap; returns how many got it (0 or 1). */
+  sendSelfie(userId: string, deviceId: string, selfieId: string): number {
+    return this.pushToCapable(userId, deviceId, 'selfie', () => selfieDto(selfieId)).length;
+  }
+
+  /** Pushes `picture` (an already-cleared picture, no URL) to the device when its hello has the `picture` cap; returns
+   *  how many got it (0 or 1). The caller journals: never the caption or source. */
+  sendPicture(userId: string, deviceId: string, picture: PicturePayload): number {
+    return this.pushToCapable(userId, deviceId, 'picture', () => pictureDto(picture)).length;
+  }
+
+  /** Pushes `ui` (a Bob OS navigation or setting command) to the device when its hello has the `ui` cap; returns how
+   *  many got it (0 or 1). The caller journals: never the target or value. */
+  sendUi(userId: string, deviceId: string, command: UiCommand): number {
+    return this.pushToCapable(userId, deviceId, 'ui', () => uiDto(command)).length;
+  }
+
+  /**
+   * Pushes `game` (the box's scoreboard: status, scores, turn and game id) to the devices whose hello advertised the
+   * `game` cap, and returns how many got it. The payload is compared with the last one that socket was sent, so an
+   * unchanged state is not sent twice; `force` (an explicit `game_status` ask) sends it regardless. Never journaled:
+   * scores are the household's own.
+   */
+  sendGame(userId: string, deviceId: string | null, payload: GamePayload, force = false): number {
+    const key = JSON.stringify(payload);
+    let sent = 0;
+    for (const target of this.targetsOf(userId, deviceId)) {
+      if (target.socket.readyState !== 1 || !socketHasCap(target.socket, 'game')) continue;
+      const entry = this.byId.get(target.session.id);
+      if (entry === undefined || (!force && entry.lastGame === key)) continue;
+      entry.lastGame = key;
+      target.socket.send(JSON.stringify(gameDto(payload)));
+      sent += 1;
+    }
+    return sent;
   }
 
   /** The sessions a push for `deviceId` reaches (null = every session of the account). */
@@ -251,12 +320,11 @@ export class DeviceSessions {
 
   /** Sends `device_control` to one socket and stamps the push time; false when
    *  the socket is not open or nothing in the patch is for it (wake_word goes
-   *  only to a hello with cap 'wake_word'). Sent is not applied: only
-   *  device_state confirms it. */
+   *  only to a hello with cap 'wake_word', the Bob OS keys only to one with cap
+   *  'os_settings'). Sent is not applied: only device_state confirms it. */
   pushDeviceControl(socket: WebSocket, session: SessionLike, fullPatch: DeviceControlPatch): boolean {
     return traceSynchronousWorkflow('device-control', {}, (outcome) => {
-      const { wake_word: wakeWord, ...rest } = fullPatch;
-      const patch: DeviceControlPatch = wakeWord !== undefined && socketHasCap(socket, 'wake_word') ? fullPatch : rest;
+      const patch = patchForSocket(socket, fullPatch);
       if (socket.readyState !== 1 || Object.keys(patch).length === 0) { outcome('skipped'); return false; }
       socket.send(JSON.stringify(deviceControlDto(patch)));
       session.settingsPushedAt = this.now();
@@ -473,6 +541,18 @@ export class DeviceSessions {
     this.deliverAnnouncements(entry);
   }
 
+  /** A guest at a Bob OS box gets the timers and alarms only: the household's reminders and notices wait for the
+   *  guest to leave (handleDeviceState flushes then), as DND holds them. Their text is the household's. A box that
+   *  has not reported yet (the replay after a reconnect's welcome) is held the same way until its first report. */
+  private withoutGuestHeld(entry: Entry, undelivered: OutboxItem[]): OutboxItem[] {
+    if (!guestAtBox(entry.session, socketHasCap(entry.socket, 'os_settings'))) return undelivered;
+    const held = undelivered.filter((item) => !RINGS.has(item.announcement.kind));
+    const fresh = held.filter((item) => item.guestHeld?.has(entry.session.id) !== true);
+    for (const item of fresh) item.guestHeld = new Set(item.guestHeld).add(entry.session.id);
+    if (fresh.length > 0) journal('v2.announce_held', { session: entry.session.id, reason: 'guest', count: fresh.length });
+    return undelivered.filter((item) => RINGS.has(item.announcement.kind));
+  }
+
   /** Sends the session every announcement it has not had yet, oldest first --
    *  unless it is busy or in DND, which hold them. A ring:false announcement
    *  with speech hands the session to the player (which makes it busy); the
@@ -482,8 +562,8 @@ export class DeviceSessions {
     this.pruneExpired(entry.userId);
     const outbox = this.outboxes.get(entry.userId);
     if (outbox === undefined) return;
-    const pending = [...outbox.values()].filter((item) =>
-      !item.sentTo.has(entry.session.id) && (item.deviceId === undefined || item.deviceId === entry.deviceId));
+    const pending = this.withoutGuestHeld(entry, [...outbox.values()].filter((item) =>
+      !item.sentTo.has(entry.session.id) && (item.deviceId === undefined || item.deviceId === entry.deviceId)));
     if (pending.length === 0) return;
     if (entry.session.stage !== 'ready' || entry.session.deviceState?.dnd === true) {
       const reason = entry.session.stage !== 'ready' ? 'busy' : 'dnd';
@@ -497,7 +577,8 @@ export class DeviceSessions {
         () => entry.socket.send(JSON.stringify(announceDto(item.announcement))));
       journal('v2.announce_sent', { session: entry.session.id, kind: item.announcement.kind });
       const speech = item.announcement.speech;
-      if (!item.announcement.ring && speech !== undefined && speech !== '' && this.player !== null) {
+      // A silent Bob OS box shows the card only: its speech is never synthesized.
+      if (!item.announcement.ring && speech !== undefined && speech !== '' && this.player !== null && entry.session.deviceState?.silent !== true) {
         void this.player(entry.socket, entry.session, item.announcement).catch(() => undefined);
         // The player marks the session busy synchronously when it speaks; a
         // PCM device (card and chime only) stays ready and gets the rest now.
@@ -638,6 +719,19 @@ export class DeviceSessions {
     };
     traceSynchronousWorkflow('device-active-conversation', {}, () => entry.socket.send(JSON.stringify(dto)));
   }
+}
+
+/** The part of a device_control patch this socket's hello caps take: wake_word needs 'wake_word', the Bob OS keys
+ *  need 'os_settings' (and voice_commands 'voice_commands' as well); every other key goes to every device. mic_off false is never sent: only touch turns a Bob
+ *  box's mic back on (plan section 5). */
+function patchForSocket(socket: WebSocket, fullPatch: DeviceControlPatch): DeviceControlPatch {
+  const patch: DeviceControlPatch = { ...fullPatch };
+  if (!socketHasCap(socket, 'wake_word')) delete patch.wake_word;
+  if (!socketHasCap(socket, 'os_settings')) for (const key of OS_SETTING_KEYS) delete patch[key];
+  // voice_commands needs its own cap too (D-25.2-b): a Bob OS box from before it never gets the key.
+  if (!socketHasCap(socket, 'voice_commands')) delete patch.voice_commands;
+  if (patch.mic_off === false) delete patch.mic_off;
+  return patch;
 }
 
 /** The account's current pointer stamp (ms), or null with no

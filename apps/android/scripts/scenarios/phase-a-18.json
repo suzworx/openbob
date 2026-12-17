@@ -1,0 +1,128 @@
+{
+  "hardware": true,
+  "about": "Row 18: night. The volume set to 6 by day, then night held on: the speaker is lowered to 3 (the log says night volume capped=3); the wake word starts a turn with no chime and the edge's light answers; at rest the calm comes after the idle minute. Night held off gives the household's 6 back (night volume given back=6); Settings shows the night row (the sum 2, 8), and night goes back to Auto. A hardware run: the household's volume and brightness come back after it. Makes Bob tick and listen: run by day.",
+  "steps": [
+    {
+      "msg": {
+        "type": "welcome",
+        "payload": {
+          "assistant_name": true,
+          "device": {
+            "name": "Bob"
+          }
+        }
+      }
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "note": "Day held first: a dark room (the emulator's light sensor reads 0 lux) is night by itself."
+    },
+    {
+      "os": "go night off"
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "os": "go qs:volume 6"
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "day"
+    },
+    {
+      "os": "go night on"
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "night-capped"
+    },
+    {
+      "event": "wake"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "night-wake-light"
+    },
+    {
+      "event": "no_speech"
+    },
+    {
+      "wait": 2000
+    },
+    {
+      "wait": 60000
+    },
+    {
+      "wait": 2000
+    },
+    {
+      "shot": "night-calm"
+    },
+    {
+      "event": "brighten"
+    },
+    {
+      "os": "go night off"
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "morning"
+    },
+    {
+      "os": "go app:settings"
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "tap": [
+        640,
+        377
+      ]
+    },
+    {
+      "wait": 300
+    },
+    {
+      "tap": [
+        640,
+        545
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "wait": 800
+    },
+    {
+      "shot": "settings-night-row"
+    },
+    {
+      "os": "go night auto"
+    },
+    {
+      "wait": 800
+    },
+    {
+      "os": "go home"
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "home"
+    }
+  ]
+}

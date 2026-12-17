@@ -80,7 +80,21 @@ describe('tool policy ownership and fresh execution', () => {
     expect(result.tools.every((item) => item.integrationKind === 'google')).toBe(true);
     expect(result.tools.some((item) => item.id === 'google_list_accounts')).toBe(false);
     await expect(setToolPreference(db, owner.userId, { scope: 'integration', scopeId: account.id, toolId: 'google_list_accounts', enabled: false })).rejects.toThrow('tool_not_found');
-  });  it('RLS hides foreign rows and rejects malformed ownership combinations even outside HTTP', async () => {
+  });
+  // I-42.2-fix2: game_state is in the catalog so the policy keeps it, but switching it off would silently break Pictionary.
+  it('keeps the internal game_state tool out of preferences and allowed even over a disabled row', async () => {
+    const owner = await addAccount(pg);
+    expect((await getEffectiveTools(db, owner.userId)).tools.some((item) => item.id === 'game_state')).toBe(false);
+    await expect(setToolPreference(db, owner.userId, { scope: 'account', toolId: 'game_state', enabled: false })).rejects.toThrow('tool_not_found');
+    await withUser(db, owner.userId, (tx) => tx.query('insert into bob.tool_preferences(scope,scope_id,tool_id,enabled,owner_user_id) values($1,$2,$3,false,$4)', ['account', owner.userId, 'game_state', owner.userId]));
+    await expect(assertToolEnabled(db, owner.userId, 'game_state')).resolves.toBeUndefined();
+    let called = false;
+    const filter = await prepareToolPolicyFilter(db, owner.userId);
+    const tools = filter({ game_state: tool({ inputSchema: z.object({}), execute: async () => { called = true; return 'ok'; } }) });
+    await expect(tools.game_state?.execute?.({}, { toolCallId: 'one', messages: [], context: undefined })).resolves.toBe('ok');
+    expect(called).toBe(true);
+  });
+  it('RLS hides foreign rows and rejects malformed ownership combinations even outside HTTP', async () => {
     const owner = await addAccount(pg);
     const other = await addAccount(pg);
     await setToolPreference(db, owner.userId, { scope: 'account', toolId: 'read_note', enabled: false });

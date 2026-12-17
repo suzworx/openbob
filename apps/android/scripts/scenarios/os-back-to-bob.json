@@ -1,0 +1,30 @@
+{
+  "about": "Row 40.1: open another installed app from All apps (the stock Clock on the mock; Nanit on the Portal), see the floating Back to Bob disc over it, tap it, and Bob is in front again with the disc gone.",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "device": { "name": "Bob" } } } },
+    { "wait": 2000 },
+    { "os": "go app:apps" },
+    { "wait": 1500 },
+    { "note": "All apps' installed section sits below Bob's own tiles: one swipe up brings Calendar, Camera, Chrome, Clock, Contacts to the top row." },
+    { "swipe": [640, 650, 640, 150, 400] },
+    { "wait": 1000 },
+    { "shot": "installed" },
+    { "note": "The installed Clock tile (x 672 to 856, top row). On a locked box the grown-up gate asks first: a driven run's first sum is 7 x 4, and 2 then 8 opens it." },
+    { "tap": [764, 190] },
+    { "wait": 1000 },
+    { "over": "gate" },
+    { "tap": [640, 377] },
+    { "wait": 300 },
+    { "tap": [640, 545] },
+    { "note": "Clock is in front; the Back to Bob disc (58 dp in a 64 dp window, 12 dp from the left edge, centred) shows within one 1.5 s poll." },
+    { "wait": 2500 },
+    { "over": "other-app-disc" },
+    { "note": "Tap the disc: Bob's HOME comes to the front." },
+    { "tap": [44, 400] },
+    { "wait": 2000 },
+    { "over": "bob-back" },
+    { "note": "Bob is in front: the disc is gone, and stays gone after the next poll." },
+    { "wait": 2000 },
+    { "over": "disc-gone" }
+  ]
+}
