@@ -294,23 +294,11 @@ Skills are the default acceleration mechanism for every agent in this repo. Load
 - **A skill is a contract, not a suggestion**: follow its workflow, references, and checklists (e.g. `esp32-firmware-engineer` references: panic-log-triage, memory-optimization, rtos-patterns). When a skill's guidance conflicts with this file or repo conventions, repo conventions and the validation gate win.
 - **Faster and more accurate by construction**: skills turn hard-won lessons (crash triage, memory tuning, protocol checks) into repeatable steps, so agents do not re-derive them per task. Loading a skill is mandatory for the domains listed above, not optional polish.
 - **Create a skill when a pattern repeats**: when a task takes multiple turns or two or more steps to converge (e.g. a recurring crash class, a debugging flow, a build-gate procedure), encode the lesson as a small skill. New skills must be focused (single domain), prescriptive, and validated on a real task before being relied on; commit a new one with `git add -f` (`.gitignore` hides `.claude/skills/*`).
-- **Learn in the loop, not at the end**: the moment something takes a second try, file the lesson in the same turn and use it from the next step on. A gotcha goes into the skill for that area, a repeated manual step becomes a script, a ruled-out cause goes under `TASKS.md` "Do not re-investigate", and a known flake goes on the flake list. Briefs for agents point to those skills instead of retelling them, so every agent you start already knows the lesson. It runs both ways: at the end of each unit or phase, check which rules prevented a repeat, escalate a rule that did not (prose → skill → script → gate), and delete one that only slows work (`docs/sop.md` section 8).
 - **Do not weaken skills for speed**: if a skill workflow is skipped, the change is not "done" until it is either followed or explicitly waived by the primary agent with a recorded reason.
 
 ### The Bob dev lifecycle skills
 
 Start every piece of Bob work with `bob-dev`, the entry point. It holds the lifecycle map, the ground rules and the shared facts (branches, npm scripts, test commands, shared hardware, the work-order template, the review checklist). It then hands off to one skill per stage: `bob-plan`, `bob-develop`, `bob-test`, `bob-validate`, `bob-review`, `bob-release`.
-
-## Building device features (lessons from Bob OS on the Portal)
-
-The Portal specifics (access, builds, the gate, the household's guardrails, the row loop and its PASS bar) live in the `portal-device-ops` and `portal-evidence` skills.
-
-- **Shape before building.** Split a large checklist into delivery phases before writing code; each phase is provable with what exists today and each row belongs to exactly one phase. Define done up front: PASS means proven on the real device with cited evidence (a log line, a frame or a timeline, with its time); tests, the emulator and code reading support a PASS but never make one. Settle product decisions (timeouts, what a child can reach, what is out of scope) as numbered decisions before building, and list the edge cases in the plan, not in review.
-- **Tooling first.** In week one, build the device tooling as committed, tested scripts: install, scenario runner, hand-walk, reboot watch, log reader, report builder. A throwaway script outside the repo becomes a real one or is deleted; anything shown twice becomes a scenario; a device gotcha goes into that device's skill the day it is found.
-- **Measure on the real device early.** In week one, install a release-like build (Baseline Profile compiled) and record frame, start-up and memory numbers; debug-build numbers are not evidence. Prove an optimisation's gain on the device before merging it, and cut it if it gains nothing.
-- **Server-dependent features.** Give the device a local-server test path from the start (a separate test build against `dev:offline`), so server work is proven before production has it. When production lacks a capability, the device fails safe and says so on screen.
-- **Spoken and hardware tests.** Use reliable test audio (a dedicated speaker or injected audio) at known levels, and record the level each check passed at. The device lives in a household: its skill's guardrails (quiet hours, values given back, no network names in shots, a warning before a reboot) are part of every run.
-- **Branches and agents.** Keep branches small and merge them soon; an unreviewed branch is a cost. Briefs are resumable: they name their files and what done looks like, and state goes into `TASKS.md` as the work proceeds. Known flaky tests and CI outages are listed in `TASKS.md` under "Do not re-investigate": rerun those before investigating.
 
 ## UI: Astryx template-first (ui-v2)
 
@@ -327,9 +315,9 @@ Hand-code only when `astryx search` finds nothing, and then compose Astryx compo
 Every unit is built by a Claude Code subagent that owns its files. Each agent follows the shared contract in
 `.claude/skills/bob-dev/references/agent-contract.md`.
 
-- **Routing**: send each unit to the ONE domain agent (`<area>-<thing>`, docs/naming.md) whose `owns` cover every file it
+- **Routing**: send each unit to the ONE domain agent (`bob-<domain>`) whose `owns` cover every file it
   changes. Split a unit that spans two domains into two units. Shared seams (schemas, registries, the app
-  shell, migration ordering) are `server-platform` units. Logging, metrics and traces go to `server-observability`.
+  shell, migration ordering) are `bob-platform` units. Logging, metrics and traces go to `bob-observability`.
 - **Generated, not hand-written**: `.claude/domains.json` (domains: owns, tests, skills, MCP, docs, gates)
   and `scripts/agent-roles/` (role agents) are the sources. Edit one of them, then run `npm run gen:agents`;
   the `.claude/agents/bob-*` files are output. `npm run check:agents` (part of `validate`) fails on drift,
@@ -344,7 +332,7 @@ Every unit is built by a Claude Code subagent that owns its files. Each agent fo
 
   | Agent | Use it |
   | --- | --- |
-  | `role-test-engineer` | first: writes the red test before the domain agent changes code |
-  | `role-validator` | before anything is called done: runs the gates and the real path |
-  | `role-reviewer` | before merge: the review checklist against the diff |
-  | `role-log-rca` | on any failed real-path or HIL run: timeline and ranked root causes from the logs |
+  | `bob-test-engineer` | first: writes the red test before the domain agent changes code |
+  | `bob-validator` | before anything is called done: runs the gates and the real path |
+  | `bob-reviewer` | before merge: the review checklist against the diff |
+  | `bob-log-rca` | on any failed real-path or HIL run: timeline and ranked root causes from the logs |

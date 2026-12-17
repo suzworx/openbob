@@ -27,8 +27,6 @@ Single npm workspace monorepo (Node >= 22, strict TypeScript `NodeNext` with `no
 
 ## Commands
 
-Slash commands for repeated workflows are `/<area>:<thing>` (`/row:prove`, `/phase:ship`, `/portal:install`, `/factory:retro`, ...), in `.claude/commands/`; `docs/sop.md` section 9 lists them and `docs/naming.md` holds the naming scheme.
-
 Setup: `npm install`, then `cp .env.example .env` (root `.env` is loaded by `apps/ai/src/config.ts` via dotenv).
 
 | Purpose | Command |
@@ -41,7 +39,7 @@ Setup: `npm install`, then `cp .env.example .env` (root `.env` is loaded by `app
 | Live AI checks | `npm run test:live` (needs `AI_GATEWAY_API_KEY`) |
 | Typecheck | `npm run typecheck` (or `:ai` / `:api`) |
 | Fast pre-commit gate | `npm run check` (typecheck + unit tests) |
-| **Full validation gate** | `npm run validate` (git whitespace + staged-ignored scan + secret-pattern scan + typecheck + unit tests + firmware compile + Android tests; `-- --skip-firmware` skips the PIO build, `-- --skip-android` skips Gradle) |
+| **Full validation gate** | `npm run validate` (git whitespace + staged-ignored scan + secret-pattern scan + typecheck + unit tests + firmware compile; `-- --skip-firmware` skips the PIO build) |
 | Build (typecheck + firmware) | `npm run build` |
 
 Cardputer (needs `include/secrets.h`; port from `BOB_COM_PORT`, default COM3): `npm run device:compile` / `flash` / `monitor` / `run`. `device:monitor` tees serial to `data/device.log`; `api:monitor` tails the journal to `data/api.log`; `npm run monitor` multiplexes both. Raw pio: `py -3.11 -m platformio run -e m5stack-cardputer-v2-poc --target upload --upload-port COM3` from `apps/cardputer`.
