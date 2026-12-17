@@ -34,31 +34,17 @@ certs/
 .specstory/*
 openspec/
 
-# Agent configuration is shared, not machine-local: a fresh clone needs the
-# agents, skills and hooks. Only genuinely per-machine files stay ignored.
-.claude/*
-!.claude/agents/
-!.claude/commands/
-# The project's own skills are tracked; other skill folders are per-machine
-# installs (restored from skills-lock.json) and stay ignored unless force-added.
-!.claude/skills/
-.claude/skills/*
-!.claude/skills/bob-*/
-!.claude/skills/dry-run-gate/
-!.claude/skills/runpod-tts-batch/
-# The SessionStart hook and the settings.json that registers it are shared;
-# settings.local.json stays per-machine.
-!.claude/hooks/
-!.claude/settings.json
-# The domain-agent manifest that .claude/agents/<area>-<thing>.md are generated from.
-!.claude/domains.json
-
-# Other agent runtimes' local state.
+# Local AI-agent and editor state: never committed.
+.claude/
+.mcp.json
+CLAUDE.md
 .agents/
+.codex/
 .opencode/
 .specify/
 .omo/
 .flywheel/
+.cursor/
 
 # Added by Braintrust Wizard
 .env.braintrust
@@ -68,8 +54,6 @@ openspec/
 
 # deno test/check writes a lockfile at the repo root; the functions pin versions in their imports
 deno.lock
-# Agent eval runs (npm run eval:agents); the task files under evals/agents/tasks are tracked.
-evals/agents/results/
 # Python bytecode (scripts/hil/serial-bridge.py runs under py -3.11).
 __pycache__/
 *.pyc
@@ -77,6 +61,3 @@ __pycache__/
 apps/cardputer/lib/bob_art/rig/*.rgb565a8
 tools/bob-sim/.visor-check/
 apps/cardputer/host_test.done
-
-# Kotlin compiler daemon session files (D-shots-3 review)
-apps/android/.kotlin/

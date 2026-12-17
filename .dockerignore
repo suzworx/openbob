@@ -30,23 +30,20 @@ apps/cardputer/*
 apps/mobile/*
 !apps/mobile/package.json
 
-# Agent tooling and planning artifacts. The Dockerfile COPYs explicit paths, so
-# none of this reached the image, but all of it was uploaded as build context.
+# Local agent/editor state and repo docs. The Dockerfile COPYs explicit paths,
+# so none of this reaches the image; ignoring it keeps the build context small.
 .flywheel
 .omo
-opencode
 .opencode
 .agents
+.codex
 .claude
 .cursor
 .specify
-.githooks
 .github
-specs
-skills-lock.json
 AGENTS.md
 CLAUDE.md
-TASKS.md
+CONTRIBUTING.md
 README.md
 
 # Local Supabase stack config, seed, functions and env: never in the context.

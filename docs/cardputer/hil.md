@@ -2,8 +2,7 @@
 
 A firmware change counts as working only once it has run on a real Cardputer
 connected to this PC over the USB cable, talking to the real API server. Unit
-tests and compiles don't count as proof. `scripts/hil/` runs those checks, and
-a pre-push hook plus a PR check block firmware that hasn't been through them.
+tests and compiles don't count as proof. `scripts/hil/` runs those checks.
 
 ## Wiring
 
@@ -400,29 +399,16 @@ leak. Open the journal at that line to see what leaked.
 sorted, and CRLF is normalised to LF. Editing scripts or docs doesn't
 invalidate a pass. Any firmware byte does.
 
-## The gate
+## Firmware changes and HIL
 
-"Changes firmware" means the branch's own change touches a firmware input.
-The gate diffs the branch's merge-base with `origin/main` against the pushed
-commit, which is exactly what the PR will merge. Firmware you merged in from
-main doesn't count, so a docs-only branch that merged main still pushes
-freely. The PR check does the same with `base...head`. A push to `main`
-itself is judged on the pushed range. If `origin/main` is missing, the hook
-falls back to the pushed range and says so; `git fetch origin` fixes that.
-
-- **pre-push** (`.githooks/pre-push`, which calls `scripts/hil/push-gate.mjs`):
-  a push that changes a firmware input is refused unless `data/hil-pass.json`
-  passed on exactly the pushed firmware. The refusal lists the files and the
-  commands to run. After a push that gets through, the hook posts
-  `local/device-hil` in the background.
-- **Bypass:** `BOB_SKIP_HOOKS=1 git push` still pushes, but prints a loud
-  warning.
-- **Reviewing a firmware PR:** look for a `local/device-hil` status on its
-  head commit whose `fw=` names the PR's firmware hash
-  (`node scripts/device-attest.mjs` posts it after a full HIL pass).
+A pull request that changes a firmware input (`apps/cardputer/{src,include,lib}`
+or `platformio.ini`) should say in its description that a full HIL run passed
+on exactly that firmware: `data/hil-pass.json` records the firmware hash of the
+last passing run. `node scripts/device-attest.mjs` can optionally post that
+pass as a `local/device-hil` commit status (`BOB_REPO` picks the repository).
 
 ### Owner-token restore: network readiness before authentication
 
 `restoreOwnerToken` waits for the reboot to regain Wi-Fi before its existing auth=2, welcome and READY assertions. `waitBootWifi: true` observes the boot and connection-manager events: fast joins pass immediately; one failed round may use the documented 60-second backoff and one subsequent scan/join round. It requires failed-join evidence, the exact first backoff, and a completed retry scan after the backoff; a second failed round, unexpected reboot, early retry or exceeded phase budget fails. The initial phase is capped at 120 seconds, and recovery at 130.8 seconds after the first failed round (60-second backoff + 20-second scan budget + 45.8-second join/retry budget + 5-second scheduling margin). These are bounded one-network HIL recovery budgets, not a new product reconnect SLA. Scenarios cannot override them. Authentication checks are unchanged.
 
-This separates network availability from token restoration: the previous 60-second auth wait could expire before the existing manager scheduled its first retry around 100 seconds after boot. The failure was reproduced on the previous private product as a direct-join timeout followed by scan recovery; no firmware retry timing was changed.
+This separates network availability from token restoration: the previous 60-second auth wait could expire before the existing manager scheduled its first retry around 100 seconds after boot. The failure was reproduced as a direct-join timeout followed by scan recovery; no firmware retry timing was changed.

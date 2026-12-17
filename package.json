@@ -5,7 +5,8 @@
   "description": "A modular, observable voice assistant",
   "type": "module",
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "!apps/docs"
   ],
   "scripts": {
     "setup": "node scripts/setup.mjs",
@@ -24,6 +25,7 @@
     "check": "npm run check:boundaries && npm run check:quality && npm run check:ui-catalog && npm run check:ios-design && npm run typecheck && npm run test:unit",
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "lint:dead": "knip --no-progress",
+    "docs:gen": "node apps/docs/scripts/gen-reference.mjs",
     "check:docs": "node scripts/check-doc-paths.mjs",
     "check:ui-catalog": "node scripts/ui-catalog/check.mjs",
     "ui:mobile-sweep": "tsx apps/ui-v2/scripts/mobile-sweep.ts",
@@ -35,16 +37,12 @@
     "logs:clean": "node scripts/clean-logs.mjs",
     "lint:migrations": "node scripts/migration-lint.mjs",
     "check:migration-order": "node scripts/migration-order.mjs",
-    "check:skills": "node scripts/check-skills.mjs",
     "check:ios-design": "node scripts/check-ios-design.mjs",
-    "check:agents": "node scripts/check-agents.mjs",
     "check:unit-gates": "node scripts/check-unit-gates.mjs",
     "check:marketing-pack": "node --import tsx scripts/check-marketing-pack.mjs",
-    "gen:agents": "node scripts/gen-agents.mjs",
     "memory:backfill": "tsx apps/api/scripts/backfill-memory-embeddings.ts",
     "release:check": "node scripts/release-check.mjs",
     "validate": "node scripts/validate.mjs",
-    "prepare": "node scripts/install-hooks.mjs",
     "seed:demo": "node scripts/seed-demo.mjs",
     "demo:check": "node scripts/demo-check.mjs",
     "validate:non-device": "node scripts/validate-non-device.mjs",
@@ -72,7 +70,6 @@
     "eval:helpfulness": "tsx apps/ai/evals/helpfulness.eval.ts",
     "eval:advice": "tsx apps/ai/evals/advice.eval.ts",
     "eval:tools": "tsx apps/ai/evals/tools.eval.ts",
-    "eval:agents": "node scripts/eval-agents.mjs",
     "test:firmware": "npm run test:firmware --workspace @bob/cardputer --",
     "wire:emit": "npm run test:firmware --workspace @bob/cardputer -- --emit",
     "firmware:budget": "node scripts/firmware-budget.mjs --check",
@@ -92,15 +89,14 @@
     "monitor": "node scripts/tee-log.mjs both data/device.log data/api.log data/v2-journal.log npm run monitor --workspace @bob/cardputer",
     "device:hil": "node scripts/hil/run.mjs",
     "device:hil:dry": "node scripts/hil/run.mjs --dry-run",
-    "attest:device": "node scripts/device-attest.mjs",
-    "attest": "node scripts/validate-attest.mjs"
+    "attest:device": "node scripts/device-attest.mjs"
   },
   "engines": {
     "node": ">=22"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/suzworx/bob.git"
+    "url": "git+https://github.com/suzworx/openbob.git"
   },
   "license": "MIT",
   "devDependencies": {

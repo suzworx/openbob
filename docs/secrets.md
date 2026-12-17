@@ -44,4 +44,3 @@ The firmware signing key is special: devices trust only the public keys compiled
 `apps/cardputer/include/fw_keys.h`. Generate a new pair with `node scripts/release/fw-keys.mjs gen`,
 ship firmware that trusts both old and new public keys, switch the private key in the release job's
 secret, and drop the old public key only after every device runs that firmware.
-

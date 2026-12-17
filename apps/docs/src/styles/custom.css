@@ -1,0 +1,18 @@
+/* Bob's coral accent on Starlight's default theme. */
+:root {
+  --sl-color-accent-low: #3b1a12;
+  --sl-color-accent: #ff6b4a;
+  --sl-color-accent-high: #ffc9bb;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #ffe1d9;
+  --sl-color-accent: #c8462a;
+  --sl-color-accent-high: #5e1f10;
+}
+
+/* Wide reference tables scroll instead of squashing. */
+.sl-markdown-content table {
+  display: block;
+  overflow-x: auto;
+}

@@ -65,17 +65,12 @@ The old whole-phrase pack `data/voice-assets/20261012-public-v1`
 loaded by the catalogue. The `20261012-template-v2` clips keep about 1 s of
 provider silence each and must not be played.
 
-**Production (2026-10-20):** `BOB_SPEECH_ASSETS_URL`/`_BUILD` serve the Bob (en-US-Sage) pack
-`bob-en-us-932b5222b644` from Supabase Storage (`v2.speech_assets_loaded` 223 responses, 58 clips,
-about 4-6 s after boot). Bob turns whose exact reply is in the pack skip provider TTS; Bob (Harper) turns
-always fall back. Rollback was drilled the same day: delete `BOB_SPEECH_ASSETS_URL` and redeploy the
-live deployment (a variable change on a docs-only commit is skipped by Railway's watch paths), then set
-it again. The owner heard the desktop A/B on 2026-10-16; device listening happens through normal use.
+**Rollback:** delete `BOB_SPEECH_ASSETS_URL` and redeploy; every reply then uses ordinary TTS.
 
 ## Hosting (Supabase Storage)
 
-Production has no persistent disk and must never get a Railway volume
-(`docs/deploy.md`), so approved packs live in the production Supabase
+The server is not assumed to have a persistent disk (`docs/deploy.md`), so
+approved packs live in the production Supabase
 project's Storage, in the **public** bucket `speech-packs`. Pack audio is
 public phrases from a committed spec only, never user content, so public
 read is safe. Each build sits under its own immutable path
@@ -106,8 +101,8 @@ any failure journals `v2.speech_assets_load_failed` and every reply uses
 ordinary TTS. A turn never waits for the download, and nothing is fetched
 during turns.
 
-- **Enable**: set `BOB_SPEECH_ASSETS_URL` and `BOB_SPEECH_ASSETS_BUILD` on
-  Railway (after listening approval). The pack's voice must be the default or
+- **Enable**: set `BOB_SPEECH_ASSETS_URL` and `BOB_SPEECH_ASSETS_BUILD` in
+  the server environment (after a listening check). The pack's voice must be the default or
   Bob's voice (above), or the identity check refuses it. Confirm
   `v2.speech_assets_loaded` in the journal after the deploy.
 - **Rollback**: unset `BOB_SPEECH_ASSETS_URL` (the next deploy speaks with
@@ -176,9 +171,7 @@ npx tsx apps/api/scripts/speech-coverage.ts --pack <dir> --build <id> --reps 5
 It runs the real device agent on synthetic prompts, with stub tools that echo
 the request. It scores the final step's text (batch mode, what production runs
 with `BOB_STREAMING_REPLY=0`) and each streamed sentence piece, then writes
-`data/speech-coverage/`. The [October 13 report](research/2026-10-13-speech-pack-coverage.md)
-has the current numbers: 14-44% exact batch hits in the timer domain, with the
-production hit rate unknown.
+`data/speech-coverage/`.
 
 ## Measuring
 
@@ -190,7 +183,5 @@ playback), or production. Synthetic byte tests prove joining and fallback,
 not naturalness: assess phrase joins and audio quality by listening on the
 device before claiming anything about how it sounds.
 
-The [October 12 validation report](research/2026-10-12-speech-template-validation.md)
-records a real-provider comparison and a compatible local v2 pack. That pack
-is not deployed and listening signoff remains pending. The generator refuses
+The generator refuses
 an oversized UTF-8 manifest before printing it or replacing an existing file.
