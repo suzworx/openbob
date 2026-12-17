@@ -21,7 +21,7 @@ import { personalityStyle } from './personality.ts';
  *  its personality's style sentence in the per-turn context, after the guest note on a guest's turn. */
 export function voiceAgent(deps: TurnDeps, session: SessionDto): AgentImpl {
   const context = [guestTurn(session) ? GUEST_NOTE : null, personalityStyle(session)].filter((part): part is string => part !== null).join('\n\n');
-  return deps.agent.create({ mode: 'device_degraded', assistantName: session.assistantName, ...(context === '' ? {} : { memoryContext: context }) });
+  return deps.agent.create({ mode: 'device_degraded', ...(context === '' ? {} : { memoryContext: context }) });
 }
 
 /** The device may target an active group while retaining its private chat history.

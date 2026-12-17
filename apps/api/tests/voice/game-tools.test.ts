@@ -968,7 +968,7 @@ describe.runIf(process.env.BOB_LIVE_PICTIONARY_HISTORY === '1')('live: Pictionar
       const scope = await resolveGameScope(db, f.userId, opts);
       expect(scope.presetInstructions).toBe(NO_GAME_RUNNING);
       const agent = createBobAgent({
-        capabilityTools: scope.tools, timeZone: 'UTC', mode: 'device', assistantName: 'Bob',
+        capabilityTools: scope.tools, timeZone: 'UTC', mode: 'device',
         memoryContext: scope.presetInstructions, hiddenTools: scope.hiddenTools, stopWhen: stepCountIs(1),
       });
       const result = await agent.generate({ messages: [...history, { role: 'user', content: "let's play Pictionary" }] } as never);

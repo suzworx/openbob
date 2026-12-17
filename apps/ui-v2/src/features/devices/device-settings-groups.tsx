@@ -15,7 +15,7 @@ import { useAnnounce } from '@astryxdesign/core/hooks';
 import { SlideshowFolder } from './slideshow-folder';
 import {
   AMBIENT_KINDS, isDeviceOnline, updateDeviceSettings, type AmbientKind, type AmbientPhotos, type AmbientSettings, type Device, type DeviceSettings, type DeviceSettingsPatch, type ListeningMode,
-  type NotificationPrivacy, type OsSettings, type Personality, type RingSound, type WakeWord,
+  type NotificationPrivacy, type OsSettings, type Personality, type RingSound,
 } from './devices-api';
 
 // #668 "Settings" (#327, #389): the device's settings folded into groups, each
@@ -60,9 +60,6 @@ const RING_SOUND_OPTIONS: Array<{ value: RingSound; label: string }> = [
   { value: 'chime', label: 'Chime' },
   { value: 'pulse', label: 'Pulse' },
 ];
-const WAKE_WORD_OPTIONS: Array<{ value: WakeWord; label: string }> = [
-  { value: 'bob', label: 'Hey Bob' },
-];
 // Row 19 (decision O6): Full and Private; Auto stays hidden until recognition, but a stored Auto still shows.
 const PRIVACY_OPTIONS: Array<{ value: NotificationPrivacy; label: string }> = [
   { value: 'full', label: 'Show the message' },
@@ -99,10 +96,6 @@ function durationOptions(choices: number[], current: number): Array<{ value: str
 }
 function privacyOptions(current: NotificationPrivacy): Array<{ value: NotificationPrivacy; label: string }> {
   return PRIVACY_OPTIONS.filter((option) => option.value !== 'auto' || option.value === current);
-}
-/** Hey Bob, plus the stored word when it is the older one, so it still shows. */
-function wakeWordOptions(current: WakeWord): Array<{ value: WakeWord; label: string }> {
-  return WAKE_WORD_OPTIONS.filter((option) => option.value === 'bob' || option.value === current);
 }
 const RING_LENGTH_HINT = 'How long a timer or alarm rings, 10 to 120 seconds.';
 const SETTINGS_ERROR = 'The setting could not be saved.';
@@ -440,7 +433,7 @@ function ListeningGroup({ device, locked, saving, save }: ListeningGroupProps): 
   const modeOptions = os === undefined ? MODE_OPTIONS : BOX_MODE_OPTIONS;
   const micOff = mode === 'mic_off';
   const listeningSummary = mode === 'wake' && device.wake_word_supported
-    ? `${label(modeOptions, mode)} · "${label(WAKE_WORD_OPTIONS, settings.wake_word)}"`
+    ? `${label(modeOptions, mode)} · "Hey Bob"`
     : label(modeOptions, mode);
   return (
     <Group value="listening" name="Listening" summary={listeningSummary}>
@@ -455,17 +448,6 @@ function ListeningGroup({ device, locked, saving, save }: ListeningGroupProps): 
           isLoading={saving === 'mode' || saving === 'mic_off' || saving === 'silent'}
           onChange={(value) => void save(os === undefined ? { mode: value as ListeningMode } : boxModePatch(value as BoxMode, os))}
         />
-        {mode === 'wake' && device.wake_word_supported && (
-          <Selector
-            label="Wake word"
-            description={`What you say to wake ${device.name}.`}
-            options={wakeWordOptions(settings.wake_word)}
-            value={settings.wake_word}
-            isDisabled={locked}
-            isLoading={saving === 'wake_word'}
-            onChange={(value) => void save({ wake_word: value as WakeWord })}
-          />
-        )}
       </FormLayout>
     </Group>
   );

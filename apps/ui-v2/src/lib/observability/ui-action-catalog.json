@@ -2555,11 +2555,6 @@
     "category": "action"
   },
   {
-    "id": "devices.device-settings-groups.listening-group.selector.wake-word.change",
-    "trigger": "onChange",
-    "category": "action"
-  },
-  {
 
     "id": "devices.devices-page.device-menu.more-menu.set-open.open-change",
     "trigger": "onOpenChange",
