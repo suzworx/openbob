@@ -754,8 +754,7 @@
         "src/features/timeline/timeline-page.tsx",
         "src/features/tools/tool-controls.tsx"
       ],
-      "jsx": 72,
-
+      "jsx": 71,
       "names": [
         "Heading"
       ]
@@ -802,8 +801,7 @@
         "src/features/voice/spoken-reply-player.tsx",
         "src/features/voice/voice-mode-bar.tsx"
       ],
-      "jsx": 94,
-
+      "jsx": 92,
       "names": [
         "Icon"
       ]
@@ -1214,8 +1212,7 @@
         "src/features/spaces/members-panel.tsx",
         "src/features/timeline/timeline-page.tsx"
       ],
-      "jsx": 31,
-
+      "jsx": 30,
       "names": [
         "Selector"
       ]
@@ -1480,8 +1477,7 @@
         "src/features/voice/spoken-reply-player.tsx",
         "src/features/voice/voice-mode-bar.tsx"
       ],
-      "jsx": 316,
-
+      "jsx": 314,
       "names": [
         "Text"
       ]
@@ -1782,8 +1778,7 @@
         "src/features/tools/tools-page.tsx",
         "src/features/usage/usage-section.tsx"
       ],
-      "jsx": 271,
-
+      "jsx": 265,
       "names": [
         "VStack"
       ]
@@ -4505,8 +4500,7 @@
     {
       "name": "SettingsStatus",
       "file": "src/features/devices/device-settings-groups.tsx",
-      "line": 143,
-
+      "line": 135,
       "lines": 17,
       "exported": false,
       "astryx": [
@@ -4522,8 +4516,7 @@
     {
       "name": "GroupRow",
       "file": "src/features/devices/device-settings-groups.tsx",
-      "line": 162,
-
+      "line": 154,
       "lines": 8,
       "exported": false,
       "astryx": [
@@ -4538,8 +4531,7 @@
     {
       "name": "Group",
       "file": "src/features/devices/device-settings-groups.tsx",
-      "line": 173,
-
+      "line": 165,
       "lines": 7,
       "exported": false,
       "astryx": [
@@ -4557,9 +4549,8 @@
     {
       "name": "DeviceSettingsGroups",
       "file": "src/features/devices/device-settings-groups.tsx",
-      "line": 268,
-      "lines": 106,
-
+      "line": 260,
+      "lines": 107,
       "exported": true,
       "astryx": [
         "Banner",
@@ -4583,7 +4574,7 @@
     {
       "name": "SlideshowGroup",
       "file": "src/features/devices/device-settings-groups.tsx",
-      "line": 380,
+      "line": 373,
       "lines": 52,
       "exported": false,
       "astryx": [
@@ -4603,8 +4594,8 @@
     {
       "name": "ListeningGroup",
       "file": "src/features/devices/device-settings-groups.tsx",
-      "line": 436,
-      "lines": 37,
+      "line": 429,
+      "lines": 26,
       "exported": false,
       "astryx": [
         "FormLayout",
