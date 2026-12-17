@@ -1,0 +1,92 @@
+---
+title: Flash from source
+description: "Install PlatformIO, choose a build env, build the firmware and flash it over USB, with the npm wrappers or raw PlatformIO."
+---
+
+import { Steps, Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+
+<Aside type="note">
+OpenBob does not publish firmware binaries yet, so there is no one-click browser flasher. Flashing from
+source takes a few minutes once PlatformIO is installed.
+</Aside>
+
+## Prerequisites
+
+- [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html) and Python 3.11.
+  The npm scripts call PlatformIO through `py -3.11` on Windows and `python3` elsewhere; set `BOB_PIO_PY` to
+  change the launcher. macOS toolchain notes are in the repository's `docs/mac-setup.md`.
+- A USB-C **data** cable (charge-only cables are a common cause of "no serial port").
+- The repository cloned and `npm install` run once.
+
+## Build and flash
+
+<Steps>
+
+1. **Choose an env** from [Supported devices](/hardware/supported-devices/#all-build-envs). For a
+   Cardputer talking to your own server, use the developer env `m5stack-cardputer-v2-poc` (the default).
+
+2. **Optional: seed settings.** For developer envs, copy `apps/cardputer/include/secrets.example.h` to
+   `apps/cardputer/include/secrets.h` and fill in Wi-Fi and `V2_HOST`. It is git-ignored and only used on
+   the very first boot. See [Your first device](/start/first-device/).
+
+3. **Build.**
+
+   ```bash
+   npm run device:compile
+   ```
+
+4. **Flash and watch the serial log.**
+
+   <Tabs syncKey="os">
+   <TabItem label="macOS / Linux">
+
+   ```bash
+   export BOB_COM_PORT=/dev/ttyACM0   # your serial port
+   npm run device:run                 # flash, then monitor
+   ```
+
+   </TabItem>
+   <TabItem label="Windows (PowerShell)">
+
+   ```powershell
+   $env:BOB_COM_PORT = 'COM3'   # your serial port; COM3 is the default
+   npm run device:run           # flash, then monitor
+   ```
+
+   </TabItem>
+   </Tabs>
+
+</Steps>
+
+## Raw PlatformIO
+
+The npm scripts wrap PlatformIO and free a stuck serial port first. The equivalent without npm, from
+`apps/cardputer`:
+
+```bash
+python3 -m platformio run -e m5stack-cardputer-v2-poc --target upload --upload-port /dev/ttyACM0
+python3 -m platformio device monitor -b 115200
+```
+
+Pick another env with `-e`, for example `-e m5stack-cardputer-release` for the customer build.
+
+## Point a device at a LAN server
+
+- Start the server so the device can reach it: `BOB_V2_HOST=0.0.0.0 npm run dev:offline`. A server bound
+  to loopback cannot be reached from the device.
+- The device and your computer must be on the same subnet, and your firewall must allow inbound TCP 7444.
+- Check from another machine: `curl http://<lan-ip>:7444/health`.
+- Developer builds use plain `ws://`; the customer build always uses TLS to its production server.
+
+## Settings survive reflashing
+
+Settings live in the device's non-volatile storage (NVS), not in the image: reflashing keeps Wi-Fi,
+the server profile and pairing. Do **not** erase the whole flash to "start clean": that deletes the device
+token and forces a new pairing. Use **Settings → Reset** on the device instead (see
+[Pairing](/hardware/pairing/)).
+
+## Over-the-air updates
+
+The server has firmware routes (`GET /v2/firmware/:board/:file` for paired devices, plus operator ingest)
+and protocol messages for update offers, and the repository keeps design notes in `docs/cardputer/ota-*.md`.
+There is no public update channel, so for now every update is a USB flash.

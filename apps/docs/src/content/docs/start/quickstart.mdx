@@ -1,0 +1,112 @@
+---
+title: Quickstart (10 min)
+description: "Run OpenBob on your own machine and talk to Bob in the browser, with no AI key needed."
+---
+
+import { Steps, Tabs, TabItem, Aside, LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+By the end of this page Bob answers you in the web app at `http://localhost:5173`, running entirely on your
+machine. You do not need an AI key: the first run stubs every model call.
+
+**You need:** Node.js 22 or newer, Git, and Docker (Docker Desktop on macOS and Windows) running. Check with:
+
+```bash
+node --version   # v22 or newer
+docker info      # must answer without an error
+```
+
+<Steps>
+
+1. **Clone and install.**
+
+   ```bash
+   git clone https://github.com/suzworx/openbob.git
+   cd openbob
+   npm install
+   ```
+
+2. **Create your environment file.**
+
+   <Tabs syncKey="os">
+   <TabItem label="macOS / Linux">
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   </TabItem>
+   <TabItem label="Windows (PowerShell)">
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   Leave every value as it is for now. `.env` is git-ignored.
+
+3. **Start the whole stack.**
+
+   ```bash
+   npm run dev:offline -- --stub-ai
+   ```
+
+   This starts a local Supabase stack in Docker (Postgres and Auth), applies the database migrations,
+   creates a dev user `dev@bob.local`, and runs the API server on port **7444** and the web app on port
+   **5173**. The first run downloads the Supabase images, so it takes a few minutes.
+
+   When it is ready it prints a **one-time sign-in code** and the web app's address.
+
+4. **Sign in.** Open `http://localhost:5173`, choose **"I already have a code"**, and enter `dev@bob.local`
+   and the printed code. The code works once and expires in an hour; `npm run dev:offline -- --code` prints a
+   new one.
+
+5. **Talk to Bob.** Type a message in the chat. With `--stub-ai` Bob answers with a canned
+   "System test response", which proves the whole path works: browser, API, agent, database.
+
+</Steps>
+
+<Aside type="tip" title="It works">
+You now have the full app: the API, the web app and a real Postgres with row-level security. The seed data
+gives you a `Home` group space, a `Private` space, tasks, notes and a calendar event to explore.
+</Aside>
+
+## Use real models
+
+Put an [AI Gateway](https://vercel.com/ai-gateway) key in `.env` and restart without the stub:
+
+```bash
+# in .env
+AI_GATEWAY_API_KEY=<your development key>
+```
+
+```bash
+npm run dev:offline
+```
+
+Use a separate, spend-capped key for development. Never commit `.env` or pass a key on the command line.
+
+## Stop and restart
+
+| Command | What it does |
+| --- | --- |
+| Ctrl+C | Stops the dev servers; the Supabase stack keeps running |
+| `npm run dev:offline -- --stop` | Stops the Supabase stack |
+| `npm run dev:offline -- --status` | Shows the stack |
+
+## If something goes wrong
+
+- **`docker info` fails:** start Docker Desktop and wait until it reports that it is running.
+- **The server exits with `v2.database_url_missing`:** it was started without a database. Use
+  `npm run dev:offline`, which sets `BOB_DATABASE_URL` for you.
+- More in [Troubleshooting: server](/guides/troubleshooting/server/).
+
+## Next steps
+
+<CardGrid>
+  <LinkCard title="Your first device" description="Flash a Cardputer and pair it with your server." href="/start/first-device/" />
+  <LinkCard title="Talk to Bob on the web" description="Chat, voice, and one conversation across clients." href="/guides/web-app/" />
+  <LinkCard title="Life of a voice turn" description="How a spoken question becomes a spoken answer." href="/concepts/life-of-a-voice-turn/" />
+  <LinkCard title="Self-host OpenBob" description="Run it for real with a hosted Supabase project." href="/guides/self-hosting/" />
+</CardGrid>

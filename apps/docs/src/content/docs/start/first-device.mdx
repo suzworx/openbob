@@ -1,0 +1,116 @@
+---
+title: Your first device
+description: "Build the firmware, flash an M5Stack Cardputer over USB, point it at your local server and pair it."
+---
+
+import { Steps, Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+
+By the end of this page a Cardputer on your desk answers your voice through the server you started in the
+[Quickstart](/start/quickstart/).
+
+<Aside type="caution" title="The first flash needs USB">
+There is no browser flasher and no published firmware binary yet, so you build from source and flash over
+USB. This is the fiddly part; the [hardware troubleshooting](/hardware/troubleshooting/) page covers the
+usual problems.
+</Aside>
+
+**You need:**
+
+- an [M5Stack Cardputer](https://docs.m5stack.com/en/core/Cardputer) and a USB-C data cable;
+- [PlatformIO](https://platformio.org/install) and Python 3.11;
+- the Quickstart stack running (`npm run dev:offline`), and your computer's LAN IP address;
+- a 2.4 GHz Wi-Fi network shared by the device and your computer.
+
+<Steps>
+
+1. **Seed your Wi-Fi and server (developer builds only).** Copy the example secrets header and fill it in:
+
+   <Tabs syncKey="os">
+   <TabItem label="macOS / Linux">
+
+   ```bash
+   cp apps/cardputer/include/secrets.example.h apps/cardputer/include/secrets.h
+   ```
+
+   </TabItem>
+   <TabItem label="Windows (PowerShell)">
+
+   ```powershell
+   Copy-Item apps/cardputer/include/secrets.example.h apps/cardputer/include/secrets.h
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   ```c title="apps/cardputer/include/secrets.h"
+   #define WIFI_SSID "your-wifi-name"
+   #define WIFI_PASSWORD "your-wifi-password"
+   #define V2_HOST "192.168.1.10"   // your computer's LAN IP
+   #define V2_PORT 7444
+   #define V2_USE_TLS 0             // plain ws:// for a LAN dev server
+   ```
+
+   `secrets.h` is git-ignored and is only a **first-boot seed**: once the device has saved settings, those
+   win. You can also skip this step and set Wi-Fi and the server on the device itself.
+
+2. **Build the firmware.**
+
+   ```bash
+   npm run device:compile
+   ```
+
+   This builds the developer env `m5stack-cardputer-v2-poc`. The npm scripts call PlatformIO through
+   `py -3.11` on Windows and `python3` elsewhere; set `BOB_PIO_PY` to use another launcher.
+
+3. **Flash it.** Plug the Cardputer in and run:
+
+   <Tabs syncKey="os">
+   <TabItem label="macOS / Linux">
+
+   ```bash
+   BOB_COM_PORT=/dev/ttyACM0 npm run device:flash   # use your serial port
+   ```
+
+   </TabItem>
+   <TabItem label="Windows (PowerShell)">
+
+   ```powershell
+   $env:BOB_COM_PORT = 'COM3'   # your serial port; COM3 is the default
+   npm run device:flash
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   `npm run device:monitor` shows the serial log (and copies it to `data/device.log`).
+
+4. **Join Wi-Fi.** On first boot the device runs a guided setup. If you seeded `secrets.h` it joins your
+   network by itself; otherwise pick your network and type the password.
+
+5. **Pair it.** The device shows **PAIR YOUR BOB** and a code like `BCDF-GHJK`. In the web app, open
+   **Devices → Pair** (`http://localhost:5173/pair`), enter the code and approve. The device saves its own
+   token and reconnects.
+
+6. **Talk.** Hold **GO**, ask a question, and release. With `--stub-ai` you hear a test tone and see a
+   "System test response"; with an AI key Bob answers for real.
+
+</Steps>
+
+<Aside type="tip" title="It works">
+Your device is paired to your account. Ask it something, then open the web app: the same conversation is
+there, because the device and the web share one conversation history.
+</Aside>
+
+## What just happened
+
+- The device opened one WebSocket to `ws://<your-ip>:7444/v2/cardputer` and sent `hello`.
+- With no token yet, the server answered `pairing_required`; the device asked for a code with
+  `pair_request`, you approved it in the browser, and the server sent back a device token.
+- Each turn streams 10 ms audio frames up and the reply's audio frames down. Read
+  [Life of a voice turn](/concepts/life-of-a-voice-turn/) and [The device protocol](/concepts/voice-protocol/).
+
+## Next steps
+
+- [Set up and pair a device](/hardware/pairing/): settings, modes, revoking a device.
+- [Supported devices](/hardware/supported-devices/): the Waveshare round display and build envs.
+- [Flash from source](/hardware/flash-from-source/): every env and the raw PlatformIO commands.
