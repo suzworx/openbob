@@ -5,10 +5,9 @@ export default defineConfig({
     // *.db.test.ts suites drive the local Supabase stack themselves (010, R6);
     // they run only under `npm run test:db` (apps/api/vitest.db.config.ts). The
     // default run needs the stack too: every api suite clones a template on it.
-    // .claude/worktrees and data/ hold whole checkouts of OTHER branches (agent
-    // worktrees, git-ignored scratch). A path filter like `vitest run scripts/`
-    // matched their stale copies too, so a leftover worktree failed the gate.
-    // .flywheel/worktrees holds the same kind of checkouts for flywheel units.
+    // .claude/worktrees, .flywheel/ and data/ can hold whole checkouts of OTHER
+    // branches (local agent worktrees, git-ignored scratch). A path filter like
+    // `vitest run scripts/` matched their stale copies too, so they are excluded.
     // Root script filters are substring matches: tools/ must not select a
     // workspace's features/tools tests without that workspace's setup. These
     // patterns are relative to the test root, so app-local suites still run.
