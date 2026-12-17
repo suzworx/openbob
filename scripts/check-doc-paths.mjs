@@ -16,7 +16,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const DOCS = ['AGENTS.md', 'CLAUDE.md', 'README.md', 'docs/log-reference.md'];
+export const DOCS = ['AGENTS.md', 'CONTRIBUTING.md', 'README.md', 'docs/log-reference.md'];
 
 const EXT = 'ts|tsx|mjs|cjs|js|jsx|json|jsonc|md|h|hpp|cpp|c|yml|yaml|toml|sql|ini|sh|css|html|txt';
 const PATH_RE = new RegExp(`^(?:[\\w@.~-]+/)*[\\w@.~-]+\\.(?:${EXT})$|^(?:[\\w@.~-]+/)+$`, 'u');
@@ -24,7 +24,7 @@ const PATH_RE = new RegExp(`^(?:[\\w@.~-]+/)*[\\w@.~-]+\\.(?:${EXT})$|^(?:[\\w@.
 /** Paths the docs name that are created at runtime, git-ignored or per-machine, so no tracked file matches. */
 export const GENERATED = [
   /^data\//u, /(^|\/)data\/$/u, /(^|\/)data\/[\w.-]+$/u, /^\.env(?:\.|$)/u, /(^|\/)\.env[\w.-]*$/u, /(^|\/)secrets\.h$/u,
-  /^\.email-preview\//u, /^node_modules\//u, /^~\//u, /^\.pio\//u, /^dist\//u, /^\.claude\/worktrees\//u,
+  /^\.email-preview\//u, /^node_modules\//u, /^~\//u, /^\.pio\//u, /^dist\//u,
 ];
 
 /** Backticked path-like spans of a markdown text, with their 1-based line numbers. */

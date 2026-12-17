@@ -54,7 +54,7 @@ describe('ci scope', () => {
     expect(scope(['README.md', 'docs/log-reference.md', '.claude/settings.json']))
       .toEqual(only());
     expect(scope(['README.md', 'apps/api/src/turn.ts'])).toEqual(only('web', 'server', 'docker'));
-    expect(scope(['apps/ui-v2/CLAUDE.md'])).toEqual(only('web', 'docker'));
+    expect(scope(['apps/ui-v2/AGENTS.md'])).toEqual(only('web', 'docker'));
   });
 
   it('runs everything for a path no rule knows', () => {

@@ -311,7 +311,7 @@ These are #344's exit criteria. None has been run yet. Each run id and serial ex
 | #348 flags | An `ota_offers` kill switch. |
 | #349, #350, #351 | See "Server and web patches". #351 adopts the firmware runbook above. |
 | New: "Firmware signing keys and manifest in the release job" | The keys, the environment, and the manifest and signature assets. |
-| New: "USB recovery page with ESP Web Tools" | Publish the flashable parts, and build the page to the Astryx rules (`apps/ui-v2/CLAUDE.md`). |
+| New: "USB recovery page with ESP Web Tools" | Publish the flashable parts, and build the page to the Astryx rules (`apps/ui-v2/AGENTS.md`). |
 | New: "Pin the PlatformIO platform" | The unpinned `espressif32` could change the bootloader or the partition defaults under devices already in the field. |
 | New: "Secure Boot v2 and flash encryption (phase 2)" | Its own record, a bootloader built from ESP-IDF, and the owner's written acknowledgement of the eFuse burn. |
 

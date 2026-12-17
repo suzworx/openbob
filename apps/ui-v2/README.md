@@ -42,7 +42,7 @@ Dev server proxies `/api` to the API on 7444. Auth works over the Supabase JWT g
 
 ## Design guidelines
 
-See `AGENTS.md` (Astryx rules, CLI workflow, self-check before finishing) and `CLAUDE.md` (workspace guidance for AI coding agents).
+See `AGENTS.md` (Astryx rules, CLI workflow, the Bob UI rules and the self-check before finishing).
 
 Template-first: `npx astryx build "<idea>"` → pick the result → `astryx template <name>` → customize → typecheck → test.
 
