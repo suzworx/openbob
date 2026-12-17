@@ -1,7 +1,7 @@
 {
   "domains": [
     {
-      "name": "server-speech",
+      "name": "speech",
       "summary": "Server speech: speech-to-text, text-to-speech, audio encoding (wav, mp3), the speech ports, cache and template assets.",
       "owns": [
         "apps/api/src/voice/{speech-adapters,speech-assets,speech-assets-manifest,speech-assets-remote,speech-cache,speech-port}.ts",
@@ -37,7 +37,7 @@
       ]
     },
     {
-      "name": "server-turn-pipeline",
+      "name": "turn-pipeline",
       "summary": "The voice turn: the device session and its control-message dispatch, transcribe, generate, announce, playback, pacing, abort and the turn journal.",
       "owns": [
         "apps/api/src/voice/{session,session-handlers,turn-core,turn-journal,turn-start-conversation}.ts",
@@ -67,7 +67,7 @@
       ]
     },
     {
-      "name": "server-wire-protocol",
+      "name": "wire-protocol",
       "summary": "The device wire: message schemas and framing shared by the server socket and the Cardputer (protocol, USB packets, control queue).",
       "owns": [
         "apps/api/src/voice/{device-socket,protocol-base,protocol-ota,protocol-timing,protocol}.ts",
@@ -136,7 +136,7 @@
       ]
     },
     {
-      "name": "firmware-cardputer-audio",
+      "name": "cardputer-audio",
       "summary": "Cardputer audio: microphone capture, uplink framing, end-of-speech detection, MP3/PCM playback and earcons.",
       "owns": [
         "apps/cardputer/{src,include}/audio_capture*",
@@ -171,7 +171,7 @@
       ]
     },
     {
-      "name": "firmware-cardputer-wake",
+      "name": "cardputer-wake",
       "summary": "Cardputer wake word: model selection, detection, wake statistics and the wake state.",
       "owns": [
         "apps/cardputer/{src,include}/wake_word*",
@@ -199,7 +199,7 @@
       ]
     },
     {
-      "name": "firmware-ota",
+      "name": "ota",
       "summary": "Over-the-air firmware updates: the signed release bundle, the server firmware module (releases, channels, offers, download) and the device OTA policy, manifest parser and client.",
       "owns": [
         "apps/api/src/firmware/**",
@@ -231,7 +231,7 @@
       ]
     },
     {
-      "name": "firmware-cardputer-connectivity",
+      "name": "cardputer-connectivity",
       "summary": "Cardputer connectivity: Wi-Fi join and manager, network socket, reconnect backoff, server profile, TLS roots, device token and pairing.",
       "owns": [
         "apps/cardputer/{src,include}/network*",
@@ -262,7 +262,7 @@
       ]
     },
     {
-      "name": "firmware-cardputer-ui",
+      "name": "cardputer-ui",
       "summary": "Cardputer screen: display, chrome, cards, settings UI, text field, timers view, pickers and volume.",
       "owns": [
         "apps/cardputer/{src,include}/display*",
@@ -322,7 +322,7 @@
       ]
     },
     {
-      "name": "firmware-cardputer-core",
+      "name": "cardputer-core",
       "summary": "Cardputer core: main loop, state machine core and turn state, settings and their migration, persistence, journal, reset and the test console.",
       "owns": [
         "apps/cardputer/{src,include}/main*",
@@ -366,7 +366,7 @@
       ]
     },
     {
-      "name": "ai-agent-core",
+      "name": "agent-core",
       "summary": "The assistant agent: agents, prompts and prompt cache, the stub agent, agent errors, the agent port and the agent turn step, with their evals.",
       "owns": [
         "apps/api/src/voice/{agent-adapters,agent-port}.ts",
@@ -376,7 +376,6 @@
         "apps/ai/evals/{quality,advice,voice-reply,tools}.eval.ts",
         "apps/ai/src/routine-summary.ts",
         "apps/ai/src/document-processing.ts",
-        "apps/ai/src/picture-vet.ts",
         "apps/ai/evals/documents.eval.ts"
       ],
       "tests": [
@@ -384,8 +383,7 @@
         "apps/ai/tests/{prompt-*,specialists,stub-agent,tool-descriptions,capability-tools,gateway-keepalive}.test.ts",
         "apps/ai/tests/marketing-{pack,skills,agent,research}.test.ts",
         "apps/ai/tests/routine-summary.test.ts",
-        "apps/ai/tests/document-processing.test.ts",
-        "apps/ai/tests/picture-vet.test.ts"
+        "apps/ai/tests/document-processing.test.ts"
       ],
       "skills": [
         "bob-dev",
@@ -409,7 +407,7 @@
       ]
     },
     {
-      "name": "server-memory",
+      "name": "memory",
       "summary": "Personal memory: extraction, judging, safety, style, embeddings, retrieval, the memory API module and the memory page.",
       "owns": [
         "apps/api/src/memory/**",
@@ -450,17 +448,17 @@
       ]
     },
     {
-      "name": "ai-games",
+      "name": "games",
       "summary": "Voice games: the game engine, registry, kid-safe word filtering, content, game tools and the games store.",
       "owns": [
         "apps/api/src/voice/{game-tools,games-store,game-settings-http}.ts",
+        "apps/ai/src/picture-vet.ts",
         "apps/ai/src/games/**"
       ],
       "tests": [
         "apps/api/tests/conversations/{games-store,web-chat-games}.test.ts",
-        "apps/api/tests/voice/{game-animal-riddles,game-modes,game-simon-says,game-settings-http,game-tools,games-scope,games-store.db,turn-game-resume}.test.ts",
-        "apps/ui-v2/e2e/riddles.e2e.ts",
-        "apps/ai/tests/game-presets.test.ts"
+        "apps/api/tests/voice/{game-animal-riddles,game-modes,game-simon-says,game-tools,games-scope,games-store.db,turn-game-resume}.test.ts",
+        "apps/ui-v2/e2e/riddles.e2e.ts"
       ],
       "skills": [
         "bob-dev",
@@ -481,7 +479,7 @@
       ]
     },
     {
-      "name": "web-chat",
+      "name": "chat",
       "summary": "Conversations and chat: the conversations module (chat streaming, messages, threads, search, invocations, scope) and the chat UI.",
       "owns": [
         "apps/api/src/conversations/**",
@@ -518,7 +516,7 @@
       ]
     },
     {
-      "name": "server-tasks-notes",
+      "name": "tasks-notes",
       "summary": "Tasks, notes and action items: their API modules, the productivity tools for the assistant and the tasks and notes UI.",
       "owns": [
         "apps/api/src/notes/**",
@@ -558,7 +556,7 @@
       ]
     },
     {
-      "name": "server-calendar-reminders",
+      "name": "calendar-reminders",
       "summary": "Calendars, reminders and timers: event expansion and recurrence, reminder fanout, the timer scheduler and tools, and the calendar and agenda UI.",
       "owns": [
         "apps/api/src/calendar/**",
@@ -600,7 +598,7 @@
       ]
     },
     {
-      "name": "server-spaces",
+      "name": "spaces",
       "summary": "Shared spaces: collaboration module (spaces, members, invitations, handles, threads, mentions, publication) and the spaces UI.",
       "owns": [
         "apps/api/src/spaces/**",
@@ -637,7 +635,7 @@
       ]
     },
     {
-      "name": "server-notifications",
+      "name": "notifications",
       "summary": "Notifications: notify channels (inbox, email), preferences, the notifications API and the notifications menu and settings.",
       "owns": [
         "apps/api/src/notifications/**",
@@ -676,7 +674,7 @@
       ]
     },
     {
-      "name": "server-identity",
+      "name": "identity",
       "summary": "Accounts and auth: sign-in, sessions, account provisioning, erasure, account events, the dev account and the account UI.",
       "owns": [
         "apps/api/src/account/**",
@@ -692,7 +690,6 @@
         "apps/ui-v2/src/features/account/{account-*,sign-in*,reset-*,waitlist}.test.{ts,tsx}",
         "apps/ui-v2/src/features/usage/**/*.test.{ts,tsx}",
         "apps/ui-v2/e2e/sign-in*.e2e.ts",
-        "apps/ui-v2/e2e/settings*.e2e.ts",
         "apps/api/tests/account/admin*.test.ts",
         "apps/ui-v2/src/features/admin/**/*.test.{ts,tsx}",
         "apps/ui-v2/e2e/admin.e2e.ts"
@@ -723,7 +720,7 @@
       ]
     },
     {
-      "name": "server-connectors",
+      "name": "connectors",
       "summary": "External account integrations, scheduled routines, daily activity timelines, saved insights and their web pages.",
       "owns": [
         "apps/api/src/integrations/**",
@@ -761,7 +758,7 @@
       ]
     },
     {
-      "name": "server-devices",
+      "name": "devices",
       "summary": "Devices: pairing, device auth, device registry and settings, device sessions and conversation, device tools and the devices UI.",
       "owns": [
         "apps/api/src/devices/**",
@@ -769,16 +766,13 @@
         "apps/api/src/voice/turn/scenes.ts",
         "apps/ai/src/device-tools.ts",
         "apps/ai/src/express.ts",
-        "apps/ui-v2/src/features/devices/**",
-        "apps/api/assets/pictures/**",
-        "scripts/pictures/**"
+        "apps/ui-v2/src/features/devices/**"
       ],
       "tests": [
         "apps/api/tests/conversations/{device-thread,web-device-conversation}.test.ts",
         "apps/api/tests/voice/device-board.test.ts",
         "apps/api/tests/devices/**",
-        "apps/api/tests/voice/{device-auth-legacy,device-control-e2e,device-control-schemas,device-control-turn,device-control,device-log,device-persist,device-spans,device-timers,device-tool-history,device-tools-per-device,device-ui,schemas-pairing}.test.ts",
-        "apps/ai/tests/device-ui-tool.test.ts",
+        "apps/api/tests/voice/{device-auth-legacy,device-control-e2e,device-control-schemas,device-control-turn,device-control,device-log,device-persist,device-spans,device-timers,device-tool-history,device-tools-per-device,schemas-pairing}.test.ts",
         "apps/ui-v2/src/features/devices/**/*.test.{ts,tsx}",
         "apps/ui-v2/e2e/{devices,cardputer,use-on-cardputer}*.e2e.ts"
       ],
@@ -809,7 +803,7 @@
       ]
     },
     {
-      "name": "server-observability",
+      "name": "observability",
       "summary": "Logging, metrics and analytics: the server logger and journal, Braintrust telemetry, the per-turn turn_metrics recorder, the operator metrics API and its operator gate, the operator Metrics page and its lenses, the tested Supabase report SQL, and the log reference. Aggregates only: never audio, transcripts, agent text, prompts, ids, emails, credentials or URLs, and any distinct-user count under 3 is hidden. A new migration, guard test or domain file needs the repo gates (typecheck, check:quality, lint:dead, the ownership and agent-double tests) before a PR.",
       "owns": [
         "apps/api/src/platform/logger.ts",
@@ -865,7 +859,7 @@
       ]
     },
     {
-      "name": "server-platform",
+      "name": "platform",
       "summary": "Shared seams: server startup and wiring, platform (db, http, cache, outbox), shared domain types, the split modules' shared files, the tool registry, the ai package surface and the web app shell.",
       "owns": [
         "apps/api/src/*",
@@ -911,9 +905,7 @@
         "ux-writing",
         "web-design-guidelines",
         "vitest",
-        "tdd",
-        "turborepo",
-        "monorepo-management"
+        "tdd"
       ],
       "mcp": [
         "astryx",
@@ -933,7 +925,7 @@
       ]
     },
     {
-      "name": "ios-native",
+      "name": "native-ios",
       "summary": "Native iPhone app: SwiftUI navigation and screens, BobKit API clients and state, native voice, design system and iOS tests.",
       "owns": [
         "apps/ios/**"
@@ -954,201 +946,6 @@
       ],
       "gates": [
         "swift test --package-path apps/ios/BobKit",
-        "npm run validate -- --skip-firmware"
-      ]
-    },
-    {
-      "name": "android-voice",
-      "summary": "Bob box voice: wake word, mic capture and endpointing, MP3 playback, follow-up listening, the box state machine and controller, the OLX2 device socket and device HTTP, and the native wake frontend.",
-      "owns": [
-        "apps/android/app/src/main/java/app/bob/box/{Ears,BoxMachine,BoxController,FollowUp,ReportGate}.kt",
-        "apps/android/app/src/main/java/app/bob/box/audio/**",
-        "apps/android/app/src/main/java/app/bob/box/wire/**",
-        "apps/android/app/src/main/java/app/bob/box/net/**",
-        "apps/android/app/src/main/cpp/**",
-        "apps/android/app/src/main/cpp/.gitattributes"
-      ],
-      "tests": [
-        "apps/android/app/src/test/java/app/bob/box/{BoxMachine,Ears,Endpointer,FollowUp,Levels,Live,Messages,Mp3Frames,Olx2,RingTone,WakeDetector,WakeNoiseEval,WakeVerdict,WakeVerifier}Test.kt",
-        "apps/android/app/src/test/resources/wire/**"
-      ],
-      "skills": [
-        "tdd",
-        "bob-design-system",
-        "websocket-development"
-      ],
-      "mcp": [],
-      "docs": [
-        "docs/plans/android-bob-box.md",
-        "docs/portal/README.md"
-      ],
-      "gates": [
-        "npm run test --workspace @bob/android",
-        "npx vitest run --root apps/api tests/contract/android-wire.test.ts",
-        "npm run validate -- --skip-firmware"
-      ]
-    },
-    {
-      "name": "android-os",
-      "summary": "Bob OS state: the OS machine, model, store and app catalog, the grown-up gate, the OS controller, reclaiming HOME, night calm and night volume, and the Portal settings bridge.",
-      "owns": [
-        "apps/android/app/src/main/java/app/bob/box/os/**",
-        "apps/android/app/src/main/java/app/bob/box/{OsController,Reclaim,NightCalm,NightVolume,PortalSettings}.kt"
-      ],
-      "tests": [
-        "apps/android/app/src/test/java/app/bob/box/os/**",
-        "apps/android/app/src/test/java/app/bob/box/{NightCalm,NightVolume,OsController,OsControllerLaunch,OsControllerPipCorner,OsControllerPresence,PortalSettings,Reclaim}Test.kt",
-        "apps/android/app/src/test/resources/os/**"
-      ],
-      "skills": [
-        "tdd",
-        "bob-design-system"
-      ],
-      "mcp": [],
-      "docs": [
-        "docs/plans/portal-bob-os-plan.md",
-        "docs/plans/decisions.md",
-        "docs/plans/portal-bob-os-checklist.md"
-      ],
-      "gates": [
-        "npm run test --workspace @bob/android",
-        "npm run validate -- --skip-firmware"
-      ]
-    },
-    {
-      "name": "android-shell-ui",
-      "summary": "Bob OS shell on screen: the box screen around Bob, OS components and tokens, quick settings, apps, sheets, answer and timer cards, the timer ring, attention icons, the selfie print and the theme.",
-      "owns": [
-        "apps/android/app/src/main/java/app/bob/box/ui/os/**",
-        "apps/android/app/src/main/java/app/bob/box/ui/{Sheets,Theme,AttentionIcons,PolaroidPrint,TimerRing,BoxScreen,PictureSurface,Kitchen,GameBoard}.kt"
-      ],
-      "tests": [
-        "apps/android/app/src/test/java/app/bob/box/ui/os/**",
-        "apps/android/app/src/test/java/app/bob/box/ui/{AnswerCard,AttentionIcons,Caption,Cues,Frame,NightClock,PolaroidPrint,PrintRelease,RingCard,SelfieOverlay,Sheets,TimerCard,TimerRing,UpdateSheet,KitchenLayout,GameBoard}Test.kt",
-        "apps/android/app/src/test/java/app/bob/box/ui/{BoxScreen,Picture}Shots.kt",
-        "apps/android/app/src/test/java/app/bob/box/{PictureSurface,PictureControlBack}Test.kt",
-        "apps/android/app/src/test/java/app/bob/box/ui/NarrowShots.kt"
-      ],
-      "skills": [
-        "tdd",
-        "bob-design-system",
-        "compose-animations",
-        "jetpack-compose-performance",
-        "bob-character"
-      ],
-      "mcp": [],
-      "docs": [
-        "docs/design/bob-os/README.md",
-        "docs/plans/portal-bob-os-plan.md"
-      ],
-      "gates": [
-        "npm run test --workspace @bob/android",
-        "npm run validate -- --skip-firmware"
-      ]
-    },
-    {
-      "name": "android-bob-stage",
-      "summary": "Bob himself on the box: his rig, poses, faces, gestures, reactions and attitudes, the director and idle scheduler, his motion physics, the levels his body follows, and his frame log and stats.",
-      "owns": [
-        "apps/android/app/src/main/java/app/bob/box/ui/Bob*.kt",
-        "apps/android/app/src/main/java/app/bob/box/ui/{RigPose,Faces,Gestures,Reactions,Attitudes,ArmsChange,Curves,IdleScheduler,Levels,PoseChannels,FrameLog,FrameStats}.kt",
-        "apps/android/app/src/main/java/app/bob/box/ui/motion/**",
-        "apps/android/app/src/main/java/app/bob/box/BoxVisuals.kt"
-      ],
-      "tests": [
-        "apps/android/app/src/test/java/app/bob/box/ui/Bob*Test.kt",
-        "apps/android/app/src/test/java/app/bob/box/ui/{AccessibilityCost,FrameStats,IdleScheduler,RigTable,StageRecomposition}Test.kt",
-        "apps/android/app/src/test/java/app/bob/box/ui/motion/**"
-      ],
-      "skills": [
-        "tdd",
-        "bob-design-system",
-        "bob-character",
-        "bob-moves",
-        "bob-feelings",
-        "disney-animation-rule-skill",
-        "compose-animations",
-        "jetpack-compose-performance"
-      ],
-      "mcp": [],
-      "docs": [
-        "docs/design/bob-os/motion.md",
-        "docs/plans/android-bob-box.md"
-      ],
-      "gates": [
-        "npm run test --workspace @bob/android",
-        "npm run validate -- --skip-firmware"
-      ]
-    },
-    {
-      "name": "android-platform",
-      "summary": "Bob box on Android: the activity, autostart and HOME alias, screensaver guard, privacy overlay, selfie camera and upload, window brightness, the :control update and diagnostics service, the debug driver, the manifest, resources and Gradle build.",
-      "owns": [
-        "apps/android/app/src/main/java/app/bob/box/{MainActivity,Autostart,HomeAliasReceiver,ScreensaverGuard,PrivacyOverlay,SelfieCamera,SelfieUpload,HeldSelfie,Live,DebugBus,BoxRuntime,BobHostActivity,SplitActivity}.kt",
-        "apps/android/app/src/main/java/app/bob/box/ui/WindowBrightness.kt",
-        "apps/android/app/src/main/java/app/bob/box/ui/DebugClock.kt",
-        "apps/android/app/src/main/java/app/bob/box/control/**",
-    "apps/android/app/src/main/java/app/bob/box/access/**",
-        "apps/android/app/src/debug/**",
-        "apps/android/app/src/main/AndroidManifest.xml",
-        "apps/android/app/src/main/baseline-prof.txt",
-        "apps/android/app/src/main/res/**",
-        "apps/android/app/build.gradle.kts",
-        "apps/android/{build.gradle.kts,settings.gradle.kts,gradle.properties,gradlew,.gitignore}",
-        "apps/android/gradle/**",
-        "apps/android/licenses/**"
-      ],
-      "tests": [
-        "apps/android/app/src/test/java/app/bob/box/{DebugBus,ForegroundGuard,HomeAliasReceiver,Manifest,PrivacyOverlay,ScreensaverGuard,SelfieCamera,SelfieUpload,HeldSelfie,HeldSelfiePrivacy,BoxRuntimeHosts,OneBobLifecycle,MainActivityBackToBob,SplitBars}Test.kt",
-        "apps/android/app/src/test/java/app/bob/box/FrozenBob.kt",
-        "apps/android/app/src/test/java/app/bob/box/control/**",
-    "apps/android/app/src/test/java/app/bob/box/access/**",
-        "apps/android/app/src/test/java/app/bob/box/ui/DebugClockTest.kt",
-        "apps/android/app/src/test/resources/control/**",
-        "apps/android/app/src/testDebug/**"
-      ],
-      "skills": [
-        "tdd",
-        "bob-design-system",
-        "portal-device-ops",
-        "android-adb"
-      ],
-      "mcp": [],
-      "docs": [
-        "docs/portal/README.md",
-        "docs/plans/android-bob-box.md"
-      ],
-      "gates": [
-        "npm run test --workspace @bob/android",
-        "npm run build --workspace @bob/android",
-        "npm run validate -- --skip-firmware"
-      ]
-    },
-    {
-      "name": "android-device-tooling",
-      "summary": "Bob box tooling: the Portal scripts (install, provision, reboot, restore, scenarios and hand-walks, converse, local build, release, wake eval), their scenarios and tests, the workspace package and its README.",
-      "owns": [
-        "apps/android/scripts/**",
-        "apps/android/package.json",
-        "apps/android/README.md"
-      ],
-      "tests": [
-        "apps/android/scripts/*.test.mjs"
-      ],
-      "skills": [
-        "tdd",
-        "bob-design-system",
-        "portal-device-ops",
-        "android-adb",
-        "portal-evidence"
-      ],
-      "mcp": [],
-      "docs": [
-        "docs/portal/README.md",
-        "docs/plans/portal-bob-os-checklist.md"
-      ],
-      "gates": [
-        "npx vitest run apps/android/scripts",
         "npm run validate -- --skip-firmware"
       ]
     }

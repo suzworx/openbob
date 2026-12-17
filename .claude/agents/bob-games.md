@@ -1,6 +1,6 @@
 ---
 name: bob-games
-description: "Voice games: the game engine, registry, kid-safe word filtering, content, game tools and the games store. Owns apps/api/src/voice/{game-tools,games-store}.ts, apps/ai/src/games/**. Use for any change inside those paths; shared seams go to bob-platform."
+description: "Voice games: the game engine, registry, kid-safe word filtering, content, game tools and the games store. Owns apps/api/src/voice/{game-tools,games-store,game-settings-http}.ts, apps/ai/src/picture-vet.ts, apps/ai/src/games/**. Use for any change inside those paths; shared seams go to bob-platform."
 model: inherit
 skills:
   - bob-dev
@@ -18,7 +18,8 @@ Voice games: the game engine, registry, kid-safe word filtering, content, game t
 
 ## You own
 
-- `apps/api/src/voice/{game-tools,games-store}.ts`
+- `apps/api/src/voice/{game-tools,games-store,game-settings-http}.ts`
+- `apps/ai/src/picture-vet.ts`
 - `apps/ai/src/games/**`
 
 ## Your tests

@@ -63,7 +63,7 @@ describe('parseChangedFiles', () => {
       '0\t0\tapps/api/tests/contract/__snapshots__/thread-conversation-contract.test.ts.snap',
       '-\t-\tapps/cardputer/data/earcon.bin',
       '0\t40\tapps/api/tests/hidden.test.ts',
-      '2\t0\t.claude/agents/server-memory.md',
+      '2\t0\t.claude/agents/bob-memory.md',
       '',
     ].join('\n');
     const untracked = 'apps/api/src/modules/memory/reconcile-cli.ts\n.mcp.json\n';
@@ -77,7 +77,7 @@ describe('parseChangedFiles', () => {
 
 const ROOT = resolve(import.meta.dirname, '..');
 const DOMAIN = {
-  name: 'server-memory',
+  name: 'memory',
   owns: ['apps/ai/src/memory-*.ts', 'apps/api/src/modules/memory/**'],
   tests: ['apps/api/tests/modules/memory/**', 'apps/ai/tests/{memory-a,memory-b}.test.ts'],
 };
@@ -130,7 +130,7 @@ describe('scoreRun', () => {
 describe('validateTask', () => {
   const task = (overrides = {}) => ({
     id: 'memory-x',
-    agent: 'server-memory',
+    agent: 'bob-memory',
     commit: 'e454801c',
     base: 'e454801c^',
     prompt: 'Fix it.',
