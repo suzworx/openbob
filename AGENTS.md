@@ -1,5 +1,8 @@
 # Repository Guidelines
 
+The technical reference for contributors and coding agents: architecture, module boundaries, the
+device wire contract, gates and style. Start with `README.md` and `CONTRIBUTING.md`.
+
 ## North star
 
 **Bob lightens up people's moods.** This is the single most important objective. Every feature, animation and reply is judged first by whether it makes people smile: Bob is extremely adorable, the design is minimal but full of fun, and errors are shown kindly. When two good options conflict, pick the one that leaves the person feeling better.
@@ -73,7 +76,7 @@ There is no allowlist and no exception list: every rule must pass, and the check
 
 `npm run lint:dead` (knip, ~3 s; run by `npm run validate`) fails on an unused file, export or exported type. `knip.jsonc` lists the real entry points, and **tests are entry points**: an export used only by a test is a test seam and stays. An export used only inside its own file should not be exported. Remove dead code, or keep it with a reason in `knip.jsonc`. Every dependency an app imports must be declared in that app's `package.json` (knip fails on an unlisted one; Deno `jsr:`/`npm:` imports and external CLIs such as `rg` and `netstat` are the only ignores).
 
-`npm run check:docs` (`scripts/check-doc-paths.mjs`, part of `validate`) fails when `AGENTS.md`, `CLAUDE.md`, `README.md` or `docs/log-reference.md` names a backticked file or folder that no longer exists; runtime-only paths (`data/`, `.env*`, `secrets.h`) are listed in the script.
+`npm run check:docs` (`scripts/check-doc-paths.mjs`, part of `validate`) fails when `AGENTS.md`, `CONTRIBUTING.md`, `README.md` or `docs/log-reference.md` names a backticked file or folder that no longer exists; runtime-only paths (`data/`, `.env*`, `secrets.h`) are listed in the script.
 
 ## Code quality gates
 
@@ -98,9 +101,9 @@ To cut complexity, extract a named function, return early, and flatten nesting. 
 
 ## Device Voice Contract
 
-`ws://<host>:7444/v2/cardputer` carries JSON control messages and binary `OLX2` audio frames on one socket. Frame = 20-byte header (magic `OLX2`, version, kind `audio_up`/`audio_down`, format, channels, turn handle, sequence, payload bytes) + payload. The client negotiates the format in `hello`: `format_id` 1 is PCM16 16 kHz mono (uplink and PCM downlink frames carry 320-byte / 10 ms payloads), `format_id` 2 is MP3 (downlink chunks are 1024-byte compressed frames decoded on-device). Uplink frames ≤ 4096 bytes. Client lifecycle: `hello` → `turn_start` → `audio_up` frames → `turn_end` → server streams `playback_start` / `audio_down` / `playback_end`. `turn_start.payload` may carry `conversation_id` (#880, an opaque id, 8..64 of `[A-Za-z0-9_-]`): the conversation the device shows; firmware advertises hello cap `turn_conversation`, the server answers `welcome.turn_conversation: true`, and only then does firmware send it (when it has an active conversation; omitted otherwise). Older firmware never sends it and an older server never answers the cap, whose strict `turn_start` would refuse the key. The server pins the turn to it (root span, journal, persisted messages; the account's pointer is not moved) only after the picker's access check passes; otherwise the server's own resolution stands and `v2.turn_conversation_ignored` is journaled. It authorizes nothing else. Uplink is bounded by `ACCUMULATE_MAX_BYTES` (1 MB, `QUEUE_FULL` beyond it); the server caps PCM replies to the 320 KB device playback buffer and MP3 replies to 3 MB. Once per turn, after its reply drained, was stopped or failed, firmware that advertised hello cap `turn_timing` and got `welcome.turn_timing: true` sends one `turn_timing` control (#1004, schema and field order in `apps/api/src/voice/protocol-timing.ts`): enums plus bounded device-clock offsets from capture start (a number is measured, `null` skipped, absent unknown), never answered by the server and never compared with server time; see docs/observability.md "Device turn timing". The authoritative contract is `apps/api/src/voice/protocol.ts`.
+`ws://<host>:7444/v2/cardputer` carries JSON control messages and binary `OLX2` audio frames on one socket. Frame = 20-byte header (magic `OLX2`, version, kind `audio_up`/`audio_down`, format, channels, turn handle, sequence, payload bytes) + payload. The client negotiates the format in `hello`: `format_id` 1 is PCM16 16 kHz mono (uplink and PCM downlink frames carry 320-byte / 10 ms payloads), `format_id` 2 is MP3 (downlink chunks are 1024-byte compressed frames decoded on-device). Uplink frames ≤ 4096 bytes. Client lifecycle: `hello` → `turn_start` → `audio_up` frames → `turn_end` → server streams `playback_start` / `audio_down` / `playback_end`. `turn_start.payload` may carry `conversation_id` (an opaque id, 8..64 of `[A-Za-z0-9_-]`): the conversation the device shows; firmware advertises hello cap `turn_conversation`, the server answers `welcome.turn_conversation: true`, and only then does firmware send it (when it has an active conversation; omitted otherwise). Older firmware never sends it and an older server never answers the cap, whose strict `turn_start` would refuse the key. The server pins the turn to it (root span, journal, persisted messages; the account's pointer is not moved) only after the picker's access check passes; otherwise the server's own resolution stands and `v2.turn_conversation_ignored` is journaled. It authorizes nothing else. Uplink is bounded by `ACCUMULATE_MAX_BYTES` (1 MB, `QUEUE_FULL` beyond it); the server caps PCM replies to the 320 KB device playback buffer and MP3 replies to 3 MB. Once per turn, after its reply drained, was stopped or failed, firmware that advertised hello cap `turn_timing` and got `welcome.turn_timing: true` sends one `turn_timing` control (schema and field order in `apps/api/src/voice/protocol-timing.ts`): enums plus bounded device-clock offsets from capture start (a number is measured, `null` skipped, absent unknown), never answered by the server and never compared with server time; see docs/observability.md "Device turn timing". The authoritative contract is `apps/api/src/voice/protocol.ts`.
 
-### Upgrade authentication (008)
+### Upgrade authentication
 
 The WebSocket upgrade itself now decides the session kind from the
 `Authorization` header (`apps/api/src/devices/device-auth.ts`), before any session
@@ -122,7 +125,7 @@ other control gets the `UNPAIRED` error), and are idle-closed after 11 minutes
 (`BOB_UNPAIRED_IDLE_MS`). `pair_request` is rate-limited to 5/min
 (`BOB_PAIR_REQUEST_RPM`).
 
-### Pairing and follow-me messages (008)
+### Pairing and follow-me messages
 
 Server → device, additive: `pairing_required { reason: none|unknown|revoked }`
 (answers a hello from an unpaired socket), `pair_code { pairing_id, user_code
@@ -139,7 +142,7 @@ and `active_conversation: { id, title } | null` (device/legacy sessions);
 absent fields mean null. The authoritative DTOs are `voice/protocol.ts`
 (`PairRequestDtoSchema` … `ActiveConversationDtoSchema`).
 
-**Space selection (#301).** The device can pick the account's active Space. This
+**Space selection.** The device can pick the account's active Space. This
 pointer is separate from the active conversation, and it does not change how
 turns start yet. Device → server: `list_spaces {}` and `select_space { space_id:
 uuid | null }`, where null clears it. Server → device: `spaces { spaces: [{ id,
@@ -156,7 +159,7 @@ the `ready` stage. `active_space` is pushed from the account event
 `active_conversation`, in its own pending slot. The journal never records a
 Space name.
 
-**Device control and announcements (epic #311).** Strict DTOs in `voice/protocol.ts`,
+**Device control and announcements.** Strict DTOs in `voice/protocol.ts`,
 server payload keys in exactly this order (the firmware parser is
 order-sensitive). `mode` is `ptt | wake | announce_only`, volume an integer
 0..10. Device → server: `device_state { volume, muted, mode, dnd, battery_pct
@@ -175,9 +178,9 @@ emotion (one of the 47 in `EXPRESS_EMOTIONS`), seconds 1..15 }` (the `express`
 agent tool; Bob shows a feeling) and `scene { scene, seconds 1..20, label? (<=24),
 value? (int) }` (sent when a turn's tool call succeeds, chosen by tool in
 `apps/api/src/voice/scene-table.ts`, never by phrase; `label` never journaled), each only to a
-device whose hello caps list `express` / `scene`; `end_of_turn {}` with `turn_ref` on the envelope is sent only to a device whose hello caps list `end_of_turn`, when the server's streaming-STT end of turn fires (#1365): the device closes capture with end reason "server" and its silence timer stays the fallback (device half pending, #1365); `selfie {
+device whose hello caps list `express` / `scene`; `end_of_turn {}` with `turn_ref` on the envelope is sent only to a device whose hello caps list `end_of_turn`, when the server's streaming-STT end of turn fires: the device closes capture with end reason "server" and its silence timer stays the fallback (device half pending, #1365); `selfie {
 selfie_id (`selfie_` + 20 lowercase hex), countdown_s 1..10, preview_s 1..10 }` (sent as 3 and 4, only to a device whose hello caps list `selfie`: it counts down, takes a front-camera photo, shows it and uploads it under `selfie_id`);
-`picture { picture_id (uuid), caption (1..60), source (1..40), seconds 1..30, layout: full|clue }` (row 42.5, only to a device whose hello caps list `picture`; no URL: the box GETs `/v2/device/ambient/picture/:picture_id` with its device token and never searches); `announce {
+`picture { picture_id (uuid), caption (1..60), source (1..40), seconds 1..30, layout: full|clue }` (only to a device whose hello caps list `picture`; no URL: the box GETs `/v2/device/ambient/picture/:picture_id` with its device token and never searches); `announce {
 announce_id (8..60), kind: timer|alarm|reminder|notice|urgent|baby, title (1..28), body
 (0..200), ring, expires_at }`. A `ring:false` announcement with speech is
 followed (MP3 sessions only) by `playback_start {turn_ref: "ann_<announce_id>"}`
@@ -250,55 +253,8 @@ Journal events (`v2.*`) go to the console and `data/v2-journal.log` (`BOB_V2_JOU
 - TypeScript, 2-space indent, semicolons, explicit return types, kebab-case filenames, Zod schemas for every wire boundary, `.ts` extensions in relative imports.
 - Atomic commits with `feat:`, `fix:`, `docs:`, `test:`, `chore:` prefixes; PRs include verification. Never commit `.env`, keys, prompts, audio, or PII.
 - **Persistent validation gate before delivery: run `npm run validate` (or `npm run validate -- --skip-firmware` when the PIO build is not required) on every change before reporting it done. Never deliver a change that has not passed the validation gate.**
-- **Attest the pass so CI does not repeat it: commit, run `npm run validate`, push, then `npm run attest`.** `npm install` points git at `.githooks` (`scripts/install-hooks.mjs`), whose `pre-push` hook attests automatically once the push lands; `BOB_HOOK_STRICT=1` makes it run the gate first and block a push that fails, `BOB_SKIP_HOOKS=1` skips it. A full `npm run validate` records the pass against the git tree hash (`data/validate-pass.json`); `attest` publishes it as the `local/validate` commit status, and CI's validate job then skips the suite for that exact content (`scripts/validate-attested.mjs`). Anything unattested still runs the full suite in CI. Never post an attestation for content the gate did not pass here.
-- Deliver completed work as small git commits grouped by objective, pushed to a branch and merged through a pull request, because `main` is protected.
+- Deliver work as small commits grouped by objective, on a branch, merged through a pull request (`main` is protected). See `CONTRIBUTING.md`.
 - Standing observability requirement: telemetry is vendor-neutral and chosen only by `OTEL_*` variables (any OTLP backend, stdout JSON logs joined by `trace_id`, metrics as OTel instruments plus `bob.metric.<name>` span attributes; see `docs/observability.md`). Never name a provider in logging or telemetry code, with ONE exception: the browser RUM SDK (`@openobserve/*`) lives only in `apps/ui-v2/src/lib/observability/rum.ts` and runs only when `BOB_RUM_*` is configured. New features should keep logs/metrics/spans free of PII, raw prompts, and secrets, with bounded labels.
-
-## Skills for Speed & Accuracy
-
-Skills are the default acceleration mechanism for every agent in this repo. Load the matching skill BEFORE starting work — never after a failure or a second guess.
-
-- **Load a skill whenever a task matches its description** (Skill tool). High-value skills for this repo: `esp32-firmware-engineer` (firmware write/review/debug, panic triage, RTOS/heap/stack, I2S, WiFi recovery — load for ALL Cardputer work), `websocket-development` (the wire protocol in protocol.ts), `ai-sdk` (agent loop in apps/ai), `api-testing-patterns` / `javascript-testing-patterns` (test authoring; not installed by default, install from `proffesor-for-testing/agentic-qe@api-testing-patterns` and `wshobson/agents@javascript-testing-patterns`), `html-testing-checklist` (verification plans; not installed and the map has no source for it, so search with `find-skills`), `find-skills` (discover new capabilities).
-- **Task → skill map (load before starting; install any that are missing).** Repo skills live in `.claude/skills/`. The rest are user-level, so on a new machine install them once with `npx skills add <source> -g -y`:
-
-  | When you are… | Load | Install source (if missing) |
-  | --- | --- | --- |
-  | Changing Cardputer firmware, reading panics, heap/RTOS | `esp32-firmware-engineer` (repo), `embedded-systems` | `adamlipecz/esp32-firmware-engineer-skill@esp32-firmware-engineer`, `jeffallan/claude-skills@embedded-systems` |
-  | Changing the wire protocol (`protocol.ts`, OLX2 frames) | `websocket-development` (repo) | — |
-  | Writing or fixing Vitest tests, especially anything timer- or clock-based (use fake timers, never wall-clock waits) | `vitest` | `antfu/skills@vitest` |
-  | Writing or fixing Playwright e2e, or chasing a flaky e2e. Pin dates with `page.clock`; never pick days relative to "today" without handling month ends | `playwright-best-practices`, `e2e-testing-patterns`, `webapp-testing` | `currents-dev/playwright-best-practices-skill@playwright-best-practices`, `wshobson/agents@e2e-testing-patterns`, `anthropics/skills@webapp-testing` |
-  | Taking a PR from opened to merged: watching CI, retrying flakes, keeping the branch up to date under the `main` ruleset | `babysit-pr`, `gh-cli` | `openai/codex@babysit-pr`, `trailofbits/skills@gh-cli` |
-  | Debugging any failure before changing code | `systematic-debugging` | `obra/superpowers@systematic-debugging` |
-  | Running parallel units in git worktrees | `using-git-worktrees` | `obra/superpowers@using-git-worktrees` |
-  | About to say "done" | `verification-before-completion` (run `npm run validate`, and HIL for firmware) | `obra/superpowers@verification-before-completion` |
-  | Shrinking Cardputer flash or static RAM, re-basing `memory-budget.json`, reading a linker map | `esp32-firmware-engineer` (memory-optimization reference), `embedded-systems`, `binary-analysis-patterns` | `wshobson/agents@binary-analysis-patterns` |
-  | Changing `apps/api` routes, stores or the session/turn pipeline, and their tests | `api-testing-patterns`, `javascript-testing-patterns`, `vitest` | `proffesor-for-testing/agentic-qe@api-testing-patterns`, `wshobson/agents@javascript-testing-patterns` |
-  | Changing the agent loop, tools or model calls in `apps/ai` | `ai-sdk`; `claude-api` (built in) for Anthropic model ids, caching and tool use | `vercel-labs/ai@ai-sdk` |
-  | Changing the database: migrations, RLS, SQL functions, Supabase auth or storage | `supabase`, `supabase-postgres-best-practices` | `supabase/agent-skills@supabase`, `supabase/agent-skills@supabase-postgres-best-practices` |
-  | Changing `apps/ui-v2`. The Astryx CLI and `apps/ui-v2/CLAUDE.md` come first and win: design skills (`impeccable`, `design-taste-frontend`, `high-end-visual-design`, `ui-ux-pro-max`, `shadcn`) must never change Astryx markup, spacing or styling | `vercel-react-best-practices`; `ux-writing` for copy | `vercel-labs/agent-skills@vercel-react-best-practices`, `content-designer/ux-writing-skill@ux-writing` |
-  | Editing GitHub Actions workflows | `github-actions-templates` | `wshobson/agents@github-actions-templates` |
-  | Resolving a merge or rebase conflict | `resolving-merge-conflicts` | `mattpocock/skills@resolving-merge-conflicts` |
-  | Reviewing a change, or acting on review feedback; anything touching auth, tokens or secrets | `code-review`, `requesting-code-review` / `receiving-code-review`; `security-review` (built in) | `mattpocock/skills@code-review`, `obra/superpowers@requesting-code-review`, `obra/superpowers@receiving-code-review` |
-  | Adding new behaviour or fixing a bug test-first | `tdd` | `mattpocock/skills@tdd` |
-  | Deploying to Vercel | `deploy-to-vercel`, `vercel-cli-with-tokens` | `vercel-labs/agent-skills@deploy-to-vercel` |
-  | Working on LiveKit voice agents | `livekit-agents`, `livekit-simulations` | `livekit/agent-skills@livekit-agents` |
-  | Picking the agent for a change, or adding a lesson to one | "Dev agents (domain-owned)" below; `bob-dev` (repo) | — |
-  | Adding, changing or removing HTTP APIs, schemas, auth or Edge Functions; maintaining Swagger coverage | `bob-api-docs` (repo) | — |
-  | Looking for a capability not listed here | `find-skills` | `vercel-labs/skills@find-skills` |
-
-- **Shared hardware.** A Cardputer (`BOB_COM_PORT`) and the :7444 dev API may be shared by several sessions on one machine. Before `node scripts/hil/run.mjs`, check that no other process holds the serial port (another session's serial driver re-opens it and makes flashing fail with "Access is denied") and who owns :7444. Stop another session's processes only with its owner's OK, and by PID. Restart the dev API afterwards.
-- **Mobile (`apps/mobile`)**: the `capacitor-best-practices`, `debugging-capacitor`, `capacitor-deep-linking` and `capacitor-push-notifications` skills (cap-go/capgo-skills, installed user-level) cover the WebView shell. Two of their assumptions are wrong for us: the push skill routes everything through Firebase, while decision D3 sends **direct to APNs** with no Firebase, and its iOS setup edits a `Podfile`, while Capacitor 8 builds this project with **Swift Package Manager**. Take their client-side plugin guidance; ignore their server and project setup.
-- **Install skills globally**: `npx skills add <owner/repo@skill> -g -y`, then confirm it landed in `~/.claude/skills/`, so agents in other worktrees can see it too. `skills-lock.json` records the third-party skills this repo uses.
-- **Search for skills at every stage, not once**: run `find-skills` when planning, before building against an unfamiliar API or tool, when designing validation, and after a failure or review exposes a gap. Prefer known sources and 1K+ installs; say so when nothing meets the bar instead of installing a weak skill. Every work order names the skills the worker must load.
-- **Firmware size and memory work** (flash/RAM budget, linker map, trimming the image): load `esp32-firmware-engineer` (its memory-optimization reference), `embedded-systems` and `binary-analysis-patterns`, all installed globally.
-- **A skill is a contract, not a suggestion**: follow its workflow, references, and checklists (e.g. `esp32-firmware-engineer` references: panic-log-triage, memory-optimization, rtos-patterns). When a skill's guidance conflicts with this file or repo conventions, repo conventions and the validation gate win.
-- **Faster and more accurate by construction**: skills turn hard-won lessons (crash triage, memory tuning, protocol checks) into repeatable steps, so agents do not re-derive them per task. Loading a skill is mandatory for the domains listed above, not optional polish.
-- **Create a skill when a pattern repeats**: when a task takes multiple turns or two or more steps to converge (e.g. a recurring crash class, a debugging flow, a build-gate procedure), encode the lesson as a small skill. New skills must be focused (single domain), prescriptive, and validated on a real task before being relied on; commit a new one with `git add -f` (`.gitignore` hides `.claude/skills/*`).
-- **Do not weaken skills for speed**: if a skill workflow is skipped, the change is not "done" until it is either followed or explicitly waived by the primary agent with a recorded reason.
-
-### The Bob dev lifecycle skills
-
-Start every piece of Bob work with `bob-dev`, the entry point. It holds the lifecycle map, the ground rules and the shared facts (branches, npm scripts, test commands, shared hardware, the work-order template, the review checklist). It then hands off to one skill per stage: `bob-plan`, `bob-develop`, `bob-test`, `bob-validate`, `bob-review`, `bob-release`.
 
 ## UI: Astryx template-first (ui-v2)
 
@@ -306,33 +262,6 @@ Astryx templates ship every page, block and component Bob needs. Scope: `apps/ui
 
 Read these, every time, before writing a line: https://astryx.atmeta.com/docs/working-with-ai#overview (**first** — it is written for agents, not humans), https://astryx.atmeta.com/templates, https://astryx.atmeta.com/components, https://astryx.atmeta.com/docs/getting-started, https://astryx.atmeta.com/docs/cli, plus Astryx's **design patterns** and **UX patterns** — the pattern says which components go together, the component page only says what props exist.
 
-Workflow, in order: `cd apps/ui-v2 && npx astryx build "<what the screen is for>"` (closest page + blocks + components) → `npx astryx template <name> [--skeleton]` → adapt the scaffold → `npx astryx component <Name> --dense` for every component used. Cross-check with the Astryx MCP (`https://astryx.atmeta.com/mcp`, tools `search` / `get`); it serves latest docs. CLI is pinned to 0.6.2 and wins on conflicts.
+Workflow, in order: `cd apps/ui-v2 && npx astryx build "<what the screen is for>"` (closest page + blocks + components) → `npx astryx template <name> [--skeleton]` → adapt the scaffold → `npx astryx component <Name> --dense` for every component used. CLI is pinned to 0.6.2 and wins on conflicts.
 
-Hand-code only when `astryx search` finds nothing, and then compose Astryx components only: no raw div/span, no `style={{}}`, no `className`, no CSS of our own. Never run `astryx swizzle` (it writes component copies into the repo). Work orders for UI work name the template/component to use. Pointers: `apps/ui-v2/AGENTS.md` (CLI-generated block), `apps/ui-v2/CLAUDE.md` (Bob additions).
-
-## Dev agents (domain-owned)
-
-Every unit is built by a Claude Code subagent that owns its files. Each agent follows the shared contract in
-`.claude/skills/bob-dev/references/agent-contract.md`.
-
-- **Routing**: send each unit to the ONE domain agent (`bob-<domain>`) whose `owns` cover every file it
-  changes. Split a unit that spans two domains into two units. Shared seams (schemas, registries, the app
-  shell, migration ordering) are `bob-platform` units. Logging, metrics and traces go to `bob-observability`.
-- **Generated, not hand-written**: `.claude/domains.json` (domains: owns, tests, skills, MCP, docs, gates)
-  and `scripts/agent-roles/` (role agents) are the sources. Edit one of them, then run `npm run gen:agents`;
-  the `.claude/agents/bob-*` files are output. `npm run check:agents` (part of `validate`) fails on drift,
-  on a tracked file no domain owns, and on a file two domains own.
-- **Protected paths**: Claude Code refuses agent writes to `.claude/**` and `.mcp.json` (the project MCP
-  servers). Workers draft the change in their report; the lead applies it. Treat a refusal as the answer.
-- **Agents evolve**: every deviation becomes a lesson on the agent that owns the files: a reviewer or
-  validator FAIL, an eval miss, an escaped defect, an RCA finding, a CI failure on `main`. Accept the lesson
-  only when `npm run eval:agents -- --agent <name>` does not regress; that eval replays real single-domain
-  fixes and scores the run with the fix's hidden tests.
-- **Role agents**:
-
-  | Agent | Use it |
-  | --- | --- |
-  | `bob-test-engineer` | first: writes the red test before the domain agent changes code |
-  | `bob-validator` | before anything is called done: runs the gates and the real path |
-  | `bob-reviewer` | before merge: the review checklist against the diff |
-  | `bob-log-rca` | on any failed real-path or HIL run: timeline and ranked root causes from the logs |
+Hand-code only when `astryx search` finds nothing, and then compose Astryx components only: no raw div/span, no `style={{}}`, no `className`, no CSS of our own. Never run `astryx swizzle` (it writes component copies into the repo). The full rule for `apps/ui-v2` is in `apps/ui-v2/AGENTS.md`.

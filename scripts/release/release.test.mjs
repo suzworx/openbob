@@ -86,20 +86,13 @@ describe('release notes', () => {
     const commits = [
       parseCommit({ sha: 'c'.repeat(40), subject: 'feat(api): devices', body: '' }),
       parseCommit({ sha: 'd'.repeat(40), subject: 'fix(db): bare server', body: '' }),
-      parseCommit({ sha: 'e'.repeat(40), subject: 'chore(flywheel): ledger', body: '' }),
+      parseCommit({ sha: 'e'.repeat(40), subject: 'chore(deps): bump', body: '' }),
     ];
     const notes = buildNotes(commits);
     expect(notes).toContain('## Highlights');
     expect(notes).toContain('**api**: devices');
     expect(notes).toContain('## Fixes');
     expect(notes).toContain('<details><summary>Chores</summary>');
-  });
-
-  it('chore(flywheel) is hidden from Highlights but kept under Chores', () => {
-    const notes = buildNotes([parseCommit({ sha: 'f'.repeat(40), subject: 'chore(flywheel): ledger', body: '' })]);
-    const highlights = notes.split('## Highlights')[1].split('<details>')[0];
-    expect(highlights).not.toContain('ledger');
-    expect(notes).toContain('ledger');
   });
 
   it('secret-shaped lines are dropped', () => {

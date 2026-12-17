@@ -110,8 +110,8 @@ describe('status', () => {
   });
 
   it('posts success under local/device-hil on the given commit', () => {
-    const args = statusArgs('suzworx/Bob', 'c'.repeat(40), record());
-    expect(args).toContain(`repos/suzworx/Bob/statuses/${'c'.repeat(40)}`);
+    const args = statusArgs('suzworx/openbob', 'c'.repeat(40), record());
+    expect(args).toContain(`repos/suzworx/openbob/statuses/${'c'.repeat(40)}`);
     expect(args).toContain(`context=${STATUS_CONTEXT}`);
     expect(args).toContain('state=success');
     expect(args).toContain(`description=${statusDescription(record())}`);
