@@ -29,14 +29,9 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      statuses: read # read the PR head's ci/tree-pass status
-      pull-requests: read # map a main commit back to its pull request
-    # A main commit whose tree a PR run already passed (ci-reuse.mjs) needs
-    # neither half: web and server read false, so every suite that keys on them
-    # skips and the aggregates pass. firmware and docker keep their scope.
     outputs:
-      web: ${{ steps.reuse.outputs.reuse == 'true' && 'false' || steps.scope.outputs.web }}
-      server: ${{ steps.reuse.outputs.reuse == 'true' && 'false' || steps.scope.outputs.server }}
+      web: ${{ steps.scope.outputs.web }}
+      server: ${{ steps.scope.outputs.server }}
       firmware: ${{ steps.scope.outputs.firmware }}
       docker: ${{ steps.scope.outputs.docker }}
     steps:
@@ -48,13 +43,6 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: node scripts/ci-scope.mjs
-      # Main only: most merges carry a tree their PR run already passed.
-      - name: Did a PR run already pass this tree?
-        id: reuse
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci-reuse.mjs
 
   # The gate runs as two parallel halves: `web` needs no database, `server`
   # needs Postgres. In one serial job the ~160 s ui-v2 suite waited behind the
@@ -62,7 +50,7 @@ jobs:
   # the check name and the release job's dependency stay stable.
   #
   # Vitest is pinned to 4 workers in CI (vitest.config.ts,
-  # apps/ui-v2/vitest.config.ts). A skipped or attested half costs nothing.
+  # apps/ui-v2/vitest.config.ts). A skipped half costs nothing.
   web:
     needs: changes
     if: needs.changes.outputs.web == 'true'
@@ -70,35 +58,20 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      statuses: read # read the local/validate status
-      pull-requests: read # map a main commit back to its pull request
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the marketing pack checker verifies Git ancestry; a shallow clone cannot
-      # `npm run validate` is the gate every change passes on a developer
-      # machine anyway (AGENTS.md). When `npm run attest` published that pass
-      # for this exact content, repeating the suite here buys nothing, so the
-      # job stops after this step. Anything unattested runs in full.
-      - name: Local validation attested?
-        id: gate
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/validate-attested.mjs
       - uses: actions/setup-node@v7
-        if: steps.gate.outputs.attested != 'true'
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-        if: steps.gate.outputs.attested != 'true'
       # The web half runs deno check + deno test of supabase/functions when deno is on PATH.
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
-        if: steps.gate.outputs.attested != 'true'
         with:
           deno-version: v2.x
       - run: node scripts/validate.mjs --only=web
-        if: steps.gate.outputs.attested != 'true'
 
   server:
     needs: changes
@@ -107,22 +80,13 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      statuses: read # read the local/validate status
-      pull-requests: read # map a main commit back to its pull request
     steps:
       - uses: actions/checkout@v7
-      - name: Local validation attested?
-        id: gate
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/validate-attested.mjs
       - uses: actions/setup-node@v7
-        if: steps.gate.outputs.attested != 'true'
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-        if: steps.gate.outputs.attested != 'true'
       # The API and scripts suites run on real Postgres -- a local Supabase stack
       # -- rather than PGlite. PGlite ran every test as SUPERUSER, while
       # production runs as bob_server (nobypassrls) under FORCE RLS, so a whole
@@ -152,7 +116,6 @@ jobs:
       # off for this step only and config.toml stays untouched. Auth init stays: the
       # harness writes auth.users and auth.sessions.
       - name: Start local Postgres (Supabase db + kong only)
-        if: steps.gate.outputs.attested != 'true'
         env:
           SUPABASE_REALTIME_ENABLED: 'false'
           SUPABASE_STORAGE_ENABLED: 'false'
@@ -160,7 +123,6 @@ jobs:
           npx supabase start -x
           gotrue,realtime,storage-api,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
       - run: node scripts/validate.mjs --only=server
-        if: steps.gate.outputs.attested != 'true'
 
   # The db suite (`npm run test:db`, apps/api/tests/*.db.test.ts): the
   # isolation matrix, RLS coverage and journal privacy under real roles (#116,
@@ -380,36 +342,6 @@ jobs:
           echo "changes=$CHANGES web=$WEB (needed=$WEB_NEEDED) server=$SERVER (needed=$SERVER_NEEDED)"
           ok() { [ "$1" = success ] || { [ "$1" = skipped ] && [ "$2" = false ]; }; }
           [ "$CHANGES" = success ] && ok "$WEB" "$WEB_NEEDED" && ok "$SERVER" "$SERVER_NEEDED"
-
-  # Pull requests only: once every suite passed (or was out of scope), vouch for
-  # the tree this run tested -- the merge ref, i.e. the PR as it would land on
-  # main -- with a ci/tree-pass status on the PR head. A main push with the same
-  # tree reuses it and skips the suites (scripts/ci-reuse.mjs). Never required:
-  # a fork's read-only token cannot post it, and that only costs a full main run.
-  tree-pass:
-    needs: [changes, validate, db, integration, e2e]
-    if: >-
-      always() && github.event_name == 'pull_request' &&
-      needs.validate.result == 'success' && needs.e2e.result == 'success' &&
-      (needs.db.result == 'success' || (needs.db.result == 'skipped' && needs.changes.outputs.server == 'false')) &&
-      (needs.integration.result == 'success' || (needs.integration.result == 'skipped' && needs.changes.outputs.server == 'false'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      statuses: write
-    steps:
-      - uses: actions/checkout@v7
-      - name: Post ci/tree-pass on the PR head
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          TREE=$(git rev-parse 'HEAD^{tree}')
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" \
-            -f state=success -f context=ci/tree-pass -f description="tree=$TREE" > /dev/null
-          echo "ci/tree-pass: tree $TREE on $HEAD_SHA"
 
   # A release attaches firmware.bin, so main always builds (ci-scope.mjs). A
   # pull request that touches nothing the firmware is built from does not.
