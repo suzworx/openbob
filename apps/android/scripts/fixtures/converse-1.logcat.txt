@@ -1,0 +1,27 @@
+--------- beginning of main
+--------- beginning of system
+         1795743822.819  4473  4561 I BobBox  : wake word heard verified=true took_ms=126
+         1795743822.820  4473  4473 I BobBox  : state Ready -> Listening
+         1795743824.654  4473  4566 I BobBox  : wake peak=255
+         1795743825.114  4473  4473 I BobBox  : turn capture ended by=EndOfTurn frames=27 peak=0.2159
+         1795743825.114  4473  4473 I BobBox  : state Listening -> Thinking
+         1795743827.179  4473  4473 I BobBox  : state Thinking -> Speaking
+         1795743837.939  4473  4473 I BobBox  : state Speaking -> Listening
+         1795743845.949  4473  4473 I BobBox  : turn capture ended by=NoSpeech frames=80 peak=0.0011
+         1795743845.949  4473  4473 I BobBox  : state Listening -> Ready
+         1795743848.818  4473  4561 I BobBox  : wake word heard verified=true took_ms=123
+         1795743848.819  4473  4473 I BobBox  : state Ready -> Listening
+         1795743849.675  4473  4566 I BobBox  : wake peak=255
+         1795743851.016  4473  4473 I BobBox  : turn capture ended by=EndOfTurn frames=26 peak=0.2262
+         1795743851.016  4473  4473 I BobBox  : state Listening -> Thinking
+         1795743852.946  4473  4473 I BobBox  : state Thinking -> Speaking
+         1795743861.687  4473  4473 I BobBox  : state Speaking -> Reply
+         1795743869.800  4473  4473 I BobBox  : state Reply -> Ready
+         1795743872.717  4473  4561 I BobBox  : wake word heard verified=true took_ms=123
+         1795743872.718  4473  4473 I BobBox  : state Ready -> Listening
+         1795743874.694  4473  4566 I BobBox  : wake peak=255
+         1795743875.787  4473  4473 I BobBox  : turn capture ended by=EndOfTurn frames=34 peak=0.1687
+         1795743875.788  4473  4473 I BobBox  : state Listening -> Thinking
+         1795743877.934  4473  4473 I BobBox  : state Thinking -> Speaking
+         1795743885.965  4473  4473 I BobBox  : state Speaking -> Reply
+         1795743894.199  4473  4473 I BobBox  : state Reply -> Ready

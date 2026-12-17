@@ -1,0 +1,9 @@
+{
+  "about": "Ready: welcomed and at rest, the wake phrase under Bob.",
+  "steps": [
+    { "note": "Bob starts with his link off, at Connecting, until a driven message moves him." },
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "device": { "name": "Bob" } } } },
+    { "wait": 2000 },
+    { "shot": "ready" }
+  ]
+}

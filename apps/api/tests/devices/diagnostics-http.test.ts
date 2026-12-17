@@ -16,7 +16,7 @@ const STATUS = {
   app_version: '0.1.0', version_code: 1, bob_in_front: true, screen_on: true, volume: 4,
   battery: { percent: 100, charging: true }, permissions: { mic: 'granted', camera: 'denied' }, wifi: { rssi_dbm: -55, level: 3 },
 };
-const CRASH = { at: '2026-11-26T22:31:43.000Z', process: 'ui', exception: 'IllegalStateException', frame: 'app.bob.box.BoxController.dispatch:240' };
+const CRASH = { at: '2026-11-26T22:31:43.000Z', process: 'ui', exception: 'IllegalStateException', frame: 'fun.openbob.box.BoxController.dispatch:240' };
 const BUNDLE = {
   created_at: '2026-11-26T22:31:43.000Z', app_version: '0.1.0', version_code: 1, status: STATUS, crashes: [CRASH],
   logs: ['11-26 22:31:43.316 I BobBox: control connected'],

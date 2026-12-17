@@ -1,0 +1,72 @@
+{
+  "about": "Row 4.2: Home is on screen everywhere: inside an app while Bob listens (he has the floor, the dock stays), in Recents, and in quick settings (its Home button, 1125, 624), which goes home. Makes Bob chime (a wake): run by day.",
+  "steps": [
+    {
+      "msg": {
+        "type": "welcome",
+        "payload": {
+          "assistant_name": true,
+          "device": {
+            "name": "Bob"
+          }
+        }
+      }
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "os": "go app:timers"
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "event": "wake"
+    },
+    {
+      "wait": 900
+    },
+    {
+      "shot": "listening-in-app"
+    },
+    {
+      "event": "no_speech"
+    },
+    {
+      "wait": 2000
+    },
+    {
+      "os": "go recents"
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "recents"
+    },
+    {
+      "tap": [
+        600,
+        20
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "quick-settings-home"
+    },
+    {
+      "tap": [
+        1125, 624
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "home"
+    }
+  ]
+}

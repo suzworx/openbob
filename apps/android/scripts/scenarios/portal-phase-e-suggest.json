@@ -1,0 +1,18 @@
+{
+  "about": "E-9.2-c the suggestion at a non-meal hour on the Portal (14:01): a running timer alone suggests, the Kitchen mode? chip with Yes / Not now shows above everything, Not now takes it away and leaves Talk. The auto switch and Back to normal at the 13:15 meal hour are in scenes-auto.",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "os_settings": true } } },
+    { "os": "go meet:skip" },
+    { "wait": 900 },
+    { "msg": { "type": "timers_state", "payload": { "timers": [ { "id": "tm_soup", "kind": "timer", "label": "Soup", "fires_in_ms": 600000 } ] } } },
+    { "wait": 1500 },
+    { "shot": "suggest-chip" },
+    { "note": "Not now: the chip goes and the box stays Talk." },
+    { "tap": [683, 86] },
+    { "wait": 1000 },
+    { "shot": "suggest-not-now" },
+    { "msg": { "type": "timers_state", "payload": { "timers": [] } } },
+    { "wait": 700 },
+    { "shot": "suggest-end" }
+  ]
+}
