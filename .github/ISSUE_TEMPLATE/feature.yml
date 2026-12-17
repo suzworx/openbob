@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest a new capability or an improvement
+title: "[Feature] "
+labels: ["type: feature"]
+body:
+  - type: textarea
+    id: problem
+    attributes: { label: Problem, description: Who is this for and what can they not do today? }
+    validations: { required: true }
+  - type: textarea
+    id: proposal
+    attributes: { label: Proposed behavior, description: What should happen? Mention the parts affected (device, server, web, iPhone). }
+    validations: { required: true }
+  - type: textarea
+    id: alternatives
+    attributes: { label: Alternatives considered }
+  - type: textarea
+    id: context
+    attributes: { label: Additional context, description: Redact secrets, audio, transcripts, prompts and PII. }

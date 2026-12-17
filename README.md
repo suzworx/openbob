@@ -1,6 +1,6 @@
-# Bob
+# OpenBob
 
-Bob is a personal voice assistant you can run yourself. Hold a button on a
+OpenBob is the open-source code of **Bob**, a personal voice assistant you can run yourself. Hold a button on a
 pocket-sized ESP32 device, talk, and Bob answers out loud; the same assistant
 is available from a web app and a native iPhone app. Bob keeps tasks, notes,
 reminders, calendars and memories for you and the people you share a space
@@ -26,9 +26,12 @@ are reached through the [Vercel AI Gateway](https://vercel.com/ai-gateway).
 | iPhone app | `apps/ios` | Native SwiftUI app (`BobKit` holds the API clients and state) |
 | iOS web shell | `apps/mobile` | Capacitor shell that wraps the web app |
 | Database | `supabase/` | Migrations, auth config, edge functions and email templates |
+| Device library | `libs/bob-device` | Board-independent C++ for Bob's face, rig and scenes on round-screen devices |
+| Design tokens | `design/bob` | Tokens and icons shared by the device UI |
+| Dev tools | `scripts/`, `tools/` | Repo gates, the local stack, the hardware-in-the-loop runner, the device simulator and visual gate |
 
-`AGENTS.md` is the detailed reference (architecture, the device wire contract,
-module boundaries, style). `docs/architecture.md` describes the layers, and
+`AGENTS.md` is the detailed technical reference (architecture, the device wire
+contract, module boundaries, style). `docs/architecture.md` describes the layers, and
 `docs/diagrams/` has a high-level diagram per part.
 
 ## Quick start
@@ -82,14 +85,16 @@ Supabase project, the environment, migrations and the device settings;
 
 Run `npm run validate` before opening a pull request. Commit messages and PR
 titles follow [Conventional Commits](https://www.conventionalcommits.org/);
-releases are cut from them automatically ([docs/release.md](docs/release.md)).
+release notes are built from them ([docs/release.md](docs/release.md)).
 
 ## Contributing
 
-Issues and pull requests are welcome. Read `AGENTS.md` first; it holds the
-rules every change follows (wire boundaries validated with Zod, no audio,
-transcripts or secrets in logs, tests first). UI changes in `apps/ui-v2` use
-Astryx components only (`apps/ui-v2/CLAUDE.md`).
+Issues and pull requests are welcome. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md): how to set up, which checks to run and what
+a good pull request contains. `AGENTS.md` holds the rules every change follows
+(wire boundaries validated with Zod, no audio, transcripts or secrets in logs,
+tests first). UI changes in `apps/ui-v2` use Astryx components only
+(`apps/ui-v2/AGENTS.md`).
 
 ## Security
 
