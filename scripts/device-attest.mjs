@@ -93,7 +93,7 @@ export function statusArgs(repo, sha, record) {
   ];
 }
 
-export function readPassRecord(root = ROOT) {
+function readPassRecord(root = ROOT) {
   try {
     return JSON.parse(readFileSync(resolve(root, PASS_RECORD), 'utf8'));
   } catch {
