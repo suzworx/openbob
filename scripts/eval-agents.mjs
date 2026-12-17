@@ -26,7 +26,7 @@ const TIMEOUT_MS = 30 * 60 * 1000;
 const FIELDS = { id: 'string', agent: 'string', commit: 'string', base: 'string', prompt: 'string', maxBudgetUsd: 'number' };
 
 const git = (cwd, args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
-const domainOf = (manifest, agent) => manifest.domains.find((domain) => `bob-${domain.name}` === agent);
+const domainOf = (manifest, agent) => manifest.domains.find((domain) => domain.name === agent);
 const tail = (text, lines = 40) => text.split('\n').slice(-lines).join('\n');
 
 // Every task file under dir/<agent>/, optionally filtered by agent name and task id.

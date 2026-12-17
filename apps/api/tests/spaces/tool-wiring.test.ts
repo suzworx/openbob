@@ -19,7 +19,7 @@ const state = vi.hoisted(() => ({
   retrievalBlock: '[BOB MEMORY] the user prefers chai over coffee',
   // The memory-tool names the mock registry carries; the real
   // createMemoryTools contract (@bob/ai memory-tools.ts).
-  tools: { remember: {}, forget: {}, list_actions: {}, complete_action: {} },
+  tools: { remember: {}, forget: {}, list_memories: {}, list_actions: {}, complete_action: {} },
   agentOpts: [] as Array<Record<string, unknown>>,
   createdAgent: {
     stream: vi.fn(async ({ prompt }: { prompt?: unknown }) => {
@@ -174,7 +174,7 @@ import { createAppDeps } from '../../src/app-deps.ts';
 const appDeps = createAppDeps();
 /** The three groups the brief's expected registry names, as literal contract. */
 const BASE_TOOLS = Object.keys(assistantTools).sort();
-const MEMORY_TOOLS = ['remember', 'forget', 'list_actions', 'complete_action'].sort();
+const MEMORY_TOOLS = ['remember', 'forget', 'list_memories', 'list_actions', 'complete_action'].sort();
 const PRODUCTIVITY_TOOLS = ['list_tasks', 'create_task', 'complete_task', 'update_task', 'list_agenda', 'create_event', 'notify_email'].sort();
 // Epic #311: timers (#320), voice tools (#321/#323) and device tools (#314/#330)
 // ride in the capability group; device tools only on a device turn (the web
@@ -185,8 +185,11 @@ const TIMELINE_TOOLS = ['list_timeline'];
 const DEVICE_TOOLS = ['set_volume', 'set_mode'];
 // Epic #460: with a game registered, a turn with no open game also offers these two.
 const GAME_TOOLS = ['list_games', 'start_game'];
-const BOB_APP_TOOLS = ['propose_bob_app', 'revise_bob_app', 'list_bob_apps', 'read_bob_app'];
-const DEVICE_CAPABILITY_TOOLS = [...PRODUCTIVITY_TOOLS, ...TIMELINE_TOOLS, ...TIMER_TOOLS, ...GAME_TOOLS, ...VOICE_TOOLS, ...DEVICE_TOOLS, ...BOB_APP_TOOLS].sort();
+// I-42.2-fix3: a device no-game turn registers game_state (hidden from the model until start_game opens Pictionary);
+// web chat keeps it out (fix4).
+const DEVICE_GAME_TOOLS = [...GAME_TOOLS, 'game_state'];
+const BOB_APP_TOOLS = ['propose_bob_app', 'revise_bob_app', 'list_bob_apps', 'read_bob_app', 'act_on_bob_app'];
+const DEVICE_CAPABILITY_TOOLS = [...PRODUCTIVITY_TOOLS, ...TIMELINE_TOOLS, ...TIMER_TOOLS, ...DEVICE_GAME_TOOLS, ...VOICE_TOOLS, ...DEVICE_TOOLS, ...BOB_APP_TOOLS].sort();
 const WEB_CAPABILITY_TOOLS = [...PRODUCTIVITY_TOOLS, ...TIMELINE_TOOLS, ...TIMER_TOOLS, ...GAME_TOOLS, ...VOICE_TOOLS, ...BOB_APP_TOOLS].sort();
 const ALL_DEVICE_TOOLS = [...BASE_TOOLS, ...MEMORY_TOOLS, ...DEVICE_CAPABILITY_TOOLS].sort();
 const ALL_WEB_TOOLS = [...BASE_TOOLS, ...MEMORY_TOOLS, ...WEB_CAPABILITY_TOOLS].sort();
@@ -307,7 +310,7 @@ describe('device surface (turn.ts)', () => {
     expect(merged).toEqual(ALL_DEVICE_TOOLS);
     expect(BASE_TOOLS).toEqual(['currentDateTime']);
     // Memory-on device turn also includes timeline; no speech tools.
-    expect(merged).toHaveLength(33);
+    expect(merged).toHaveLength(36);
     expect(merged).not.toContain('textToSpeech');
     expect(merged).not.toContain('speechToText');
   });
@@ -364,6 +367,25 @@ describe('device surface (turn.ts)', () => {
     expect(scopes).toEqual(['space']);
   });
 
+  it('B1: an active pointer on the account’s own private Space still offers the app and timeline tools', async () => {
+    const { getActiveSpace } = await import('../../src/spaces/active.ts');
+    const { ensurePrivateSpace } = await import('../../src/spaces/store.ts');
+    const privateSpace = await ensurePrivateSpace(db, userId);
+    vi.mocked(getActiveSpace).mockResolvedValueOnce({ spaceId: privateSpace.id, name: privateSpace.name, changedAt: 1, cleared: false });
+    const session = deviceSession(userId, deviceConversationId);
+    await runTurn(appDeps.turn, fakeSocket(), session, 'turn_dev', worker);
+
+    expect(createBobAgent).toHaveBeenCalledTimes(1);
+    const offered = capabilityAndLate(state.agentOpts[0]!);
+    for (const name of BOB_APP_TOOLS) expect(offered).toHaveProperty(name);
+    expect(sortedKeys(offered)).toEqual(DEVICE_CAPABILITY_TOOLS);
+    const scopes = state.journalLines
+      .map((line) => JSON.parse(line) as { event: string; scope?: string })
+      .filter((entry) => entry.event === 'v2.agent_tools')
+      .map((entry) => entry.scope);
+    expect(scopes).toEqual(['private']);
+  });
+
   it('#409: memory off with the spaces store unavailable keeps timer + device tools and still replies', async () => {
     state.available = false;
     const { ensurePrivateSpace } = await import('../../src/spaces/store.ts');
@@ -377,7 +399,7 @@ describe('device surface (turn.ts)', () => {
     expect(createBobAgent).toHaveBeenCalledTimes(1);
     const opts = state.agentOpts[0]!;
     expect(opts.memoryTools).toBeUndefined();
-    expect(sortedKeys(capabilityAndLate(opts))).toEqual([...TIMELINE_TOOLS, ...TIMER_TOOLS, ...GAME_TOOLS, ...DEVICE_TOOLS].sort());
+    expect(sortedKeys(capabilityAndLate(opts))).toEqual([...TIMELINE_TOOLS, ...TIMER_TOOLS, ...DEVICE_GAME_TOOLS, ...DEVICE_TOOLS].sort());
     expect(state.createdAgent.generate).toHaveBeenCalledTimes(1);
     expect(hasEvent('v2.agent_tools_degraded')).toBe(false);
   });
@@ -394,7 +416,7 @@ describe('device surface (turn.ts)', () => {
     expect(createBobAgent).toHaveBeenCalledTimes(1);
     const opts = state.agentOpts[0]!;
     expect(sortedKeys(opts.memoryTools as Record<string, unknown>)).toEqual(MEMORY_TOOLS);
-    expect(sortedKeys(capabilityAndLate(opts))).toEqual([...TIMELINE_TOOLS, ...TIMER_TOOLS, ...GAME_TOOLS, ...DEVICE_TOOLS].sort());
+    expect(sortedKeys(capabilityAndLate(opts))).toEqual([...TIMELINE_TOOLS, ...TIMER_TOOLS, ...DEVICE_GAME_TOOLS, ...DEVICE_TOOLS].sort());
   });
 });
 
@@ -421,7 +443,7 @@ describe('web surface (web-chat.ts)', () => {
     ].sort();
     expect(merged).toEqual(ALL_WEB_TOOLS);
     // Memory-on web turn also includes timeline; no speech tools.
-    expect(merged).toHaveLength(31);
+    expect(merged).toHaveLength(33);
     expect(merged).not.toContain('textToSpeech');
     expect(merged).not.toContain('speechToText');
   });

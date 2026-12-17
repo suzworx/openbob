@@ -16,6 +16,7 @@ import {
   PairingRateLimitedError,
   registerWaiting,
   resume,
+  unregisterWaiting,
   type PairingPush,
   type WaitingSocket,
 } from '../../src/devices/pairing-service.ts';
@@ -212,11 +213,11 @@ describe('pairing service', () => {
     const deviceId = await approve(db, accountA.userId, pairingId);
     // Nothing was pushed: no socket was registered.
     const wrongSocket = fakeSocket('wrong-claim');
-    expect(await resume(db, pairingId, 'wrong-claim', wrongSocket)).toBe(false);
+    expect(await resume(db, pairingId, 'wrong-claim', wrongSocket)).toEqual({ kind: 'none' });
     expect(wrongSocket.sent).toHaveLength(0);
     // Reconnecting with the right claim re-delivers the token.
     const rightSocket = fakeSocket(claim);
-    expect(await resume(db, pairingId, claim, rightSocket)).toBe(true);
+    expect(await resume(db, pairingId, claim, rightSocket)).toEqual({ kind: 'delivered' });
     expect(rightSocket.sent).toHaveLength(1);
     const paired = rightSocket.sent[0] as PairedPush;
     expect((await deviceForToken(db, sha256(paired.deviceToken)))?.deviceId).toBe(deviceId);
@@ -227,14 +228,77 @@ describe('pairing service', () => {
     const { pairingId } = await issuePairingFor(db, claim);
     const deviceId = await approve(db, accountA.userId, pairingId);
     const socket1 = fakeSocket(claim);
-    expect(await resume(db, pairingId, claim, socket1)).toBe(true);
+    expect(await resume(db, pairingId, claim, socket1)).toEqual({ kind: 'delivered' });
     const token1 = (socket1.sent[0] as PairedPush).deviceToken;
     const socket2 = fakeSocket(claim);
-    expect(await resume(db, pairingId, claim, socket2)).toBe(true);
+    expect(await resume(db, pairingId, claim, socket2)).toEqual({ kind: 'delivered' });
     const token2 = (socket2.sent[0] as PairedPush).deviceToken;
     expect(token1).not.toBe(token2);
     expect(await deviceForToken(db, sha256(token1))).toBeNull();
     expect((await deviceForToken(db, sha256(token2)))?.deviceId).toBe(deviceId);
+  });
+
+  /** A db whose nth pending_pairing read answers 'pending', then lets approve() run before resume goes on. */
+  function approvingAfterRead(pairingId: string, nth: number, approved: { deviceId?: string }): Db {
+    let reads = 0;
+    return {
+      async query<T>(sql: string, params?: unknown[]): Promise<T[]> {
+        const rows = await db.query<T>(sql, params);
+        if (sql.includes('pending_pairing') && ++reads === nth) approved.deviceId = await approve(db, accountA.userId, pairingId, 'Hall');
+        return rows;
+      },
+      tx: (fn) => db.tx(fn),
+    };
+  }
+
+  for (const nth of [1, 2]) {
+    it(`D-pair-1: an approve landing after resume's pending read ${nth} reaches the socket once, and resume says delivered`, async () => {
+      const claim = `claim-${randomUUID()}`;
+      const { pairingId } = await issuePairingFor(db, claim);
+      const socket = fakeSocket(claim);
+      const approved: { deviceId?: string } = {};
+      const resumed = await resume(approvingAfterRead(pairingId, nth, approved), pairingId, claim, socket, { keepPending: true });
+      // 'delivered', not 'pending': the caller must not send pair_resumed after paired.
+      expect(resumed).toEqual({ kind: 'delivered' });
+      expect(socket.sent).toHaveLength(1);
+      expect((socket.sent[0] as PairedPush).deviceId).toBe(approved.deviceId);
+    });
+  }
+
+  it("D-pair-3: a wrong-claim resume leaves the real socket's waiting entry, and approve reaches it", async () => {
+    const claim = `claim-${randomUUID()}`;
+    const { pairingId } = await issuePairingFor(db, claim);
+    const real = fakeSocket(claim);
+    registerWaiting(pairingId, real);
+    const wrong = fakeSocket('wrong-claim');
+    expect(await resume(db, pairingId, 'wrong-claim', wrong, { keepPending: true })).toEqual({ kind: 'none' });
+    expect(await resume(db, pairingId, 'wrong-claim', wrong)).toEqual({ kind: 'none' });
+    const deviceId = await approve(db, accountA.userId, pairingId);
+    expect(wrong.sent).toHaveLength(0);
+    expect(real.sent).toHaveLength(1);
+    expect((real.sent[0] as PairedPush).deviceId).toBe(deviceId);
+  });
+
+  it('D-pair-1: an approve before resume takes the deliver path even with keepPending', async () => {
+    const claim = `claim-${randomUUID()}`;
+    const { pairingId } = await issuePairingFor(db, claim);
+    await approve(db, accountA.userId, pairingId);
+    const socket = fakeSocket(claim);
+    expect(await resume(db, pairingId, claim, socket, { keepPending: true })).toEqual({ kind: 'delivered' });
+    expect(socket.sent).toHaveLength(1);
+  });
+
+  it("unregistering an older socket's send keeps a newer socket's registration", async () => {
+    const claim = `claim-${randomUUID()}`;
+    const { pairingId } = await issuePairingFor(db, claim);
+    const older = fakeSocket(claim);
+    const newer = fakeSocket(claim);
+    registerWaiting(pairingId, older);
+    registerWaiting(pairingId, newer);
+    unregisterWaiting(pairingId, older.send);
+    await approve(db, accountA.userId, pairingId);
+    expect(older.sent).toHaveLength(0);
+    expect(newer.sent).toHaveLength(1);
   });
 
   it('deny pushes pair_denied to the waiting socket and consumes the code', async () => {

@@ -6,7 +6,15 @@
  *
  * Seam (exported for tests): validateMarketingPack takes the pack, the repository
  * root and a clock, so fixture repositories and fixed dates can drive it. marketingContentRevision hashes the pack's canonical JSON.
- * The checker only detects drift: it never writes digests, dates, claims or the pack.
+ * The plain check only detects drift: it never writes digests, dates, claims or the pack (only --repin writes, and only the digests it names).
+ *
+ * Re-pin after a person has re-read the cited claims:
+ *   npm run check:marketing-pack -- --repin <path> [<path>...]
+ * For each named repo path pinned in localFileSha256 (marketing-pack-digests.ts) whose
+ * bytes changed, it prints the evidence and claim ids that cite it, rewrites only that
+ * path's digest, then runs the normal check and exits with its result. A path that is
+ * not pinned (or is missing) is refused with exit 2 before anything is written; a
+ * matching path is reported as already current. Nothing unnamed is ever re-pinned.
  *
  * Content is bound by file hashes, never by git commit ids, so the check survives a
  * rewritten or squashed history.
@@ -15,11 +23,13 @@
  * not expired. They do not prove that any copy is true or that art is faithful.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const ROOT = resolve(import.meta.dirname, '..');
+const DIGESTS = 'apps/ai/src/marketing-pack-digests.ts';
 const CLASSIFICATIONS = ['implemented-capability', 'public-positioning', 'product-principle', 'planned'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_ERRORS = 50;
@@ -344,12 +354,66 @@ export async function runCheck({ moduleUrl, root, now, log = console }) {
   return result.ok ? 0 : 1;
 }
 
+// The `'<path>': '<64 hex>'` entry for repoPath in the digests source, as a regex.
+const digestEntry = (repoPath) => {
+  const literal = repoPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`'${literal}': '([0-9a-f]{64})'`, 'g');
+};
+
+/**
+ * Re-pins the named local-file digests in <root>/apps/ai/src/marketing-pack-digests.ts.
+ * pack: the loaded bobMarketingPack (for the citing evidence and claims). Every path is
+ * checked before any write; returns 2 (nothing written) when one is not pinned or missing, else 0.
+ */
+export function repinDigests({ pack, root, paths, log = console }) {
+  const file = resolve(root, DIGESTS);
+  let text = readFileSync(file, 'utf8');
+  const plans = [];
+  for (const repoPath of paths) {
+    const cited = Object.entries(pack.evidence).filter(([, item]) => item.sources
+      .some((source) => source.kind === 'local-file' && source.repoPath === repoPath));
+    const entries = [...text.matchAll(digestEntry(repoPath))];
+    const found = resolveInside(root, repoPath);
+    const digest = found.abs ? fileDigest(found.abs) : null;
+    if (cited.length === 0 || entries.length !== 1) {
+      log.error(`REFUSED ${repoPath}: not pinned in localFileSha256`);
+      return 2;
+    }
+    if (digest === null) {
+      log.error(`REFUSED ${repoPath}: ${found.problem ?? 'file is missing'}`);
+      return 2;
+    }
+    plans.push({ repoPath, cited, entry: entries[0], digest });
+  }
+  for (const { repoPath, cited, entry, digest } of plans) {
+    if (entry[1] === digest) {
+      log.info(`${repoPath}: already current`);
+      continue;
+    }
+    const evidenceIds = cited.map(([id]) => id);
+    const claimIds = pack.claims.filter((claim) => claim.evidenceIds.some((id) => evidenceIds.includes(id))).map((claim) => claim.id);
+    log.info(`${repoPath}: re-pinned ${entry[1].slice(0, 12)} -> ${digest.slice(0, 12)}`);
+    log.info(`  re-read evidence: ${evidenceIds.join(', ')}`);
+    log.info(`  re-read claims: ${claimIds.join(', ') || 'none'}`);
+    text = text.replace(entry[0], `'${repoPath}': '${digest}'`);
+  }
+  writeFileSync(file, text);
+  return 0;
+}
+
 const isDirectRun = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 
 if (isDirectRun) {
-  process.exitCode = await runCheck({
-    moduleUrl: pathToFileURL(resolve(ROOT, 'apps/ai/src/marketing-pack.ts')).href,
-    root: ROOT,
-    now: new Date(),
-  });
+  const repinAt = process.argv.indexOf('--repin');
+  const moduleUrl = pathToFileURL(resolve(ROOT, 'apps/ai/src/marketing-pack.ts')).href;
+  if (repinAt === -1) {
+    process.exitCode = await runCheck({ moduleUrl, root: ROOT, now: new Date() });
+  } else {
+    const paths = process.argv.slice(repinAt + 1);
+    const code = paths.length === 0 ? 2 : repinDigests({ pack: await loadPackExport(moduleUrl), root: ROOT, paths });
+    if (paths.length === 0) console.error('usage: npm run check:marketing-pack -- --repin <path> [<path>...]');
+    // The pack module is cached in this process, so the normal check runs fresh in a child.
+    process.exitCode = code !== 0 ? code
+      : spawnSync(process.execPath, [...process.execArgv, import.meta.filename], { stdio: 'inherit' }).status ?? 1;
+  }
 }

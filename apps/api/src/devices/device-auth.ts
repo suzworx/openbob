@@ -58,6 +58,20 @@ function tokenHash(token: string): Uint8Array {
   return createHash('sha256').update(token, 'utf8').digest();
 }
 
+const DEVICE_TOKEN_RE = /^olxd_[A-Za-z0-9_-]{43}$/;
+
+/**
+ * The active paired device behind an HTTP `Authorization: Bearer olxd_...` header (a device route outside the
+ * socket, e.g. the selfie upload); null for no or a malformed bearer, an unknown token, a revoked device or a
+ * disabled account. A store failure throws.
+ */
+export async function deviceForBearer(db: Db, authorization: string | undefined): Promise<{ userId: string; deviceId: string } | null> {
+  const token = authorization?.startsWith('Bearer ') === true ? authorization.slice('Bearer '.length) : '';
+  if (!DEVICE_TOKEN_RE.test(token)) return null;
+  const device = await deviceForToken(db, tokenHash(token));
+  return device === null || device.revoked || device.disabled ? null : { userId: device.userId, deviceId: device.deviceId };
+}
+
 /** The first handler of app.ws(...). */
 export function createDeviceAuthGuard(expectedSecret: string | undefined, getDb: () => Promise<Db>) {
   return async (request: Request, response: WSResponse, next: NextFunction): Promise<void> => {

@@ -317,16 +317,17 @@ def ring_reason(golden: np.ndarray, cand: np.ndarray, ring: np.ndarray) -> str:
     return "ring differs"
 
 
-def register(gl: np.ndarray, cand: np.ndarray) -> tuple[np.ndarray, np.ndarray, tuple[int, int]]:
-    """The candidate moved by the +-1 px shift that scores best over the circle: a port one pixel off is not a visual
-    defect (the placement checks still hold Bob and the arc to +-3 / +-2 px)."""
+def register(gl: np.ndarray, cand: np.ndarray, area: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, tuple[int, int]]:
+    """The candidate moved by the +-1 px shift that scores best over `area` (default the circle): a port one pixel off is
+    not a visual defect (the placement checks still hold Bob and the arc to +-3 / +-2 px). drift.py passes its own area."""
+    area = CIRCLE if area is None else area
     best = None
     for dy in (-1, 0, 1):
         for dx in (-1, 0, 1):
             moved = np.roll(cand, (dy, dx), axis=(0, 1))
-            moved[~CIRCLE] = 0
+            moved[~area] = 0
             smap = ssim_map(gl, luma(moved))
-            score = float(smap[CIRCLE].mean())
+            score = float(smap[area].mean())
             if best is None or score > best[0]:
                 best = (score, moved, smap, (dx, dy))
     return best[1], best[2], best[3]

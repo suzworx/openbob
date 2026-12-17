@@ -11,7 +11,7 @@ interface PinnableSession { id: string; activeConversationId?: string; activeCon
 
 /** The title of a device conversation ref the account can open (the picker's
  *  checks: own conversation, or a live thread of a Space it belongs to), else null. */
-async function openableDeviceRefTitle(db: Db, userId: string, ref: string): Promise<string | null> {
+export async function openableDeviceRefTitle(db: Db, userId: string, ref: string): Promise<string | null> {
   const parsed = parseDeviceRef(ref);
   if (parsed === null) return null;
   if (parsed.kind === 'conversation') return (await getConversation(db, userId, parsed.conversationId))?.title ?? null;

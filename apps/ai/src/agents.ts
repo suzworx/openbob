@@ -6,31 +6,35 @@ import { createHash } from 'node:crypto';
 import { ToolLoopAgent, stepCountIs } from 'ai';
 import type { GenerateTextOnFinishCallback, PrepareStepFunction, StopCondition, Tool, ToolSet } from 'ai';
 import { BOB_CHAT_MODEL } from './config.ts';
-import { gateway } from './gateway.ts';
+import { gateway, warmGateway } from './gateway.ts';
 import { debugLog } from './debug.ts';
 import { cacheProviderOptions, cacheableInstructions, markHistoryBreakpoint, withThinkingBudget } from './prompt-cache.ts';
-import { BOB_AGENT_INSTRUCTIONS, turnContextText, withTurnContext, type CoreTaskContext, type ReplyStyle } from './prompts.ts';
+import { BOB_AGENT_INSTRUCTIONS, offeredToolLines, turnContextText, withTurnContext, type CoreTaskContext, type ReplyStyle } from './prompts.ts';
 import { agentTelemetry, initTelemetry } from './telemetry.ts';
 import { assistantTools, createCurrentDateTimeTool } from './tools.ts';
 import { toolResultObserver } from './tool-observability.ts';
 import { withSpecialists } from './specialists.ts';
 
-export { gateway };
+export { gateway, warmGateway };
 
 export const chatModel = gateway(BOB_CHAT_MODEL);
 
 /** Registers Braintrust telemetry before the agent is constructed. */
 initTelemetry();
 
-/** Inserts the per-turn context as one system message right before the final user message (a string `prompt` becomes that message). */
+/**
+ * Inserts the per-turn context as one system message right before the final user message (a string `prompt` becomes
+ * that message); `toolLines` (the offered tools' offeredToolLines) close it.
+ */
 function prepareTurnContextCall<T extends { messages?: unknown; prompt?: unknown }>(
   settings: T,
   memoryContext: string | undefined,
   timeZone: string | undefined,
   replyStyle?: ReplyStyle,
   taskContext?: CoreTaskContext,
+  toolLines: readonly string[] = [],
 ): T {
-  const context = turnContextText(memoryContext, new Date(), timeZone, replyStyle, taskContext);
+  const context = [turnContextText(memoryContext, new Date(), timeZone, replyStyle, taskContext), ...toolLines].join('\n\n');
   // `allowSystemInMessages` admits the one context message; a system message
   // from the caller is still refused, as the SDK refuses it by default.
   if (Array.isArray(settings.messages)) {
@@ -102,6 +106,9 @@ export interface CreateBobAgentOptions {
   stopWhen?: StopCondition<ToolSet>;
   /** Per-step settings (a one-step game turn forces its first call to a game tool). */
   prepareStep?: PrepareStepFunction<ToolSet>;
+  /** Tools registered but not offered to the model in the next step, read before every step (a no-game turn's
+   *  game_state until start_game opens a preset that plays with it, I-42.2-fix3). */
+  hiddenTools?: () => readonly string[];
 }
 
 /** Every kind of turn the agent serves. Modes of play are not rows here. */
@@ -152,7 +159,7 @@ const isEmpty = (tools: Record<string, Tool> | undefined): boolean => Object.key
 function rowFor(opts: CreateBobAgentOptions): TurnProfile {
   const profile = TURN_PROFILES[opts.mode ?? 'unpaired'];
   if (!profile.privateMemory && (opts.memoryContext || !isEmpty(opts.memoryTools) || !isEmpty(opts.lateTools))) throw new Error(SHARED_APP_ERROR);
-  if (!profile.hooks && (opts.stopWhen || opts.prepareStep)) throw new Error('Game hooks require a device turn');
+  if (!profile.hooks && (opts.stopWhen || opts.prepareStep || opts.hiddenTools)) throw new Error('Game hooks require a device turn');
   return profile;
 }
 
@@ -182,18 +189,41 @@ export function createBobAgent(opts: CreateBobAgentOptions = {}): ToolLoopAgent 
     ? permitted
     : withSpecialists(permitted, chatModel, turnContextText(undefined, new Date(), timeZone, replyStyle), taskContext,
       profile.delegates === 'all' ? undefined : profile.delegates);
+  // The lines name only the tools offered when the call starts (a hidden one is not offered yet).
+  const toolLines = (): string[] => {
+    const off = new Set(opts.hiddenTools?.() ?? []);
+    return offeredToolLines(off.size === 0 ? tools : Object.fromEntries(Object.entries(tools).filter(([name]) => !off.has(name))));
+  };
+  const prepareStep = withHiddenTools(opts.prepareStep, opts.hiddenTools, Object.keys(tools));
   return new ToolLoopAgent({
     model: chatModel,
     instructions: cacheableInstructions(BOB_AGENT_INSTRUCTIONS),
     tools,
     onToolExecutionEnd: toolResultObserver(tools),
     telemetry: agentTelemetry,
-    prepareCall: (settings) => prepareTurnContextCall(settings, memoryContext, timeZone, replyStyle, taskContext),
+    prepareCall: (settings) => prepareTurnContextCall(settings, memoryContext, timeZone, replyStyle, taskContext, toolLines()),
     providerOptions: withThinkingBudget(cacheProviderOptions(opts.cacheKey, promptCacheKeyFor)),
     stopWhen: opts.stopWhen ? [agentStopWhen, opts.stopWhen] : agentStopWhen,
-    ...(opts.prepareStep ? { prepareStep: opts.prepareStep } : {}),
+    ...(prepareStep ? { prepareStep } : {}),
     ...(opts.onFinish ? { onEnd: opts.onFinish } : {}),
   });
+}
+
+/**
+ * `prepareStep` with the `hidden()` tools left out of the step's active tools (its own activeTools, else `names`).
+ * activeTools filters the tool list sent to the provider, so a step that hides a tool sends a different tool list from
+ * one that does not: the step after start_game reveals game_state, an expected one-time prompt-cache miss.
+ */
+function withHiddenTools(
+  prepareStep: PrepareStepFunction<ToolSet> | undefined, hidden: (() => readonly string[]) | undefined, names: readonly string[],
+): PrepareStepFunction<ToolSet> | undefined {
+  if (hidden === undefined) return prepareStep;
+  return async (options) => {
+    const result = (await prepareStep?.(options)) ?? {};
+    const off = new Set(hidden());
+    if (off.size === 0) return result;
+    return { ...result, activeTools: (result.activeTools ?? names).filter((name) => !off.has(name)) };
+  };
 }
 
 /** The `unpaired` row with no per-user context: base tools only. The port's base agent and the evals' baseline. */

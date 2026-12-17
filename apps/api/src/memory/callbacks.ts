@@ -10,14 +10,17 @@ import {
   applyExtractionOps,
   deleteMemory,
   findBestMatch,
+  getMemory,
+  latestConversationMemoryId,
   nearestCurrentMemories,
+  recentCurrentMemories,
   type AppliedOp,
   type ExtractionOp,
   type MemoryEmbedding,
   type MemorySurface,
 } from './store.ts';
 import { memoryAvailable } from './available.ts';
-import { canonicalMemoryVoice, secretReason, type MemoryJudge, type MemoryJudgeVerdict, sensitiveCategory, type ActionItemCandidate, type ActionItemView, type CompleteActionCallbackResult, type CompleteActionInput, type ForgetCallbackResult, type ForgetInput, type ListActionsInput, type RememberCallbackResult, type RememberInput } from '@bob/ai';
+import { canonicalMemoryVoice, secretReason, type MemoryJudge, type MemoryJudgeVerdict, sensitiveCategory, type ActionItemCandidate, type ActionItemView, type CompleteActionCallbackResult, type CompleteActionInput, type ForgetCallbackResult, type ForgetInput, type ListActionsInput, type ListMemoriesCallbackResult, type RememberCallbackResult, type RememberInput } from '@bob/ai';
 
 /** The forget / complete_action targeting floor: any text-rank hit (score > 0)
  *  qualifies; websearch_to_tsquery with @@ already requires every query term,
@@ -55,6 +58,66 @@ const JUDGE_CANDIDATES = 3;
 const JUDGE_TIMEOUT_MS = 5000;
 
 const NOT_JUDGED: MemoryJudgeVerdict = { relation: 'different', id: null };
+
+/** D-24.2-d (O22): a forget first asks; the memory it named waits here, keyed
+ *  by user and conversation, until a `confirm` from the same pair takes it in a
+ *  LATER turn: the asking turn's own callback bag (its step loop) can never
+ *  confirm, so the person has had the chance to answer. In-memory like the
+ *  voice session itself: a restart drops a pending ask, and the person is
+ *  simply asked again. Expired asks are swept on every ask, and the map is
+ *  capped (oldest out first; a Map iterates in insertion order). */
+const FORGET_PENDING_TTL_MS = 2 * 60 * 1000;
+export const FORGET_PENDING_MAX = 10_000;
+const pendingForgets = new Map<string, { memoryId: string; expiresAt: number; bag: symbol }>();
+
+/** Test seam: how many asks are waiting. */
+export function pendingForgetCount(): number {
+  return pendingForgets.size;
+}
+
+function holdPendingForget(key: string, entry: { memoryId: string; expiresAt: number; bag: symbol }): void {
+  const now = Date.now();
+  pendingForgets.delete(key);
+  // Insertion order is time order (a re-ask is deleted first, so it moves to the end): stop at the first live entry.
+  for (const [k, v] of pendingForgets) { if (v.expiresAt >= now) break; pendingForgets.delete(k); }
+  for (const k of pendingForgets.keys()) {
+    if (pendingForgets.size < FORGET_PENDING_MAX) break;
+    pendingForgets.delete(k);
+  }
+  pendingForgets.set(key, entry);
+}
+
+function pendingKey(userId: string, conversationId: string | null): string {
+  return JSON.stringify([userId, conversationId]);
+}
+
+/** What the ask names: a short paraphrase, never raw sensitive content. */
+const PARAPHRASE_MAX = 60;
+function snippet(content: string): string {
+  const text = content.trim();
+  return text.length <= PARAPHRASE_MAX ? text : `${text.slice(0, PARAPHRASE_MAX - 1).trimEnd()}…`;
+}
+function forgetParaphrase(memory: { content: string; sensitive: boolean }): string {
+  if (memory.sensitive || sensitiveCategory(memory.content) !== null || secretReason(memory.content) !== null) {
+    return 'the private detail you shared';
+  }
+  return `"${snippet(memory.content)}"`;
+}
+
+/** list_memories (O24): a sensitive memory is named by its kind only. */
+const SENSITIVE_KIND: Record<NonNullable<ReturnType<typeof sensitiveCategory>>, string> = {
+  health: 'a health detail',
+  finance: 'a money detail',
+  government_id: 'an ID detail',
+  account: 'an account detail',
+};
+const LIST_RECENT = 5;
+function listedMemory(memory: { content: string; sensitive: boolean }): string {
+  const category = sensitiveCategory(memory.content);
+  if (category !== null) return SENSITIVE_KIND[category];
+  if (memory.sensitive || secretReason(memory.content) !== null) return 'a private detail';
+  return snippet(memory.content);
+}
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -100,12 +163,15 @@ export function createMemoryCallbacks(
   completeAction(input: CompleteActionInput): Promise<CompleteActionCallbackResult>;
   remember(input: RememberInput): Promise<RememberCallbackResult>;
   forget(input: ForgetInput): Promise<ForgetCallbackResult>;
+  listMemories(): Promise<ListMemoriesCallbackResult>;
 } {
   const isAvailable = deps.isAvailable ?? (() => memoryAvailable(db));
   const floor = deps.matchFloor ?? DEFAULT_TARGET_FLOOR;
   const turn = deps.turn ?? { conversationId: null, messageId: null, surface: 'web_text' };
   const source = { conversationId: turn.conversationId, messageId: turn.messageId, surface: turn.surface, spaceId: deps.spaceId };
   const log = deps.journal ?? (() => undefined);
+  /** This bag (one turn): an ask it made cannot be confirmed by it. */
+  const bag = Symbol('memory-callbacks');
 
   async function listActions(
     input: ListActionsInput,
@@ -217,32 +283,71 @@ export function createMemoryCallbacks(
 
   async function forget(input: ForgetInput): Promise<ForgetCallbackResult> {
     if (!(await isAvailable())) return { disabled: true };
-    if (input.id !== undefined) {
-      const deleted = await withUser(db, userId, (tx) => deleteMemory(tx, userId, input.id!));
-      if (deleted) log('v2.memory_forgotten', { memory_id: input.id });
-      return { deleted: deleted ? 1 : 0, memory_id: deleted ? input.id : null };
+    // No conversation, no place to hold the ask: neither ask nor confirm.
+    if (turn.conversationId === null) {
+      log('v2.memory_forget_refused', { reason: 'no_conversation' });
+      return { deleted: 0, memory_id: null, refused: 'no_conversation' };
     }
-    const result = await withUser(db, userId, (tx) =>
-      findBestMatch(tx, userId, input.query!, floor),
-    );
-    if ('match' in result) {
-      const deleted = await withUser(db, userId, (tx) =>
-        deleteMemory(tx, userId, result.match.id),
+    const key = pendingKey(userId, turn.conversationId);
+    if (input.confirm === true) {
+      const pending = pendingForgets.get(key);
+      if (pending === undefined || pending.expiresAt < Date.now() || pending.bag === bag) {
+        // An ask from this same turn stays for the person's real yes.
+        if (pending !== undefined && pending.bag !== bag) pendingForgets.delete(key);
+        const reason = pending?.bag === bag ? 'same_turn' : 'no_pending';
+        log('v2.memory_forget_refused', { reason, conversation_id: turn.conversationId });
+        return { deleted: 0, memory_id: null, refused: reason };
+      }
+      pendingForgets.delete(key);
+      const deleted = await withUser(db, userId, (tx) => deleteMemory(tx, userId, pending.memoryId));
+      if (deleted) log('v2.memory_forgotten', { memory_id: pending.memoryId });
+      return { deleted: deleted ? 1 : 0, memory_id: deleted ? pending.memoryId : null };
+    }
+    let targetId: string;
+    if (input.recent === true) {
+      // The turn's own conversation, never a text search: "forget that" means
+      // the memory this conversation saved last.
+      const id = await latestConversationMemoryId(db, userId, turn.conversationId);
+      if (id === null) {
+        log('v2.memory_forget_recent_none', { conversation_id: turn.conversationId });
+        return { deleted: 0, memory_id: null, none_recent: true };
+      }
+      targetId = id;
+    } else if (input.id !== undefined) {
+      targetId = input.id;
+    } else {
+      const result = await withUser(db, userId, (tx) =>
+        findBestMatch(tx, userId, input.query!, floor),
       );
-      if (deleted) log('v2.memory_forgotten', { memory_id: result.match.id });
-      return { deleted: deleted ? 1 : 0, memory_id: deleted ? result.match.id : null };
+      if (!('match' in result)) {
+        // A top candidate above the floor was withheld because the match was
+        // ambiguous; otherwise nothing cleared the floor.
+        const top = result.candidates[0];
+        const reason = top !== undefined && top.score > floor ? 'ambiguous' : 'below_floor';
+        log('v2.memory_forget_candidates', { count: result.candidates.length, reason });
+        const candidates: ActionItemCandidate[] = result.candidates.map((c) => ({
+          id: c.id,
+          content: c.content,
+        }));
+        return { deleted: 0, memory_id: null, candidates };
+      }
+      targetId = result.match.id;
     }
-    // A top candidate above the floor was withheld because the match was
-    // ambiguous; otherwise nothing cleared the floor.
-    const top = result.candidates[0];
-    const reason = top !== undefined && top.score > floor ? 'ambiguous' : 'below_floor';
-    log('v2.memory_forget_candidates', { count: result.candidates.length, reason });
-    const candidates: ActionItemCandidate[] = result.candidates.map((c) => ({
-      id: c.id,
-      content: c.content,
-    }));
-    return { deleted: 0, memory_id: null, candidates };
+    // Under withUser (RLS): a foreign or unknown id reads as nothing, no oracle.
+    const memory = await getMemory(db, userId, targetId);
+    if (memory === null) return { deleted: 0, memory_id: null };
+    holdPendingForget(key, { memoryId: memory.id, expiresAt: Date.now() + FORGET_PENDING_TTL_MS, bag });
+    log('v2.memory_forget_asked', { memory_id: memory.id, conversation_id: turn.conversationId });
+    return { deleted: 0, memory_id: null, pending: true, would_forget: forgetParaphrase(memory) };
   }
 
-  return { listActions, completeAction, remember, forget };
+  /** Read-only: the count and the newest few, sensitive ones by kind only. */
+  async function listMemories(): Promise<ListMemoriesCallbackResult> {
+    if (!(await isAvailable())) return { disabled: true };
+    const { count, memories } = await recentCurrentMemories(db, userId, LIST_RECENT);
+    log('v2.memory_tool_listed', { count });
+    return { count, recent: memories.map(listedMemory) };
+  }
+
+  return { listActions, completeAction, remember, forget, listMemories };
 }

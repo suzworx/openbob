@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { matchesGlob, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { AGENT_NAME } from './agent-generation/canonical.mjs';
 
 /*
  * check-agents.mjs — fail when .claude/domains.json stops giving every source
@@ -22,7 +23,6 @@ const ROOT = resolve(import.meta.dirname, '..');
 const MANIFEST = '.claude/domains.json';
 const SOURCE_DIRS = ['apps/ai/src', 'apps/api/src', 'apps/ui-v2/src', 'apps/cardputer/src', 'apps/cardputer/include', 'libs/bob-device'];
 const EXCLUDED = [/\.test\.tsx?$/, /^apps\/cardputer\/include\/secrets\.h$/];
-const KEBAB = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const STRING_FIELDS = ['name', 'summary'];
 const LIST_FIELDS = ['owns', 'tests', 'skills', 'mcp', 'docs', 'gates'];
 
@@ -38,6 +38,10 @@ function checkDomainFields(domain, at) {
       problems.push(`${at}: ${field} must be an array of strings`);
     }
   }
+  const { lessons } = domain ?? {};
+  if (lessons !== undefined && (!Array.isArray(lessons) || lessons.some((item) => typeof item !== 'string'))) {
+    problems.push(`${at}: lessons must be an array of strings`);
+  }
   return problems;
 }
 
@@ -50,7 +54,7 @@ export function checkManifest(manifest) {
     const problems = checkDomainFields(domain, at);
     const { name } = domain ?? {};
     if (typeof name === 'string') {
-      if (!KEBAB.test(name)) problems.unshift(`${at}: name "${name}" is not kebab-case`);
+      if (!AGENT_NAME.test(name)) problems.unshift(`${at}: name "${name}" is not <area>-<thing> (docs/naming.md)`);
       else if (seen.has(name)) problems.unshift(`${at}: name "${name}" is used more than once`);
       seen.add(name);
     }

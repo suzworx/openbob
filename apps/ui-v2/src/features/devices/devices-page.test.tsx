@@ -274,7 +274,9 @@ describe('DevicesPage detail (#1240 P0: always the detail at /devices/:id)', () 
     for (const name of ['Test speaker', 'Announce…']) expect(screen.getByRole('button', { name })).toBeTruthy();
     for (const name of ['Do not disturb', 'Mute']) expect(screen.getByRole('button', { name })).toBeTruthy();
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    // Remote control is the Bob box's (an Android Portal); a Waveshare Bob has no control service.
     expect(headings).toEqual(['Talking in', 'Settings', 'Recent', 'About']);
+    expect(fetchWithAuth.mock.calls.some(([url]) => String(url).endsWith('/control'))).toBe(false);
     // The product name, once (About), never the SKU on its own line elsewhere.
     expect(screen.getAllByText('Bob · Waveshare 1.85C')).toHaveLength(1);
     expect(screen.queryByText(/Cardputer/)).toBeNull();
@@ -349,6 +351,27 @@ describe('DevicesPage detail (#1240 P0: always the detail at /devices/:id)', () 
     await user.click(await screen.findByRole('option', { name: 'Garden' }));
     const put = fetchWithAuth.mock.calls.find(([url, init]) => url === '/api/devices/active-space' && init?.method === 'PUT');
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({ space_id: SPACE_GARDEN, device_id: DEVICE_A.id });
+  });
+
+  it("Remote control on a Portal: the device's control status once its control service reports, a hint before", async () => {
+    listed.devices = [{ ...DEVICE_A, model: 'PortalGo' }];
+    routes[`GET /api/devices/${DEVICE_A.id}/control`] = () => jsonResponse(200, { online: false, last_seen: null, status: null });
+    openDetail();
+    const { unmount } = render(<DevicesPage />);
+    expect(await screen.findByText(/control service hasn't connected yet/)).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Talking in', 'Settings', 'Remote control', 'Recent', 'About']);
+    unmount();
+    routes[`GET /api/devices/${DEVICE_A.id}/control`] = () => jsonResponse(200, {
+      online: true,
+      last_seen: new Date().toISOString(),
+      status: {
+        app_version: '0.1.0', version_code: 1, bob_in_front: true, screen_on: true, volume: 4,
+        battery: { percent: 100, charging: true }, permissions: { mic: 'granted', camera: 'granted' }, wifi: { rssi_dbm: -55, level: 3 },
+      },
+    });
+    render(<DevicesPage />);
+    expect(await screen.findByText('In front')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Restart Bob' })).toBeTruthy();
   });
 });
 

@@ -763,14 +763,14 @@ describe('characterization: device tool order stays byte-identical (spec 015 U1)
   it('an owner turn offers the app tools after Google and before the timeline, in this order', async () => {
     expect(await offeredKeys({ installationId: 'inst_1', mode: 'run' })).toEqual([
       'set_timer', 'list_tasks', 'create_task', 'gmail_search', 'marketing_context', 'save_draft', 'create_campaign', 'list_timeline', '|',
-      'currentDateTime', 'set_timer', 'list_tasks', 'create_task', 'gmail_search', 'list_timeline', 'remember', 'forget', 'list_actions', 'complete_action', 'set_volume', 'productivity_agent', 'marketing_agent', 'health_agent',
+      'currentDateTime', 'set_timer', 'list_tasks', 'create_task', 'gmail_search', 'list_timeline', 'remember', 'forget', 'list_memories', 'list_actions', 'complete_action', 'set_volume', 'productivity_agent', 'marketing_agent', 'health_agent',
     ]);
   });
 
   it('a non-owner turn offers no app tools, in this order', async () => {
     expect(await offeredKeys(null)).toEqual([
       'set_timer', 'list_tasks', 'create_task', 'gmail_search', 'list_timeline', '|',
-      'currentDateTime', 'set_timer', 'list_tasks', 'create_task', 'gmail_search', 'list_timeline', 'remember', 'forget', 'list_actions', 'complete_action', 'set_volume', 'productivity_agent', 'health_agent',
+      'currentDateTime', 'set_timer', 'list_tasks', 'create_task', 'gmail_search', 'list_timeline', 'remember', 'forget', 'list_memories', 'list_actions', 'complete_action', 'set_volume', 'productivity_agent', 'health_agent',
     ]);
   });
 });
@@ -843,12 +843,12 @@ describe('one device prep path: the model does not wait for the anchor write (SI
     expect((await pending).text).toBe('reply text');
   });
 
-  // A bound app's tools are built against the committed message (marketing writes its selection keyed by it), so an
-  // owner's model waits for the anchor; a non-owner's does not.
+  // A bound app's tools are built at once on a lazy anchor (LATENCY-APP-TOOLS): each execution reads the committed message
+  // once the anchor write settles, so neither an owner's model nor a non-owner's waits for that write.
   it.each([
-    ['a non-owner starts the model within 5 ms', null, 1],
-    ['a bound-app owner starts the model only once the anchor write (150 ms) settled', { installationId: 'inst_1', mode: 'run' as const }, 0],
-  ])('%s', async (_name, binding, callsAt5ms) => {
+    ['a non-owner starts the model within 5 ms', null],
+    ['a bound-app owner starts the model within 5 ms too: its app tools read the anchor only when they execute', { installationId: 'inst_1', mode: 'run' as const }],
+  ])('%s', async (_name, binding) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
     vi.mocked(preflightMarketingTurn).mockResolvedValue(binding);
     const { session, memory } = pairedTurn('conv_aaaaaaaa');
@@ -859,14 +859,18 @@ describe('one device prep path: the model does not wait for the anchor write (SI
 
     const pending = generateReply(deps, session, 'hello', 'turn_u6', memory, undefined, 7, undefined, prepare, early);
     await vi.advanceTimersByTimeAsync(5);
-    expect(calls()).toBe(callsAt5ms);
+    expect(calls()).toBe(1);
     await vi.advanceTimersByTimeAsync(150);
 
-    expect(calls()).toBe(1);
     expect((await pending).text).toBe('reply text');
     if (binding !== null) {
       expect(marketingToolsForTurn).toHaveBeenCalledTimes(1);
-      expect(prepCompleted().app_tools_wait_ms).toBeGreaterThanOrEqual(140);
+      expect(prepCompleted().app_tools_wait_ms).toBeLessThan(5);
+      // The factory got the turn's conversation and a resolver, not a message id: it settles on the written anchor.
+      const [, , , conversationId, anchor] = vi.mocked(marketingToolsForTurn).mock.calls[0] ?? [];
+      expect(conversationId).toBe('conv_aaaaaaaa');
+      if (typeof anchor !== 'function') throw new Error('expected a lazy anchor');
+      await expect(anchor()).resolves.toBe('msg_u');
     }
   });
 

@@ -5,17 +5,23 @@
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { EXPRESS_EMOTIONS, EXPRESS_MAX_SECONDS, type ExpressEmotion } from '@bob/ai/express';
+import { EXPRESS_EMOTIONS, EXPRESS_MAX_SECONDS, riskFor as aiRiskFor, type ExpressEmotion, type UiRisk } from '@bob/ai/express';
 import type { RawData } from 'ws';
 import type { ChatMessage } from '../conversations/chat-message.ts';
-import { clipLabel, DeviceHealthSchema, EnvelopeSchema, FirmwareVersionSchema, OpaqueIdSchema, V2_VERSION } from './protocol-base.ts';
+import { CAPTION_MAX, SOURCE_MAX } from '../devices/pictures/limits.ts';
+import {
+  clipLabel, clipTail, DeviceHealthSchema, EnvelopeSchema, FirmwareVersionSchema, OpaqueIdSchema, uiText, UiTargetIdSchema, UiValueSchema, V2_VERSION,
+} from './protocol-base.ts';
 import {
   CheckUpdateDtoSchema, LastOtaSchema, OtaBoardSchema, OtaOfferSchema, OtaProgressDtoSchema, UpdateOfferDtoSchema,
 } from './protocol-ota.ts';
 export { otaOfferWire, type OtaOfferWire } from './protocol-ota.ts';
 import { TurnTimingDtoSchema } from './protocol-timing.ts';
 export { type TurnTimingDto } from './protocol-timing.ts';
-import { ANNOUNCE_BODY_MAX, ANNOUNCE_TITLE_MAX, DeviceModeSchema, RingSoundSchema, WakeWordSchema } from '../devices/settings.ts';
+import {
+  ANNOUNCE_BODY_MAX, ANNOUNCE_TITLE_MAX, DeviceModeSchema, DndUntilSchema, OS_SETTING_KEYS, OsSettingsSchema, PersonalitySchema, RingSoundSchema,
+  WakeWordSchema, type OsSettings,
+} from '../devices/settings.ts';
 
 // Domain types the protocol is built on; re-exported so wire importers keep one entry point.
 export { type ChatMessage } from '../conversations/chat-message.ts';
@@ -65,9 +71,20 @@ export type StatusStage = z.infer<typeof StatusStageSchema>;
 /** hello's fw_version after Zod rejected the device's value: the hello itself stands. */
 const INVALID_FW_VERSION = 'invalid' as const;
 /** Capability tokens a firmware advertises in hello; unknown tokens are kept (newer firmware). */
-const FW_CAPS_MAX = 16;
+// 18 for the `picture_ask` cap (plan 42.1 B1/B2): a ceiling on a hostile or buggy box, not a target for a real one (the
+// frozen released copy in tests/compat/released-schemas.ts stays 16 until a release regenerates it). The Bob box's own
+// hello already lists 17 caps, so the box's 18th (`picture_ask`) needs this ceiling raised first: a lower ceiling would
+// drop the whole list and silently disable every cap for that hello.
+const FW_CAPS_MAX = 18;
 const FirmwareCapSchema = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/);
-export type FirmwareCap = 'device_control' | 'announce' | 'reply_text' | 'timers_state' | 'ota' | 'turn_conversation' | 'assistant_name' | 'express' | 'scene' | 'turn_timing' | 'wake_word' | 'end_of_turn';
+export type FirmwareCap = 'device_control' | 'announce' | 'reply_text' | 'timers_state' | 'ota' | 'turn_conversation' | 'assistant_name' | 'express' | 'scene' | 'turn_timing' | 'wake_word' | 'end_of_turn' | 'selfie'
+  | 'transcript' | 'ui' | 'ui_result' | 'os_settings' | 'typed_turn' | 'voice_commands' | 'pair_resume' | 'picture'
+  // `game` gates the `game` message below: the box advertises it in hello, and the server sends the message only to a
+  // socket whose hello listed it. Unknown caps are kept, so an older box never gets one.
+  | 'game'
+  // `picture_ask` gates the box's local picture-ask control below: the box sends it only after a welcome that answered
+  // picture_ask: true, and the server accepts one only from a socket whose hello listed it.
+  | 'picture_ask';
 
 const HelloDtoSchema = EnvelopeSchema.extend({
   type: z.literal('hello'),
@@ -86,6 +103,8 @@ const HelloDtoSchema = EnvelopeSchema.extend({
     ota_slot: z.union([z.literal(0), z.literal(1)]).optional().catch(undefined),
   }).strip(),
 });
+/** A typed turn's words: one short request, as long as the screen's heard line. */
+const TYPED_TEXT_MAX = 200;
 const TurnStartDtoSchema = EnvelopeSchema.extend({
   type: z.literal('turn_start'),
   turn_ref: OpaqueIdSchema,
@@ -98,6 +117,12 @@ const TurnStartDtoSchema = EnvelopeSchema.extend({
     conversation_id: OpaqueIdSchema.optional(),
     // A bounded presentation preference, only after welcome acknowledges it.
     assistant_name: z.enum(['bob']).optional(),
+    // A typed turn, only after welcome acknowledges typed_turn: the words a tap on the box speaks for the person
+    // ("Let's play Animal Riddles"). They stand in for the transcript (turn_end follows with no audio); never journaled.
+    text: z.string().trim().min(1).max(TYPED_TEXT_MAX).regex(/^[^\u0000-\u001f\u007f]+$/).optional(),
+    // A Games tile's game or preset id (list_games), only beside `text`: the turn's one model call must start exactly
+    // it (start_game). An id the server does not know is ignored and the words alone start the turn (plan 42.9).
+    game: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/).optional(),
   }).strict(),
 });
 const TurnEndDtoSchema = EnvelopeSchema.extend({
@@ -105,6 +130,17 @@ const TurnEndDtoSchema = EnvelopeSchema.extend({
   turn_ref: OpaqueIdSchema,
   seq: z.number().int().nonnegative(),
   payload: z.object({}).strict(),
+});
+// The box's own confident picture ask (plan 42.1 B1/B2), heard while the person speaks in a turn. A hint, never
+// authority: the server starts a speculative show_picture flow for it, and only the final transcript or the model's
+// own show_picture call may put a picture on screen (A7). Sent only after a welcome that answered picture_ask: true.
+// `query` shares cleanQuery's 60-code-point subject bound (the wire counts UTF-16 units, a stricter bound).
+const PICTURE_ASK_QUERY_MAX = 60;
+const PictureAskDtoSchema = EnvelopeSchema.extend({
+  type: z.literal('picture_ask'),
+  turn_ref: OpaqueIdSchema,
+  seq: z.undefined().optional(),
+  payload: z.object({ query: z.string().min(1).max(PICTURE_ASK_QUERY_MAX) }).strict(),
 });
 const CancelDtoSchema = EnvelopeSchema.extend({
   type: z.literal('cancel'),
@@ -182,6 +218,18 @@ const DeviceStatePayloadSchema = z.object({
   // Firmware with cap 'wake_word' reports its wake word; a value outside the
   // server's two reads as absent, never costing the report.
   wake_word: WakeWordSchema.optional().catch(undefined),
+  // Bob OS firmware (cap 'os_settings', after a welcome that answered os_settings: true) also reports these; a
+  // personality outside the server's four reads as absent, never costing the report.
+  mic_off: z.boolean().optional(),
+  silent: z.boolean().optional(),
+  dnd_until: DndUntilSchema.optional(),
+  personality: PersonalitySchema.optional().catch(undefined),
+  // A Bob OS box in guest mode (a visitor may use timers, music and photos, nothing of the household's) says so on
+  // every report; absent means no guest. Live on the session only, never a stored setting (turn/guest.ts).
+  guest: z.boolean().optional(),
+  // A Bob OS box whose camera is held off (its Camera switch, or privacy) says so on every report: the turn then offers
+  // no take_selfie (voice/tool-providers.ts). Live on the session only, never a stored setting.
+  camera_off: z.boolean().optional(),
   battery_pct: z.number().int().min(0).max(100).nullable(),
   charging: z.boolean().nullable(),
   fw_version: z.string().min(1).max(16),
@@ -222,12 +270,61 @@ const DeviceLogDtoSchema = EnvelopeSchema.extend({
   }).strict(),
 });
 
+// Bob OS voice navigation. A device with cap 'ui' sends its catalog (every target a person can reach by touch) after
+// a welcome that answered ui: true, and whenever it changes; the server keeps the latest per session and the
+// device_ui tool sends `ui` for one of its targets. It is the one message allowed past CONTROL_LIMIT_BYTES.
+// The box is the authority on its shape (apps/android Catalog.wire(); tests/contract/android-ui-catalog.test.ts).
+export const UI_CATALOG_LIMIT_BYTES = 6 * 1024;
+/** none: act at once; confirm: confirm card, act on a yes or a tap; touch_only: voice never acts, only a tap. */
+const UiRiskSchema = z.enum(['none', 'confirm', 'touch_only']) satisfies z.ZodType<UiRisk>;
+const UI_VALUE_RISK_MAX_ENTRIES = 16;
+const UiTargetSchema = z.object({
+  id: UiTargetIdSchema,
+  label: uiText(40),
+  phrases: z.array(uiText(60)).max(16),
+  // Only on a target that asks first: the device shows a confirm card, and acts only on a yes (device_ui confirmed:
+  // true) or a tap. Absent: the device acts at once.
+  risk: z.literal('confirm').optional(),
+  // The values it takes, as the box describes them for the model: '0..10', '1..720 minutes|on|off|morning', '<app>'.
+  value: uiText(80).optional(),
+  // Per-value risk, overriding `risk` for the values it lists (privacy: on 'none', off 'touch_only'); keys are values
+  // as UiValueSchema bounds them, or the box's placeholder ('<name>'). Read it only through riskFor.
+  value_risk: z.record(UiValueSchema, UiRiskSchema)
+    .refine((map) => Object.keys(map).length <= UI_VALUE_RISK_MAX_ENTRIES, { message: 'too many value_risk entries' })
+    .optional(),
+}).strict();
+export type UiTarget = z.infer<typeof UiTargetSchema>;
+
+/** How a target acts on `value`: the one rule in @bob/ai (device_ui reads it too), typed for a parsed target. */
+export function riskFor(target: UiTarget, value: string | undefined): UiRisk {
+  return aiRiskFor(target, value);
+}
+
+const UiCatalogDtoSchema = EnvelopeSchema.extend({
+  type: z.literal('ui_catalog'),
+  turn_ref: z.undefined().optional(),
+  seq: z.undefined().optional(),
+  payload: z.object({ targets: z.array(UiTargetSchema).max(64) }).strict()
+    .refine((payload) => new Set(payload.targets.map((target) => target.id)).size === payload.targets.length, { message: 'target ids are unique' }),
+});
+
+// The box's answer to one `ui` command: whether the move landed, and when it did not, a short line the model can say
+// ("Volume is already at ten."). Sent after each `ui` by a box with cap `ui_result`; the session settles the waiting device_ui call (D-24.1-d).
+export const UI_RESULT_LINE_MAX = 120;
+const UiResultDtoSchema = EnvelopeSchema.extend({
+  type: z.literal('ui_result'),
+  turn_ref: z.undefined().optional(),
+  seq: z.undefined().optional(),
+  payload: z.object({ target: UiTargetIdSchema, ok: z.boolean(), line: uiText(UI_RESULT_LINE_MAX).optional() }).strict(),
+});
+
 export const ClientControlDtoSchema = z.discriminatedUnion('type', [
   HelloDtoSchema,
   DeviceStateDtoSchema, DeviceLogDtoSchema, TurnTimingDtoSchema,
   AnnounceAckDtoSchema,
   TurnStartDtoSchema,
   TurnEndDtoSchema,
+  PictureAskDtoSchema,
   CancelDtoSchema,
   PongDtoSchema,
   ListConversationsDtoSchema,
@@ -238,6 +335,8 @@ export const ClientControlDtoSchema = z.discriminatedUnion('type', [
   PairRequestDtoSchema,
   CheckUpdateDtoSchema,
   OtaProgressDtoSchema,
+  UiCatalogDtoSchema,
+  UiResultDtoSchema,
 ]);
 export type ClientControlDto = z.infer<typeof ClientControlDtoSchema>;
 
@@ -272,6 +371,15 @@ const WelcomeDtoSchema = z.object({
     assistant_name: z.literal(true).optional(),
     // Only to a device that advertised cap 'turn_timing'; it then may send turn_timing.
     turn_timing: z.literal(true).optional(),
+    // Only to a device that advertised cap 'ui'; it then may send ui_catalog.
+    ui: z.literal(true).optional(),
+    // Only to a device that advertised cap 'os_settings'; it then may send the Bob OS device_state keys.
+    os_settings: z.literal(true).optional(),
+    // Only to a device that advertised cap 'typed_turn'; it then may send turn_start.text.
+    typed_turn: z.literal(true).optional(),
+    // Only to a device that advertised cap 'picture_ask'; it then may send picture_ask. Absent for an older box, which
+    // never sends the control (its strict payload would refuse it).
+    picture_ask: z.literal(true).optional(),
     device: DeviceRefSchema.nullable().optional(),
     active_conversation: ActiveConversationRefSchema.nullable().optional(),
     active_space: SpaceRefSchema.nullable().optional(),
@@ -373,6 +481,14 @@ export const PairExpiredDtoSchema = EnvelopeSchema.extend({
   seq: z.undefined().optional(),
   payload: z.object({ pairing_id: z.string().uuid() }).strict(),
 });
+// The device's pending pairing is still alive after a reconnect: the code it already shows stays valid.
+// Sent only to a socket whose hello caps list 'pair_resume'; the device keeps the code text itself.
+export const PairResumedDtoSchema = EnvelopeSchema.extend({
+  type: z.literal('pair_resumed'),
+  turn_ref: z.undefined().optional(),
+  seq: z.undefined().optional(),
+  payload: z.object({ pairing_id: z.string().uuid(), expires_at: z.string().datetime() }).strict(),
+});
 export const PairDeniedDtoSchema = EnvelopeSchema.extend({
   type: z.literal('pair_denied'),
   turn_ref: z.undefined().optional(),
@@ -404,6 +520,7 @@ export type PairCodeDto = z.infer<typeof PairCodeDtoSchema>;
 export type PairedDto = z.infer<typeof PairedDtoSchema>;
 export type PairExpiredDto = z.infer<typeof PairExpiredDtoSchema>;
 export type PairDeniedDto = z.infer<typeof PairDeniedDtoSchema>;
+export type PairResumedDto = z.infer<typeof PairResumedDtoSchema>;
 export type ActiveConversationDto = z.infer<typeof ActiveConversationDtoSchema>;
 
 /** An `active_conversation` title clipped to the wire's 64-char bound. */
@@ -426,11 +543,16 @@ const DeviceControlPayloadSchema = z.object({
   // Last: older firmware parses in this order and ignores what it does not know.
   // Sent only to a socket whose hello caps list 'wake_word'.
   wake_word: WakeWordSchema.optional(),
+  // The Bob OS keys, after every older one (OS_SETTING_KEYS order): sent only to a socket whose hello caps list
+  // 'os_settings', so every other device keeps its strict payload.
+  ...OsSettingsSchema.partial().shape,
 }).strict().refine(
   (payload) => Object.values(payload).some((value) => value !== undefined),
   { message: 'device_control needs at least one field' },
 );
 export type DeviceControlPatch = z.infer<typeof DeviceControlPayloadSchema>;
+/** device_control's keys in contract order. */
+const DEVICE_CONTROL_KEYS = ['volume', 'muted', 'mode', 'dnd', 'ring_seconds', 'ring_sound', 'wake_word', ...OS_SETTING_KEYS] as const;
 // Applied by the device (volume live, mode/dnd at Ready), which answers with device_state.
 const DeviceControlDtoSchema = z.object({
   v: z.literal(V2_VERSION), type: z.literal('device_control'), id: OpaqueIdSchema,
@@ -444,7 +566,9 @@ const ReplyTextDtoSchema = z.object({
     reply: z.string().max(REPLY_TEXT_REPLY_MAX),
   }).strict(),
 }).strict();
-const AnnounceKindSchema = z.enum(['timer', 'alarm', 'reminder', 'notice']);
+// urgent: a reminder the person called important (O59); baby: a baby-monitor alert (O60, real source with row 28).
+// Older devices drop an announce whose kind they do not know (cardputer parseAnnounceKind).
+const AnnounceKindSchema = z.enum(['timer', 'alarm', 'reminder', 'notice', 'urgent', 'baby']);
 const AnnouncePayloadSchema = z.object({
   announce_id: AnnounceIdSchema,
   kind: AnnounceKindSchema,
@@ -501,6 +625,16 @@ const SceneDtoSchema = z.object({
     value: z.number().int().optional(),
   }).strict(),
 }).strict();
+// Sent only to a socket whose hello caps list 'selfie': the device counts down, takes a front-camera
+// photo, shows it, and uploads it under selfie_id (mint it with messageId('selfie')).
+export const SelfieDtoSchema = z.object({
+  v: z.literal(V2_VERSION), type: z.literal('selfie'), id: OpaqueIdSchema,
+  payload: z.object({
+    selfie_id: z.string().regex(/^selfie_[0-9a-f]{20}$/),
+    countdown_s: z.number().int().min(1).max(10),
+    preview_s: z.number().int().min(1).max(10),
+  }).strict(),
+}).strict();
 
 // Sent only to a socket whose hello caps list 'end_of_turn'; the device closes capture as if its own end-of-speech fired (its silence timer stays the fallback).
 export const EndOfTurnDtoSchema = z.object({
@@ -509,12 +643,72 @@ export const EndOfTurnDtoSchema = z.object({
 }).strict();
 export type EndOfTurnDto = z.infer<typeof EndOfTurnDtoSchema>;
 
+// Live captions, sent only to a socket whose hello caps list 'transcript': partials (final false) while the person
+// talks, and the final sentence (final true) right after speech-to-text, before the agent runs. Never journaled.
+const TRANSCRIPT_TEXT_MAX = 200;
+const TranscriptDtoSchema = z.object({
+  v: z.literal(V2_VERSION), type: z.literal('transcript'), id: OpaqueIdSchema, turn_ref: OpaqueIdSchema,
+  payload: z.object({ text: z.string().max(TRANSCRIPT_TEXT_MAX), final: z.boolean() }).strict(),
+}).strict();
+type TranscriptDto = z.infer<typeof TranscriptDtoSchema>;
+
+// A navigation or setting command for one catalog target, sent only to a socket whose hello caps list 'ui'
+// (the device_ui tool). confirm: true asks the device to show a confirm card and wait for a yes or a tap;
+// absent, the device acts at once. Payload keys in this order.
+const UiDtoSchema = z.object({
+  v: z.literal(V2_VERSION), type: z.literal('ui'), id: OpaqueIdSchema,
+  payload: z.object({ target: UiTargetIdSchema, value: UiValueSchema.optional(), confirm: z.boolean().optional() }).strict(),
+}).strict();
+type UiDto = z.infer<typeof UiDtoSchema>;
+export type UiCommand = UiDto['payload'];
+
+// An already-cleared picture (row 42.5), sent only to a socket whose hello caps list 'picture'. There is no URL: the box
+// GETs /v2/device/ambient/picture/:picture_id with its device token, and never searches. Payload keys in this order.
+/** 1..max code points, as bob.pictures' char_length counts (a panda emoji is one, not two UTF-16 units). */
+const codePoints = (max: number): z.ZodType<string> =>
+  z.string().refine((text) => { const n = Array.from(text).length; return n >= 1 && n <= max; });
+const PictureDtoSchema = z.object({
+  v: z.literal(V2_VERSION), type: z.literal('picture'), id: OpaqueIdSchema,
+  payload: z.object({
+    picture_id: z.string().uuid(),
+    caption: codePoints(CAPTION_MAX),
+    source: codePoints(SOURCE_MAX),
+    seconds: z.number().int().min(1).max(30),
+    layout: z.enum(['full', 'clue']),
+  }).strict(),
+}).strict();
+
+// Game state for the box's Game layout (queue row E-9.1-g), sent only to a socket whose hello caps list 'game': a game
+// turn pushes it after bindGame.commit, and again when game_status runs (E-9.1-e4). Payload keys in this order, because
+// the box's Kotlin parser reads them in order and mirrors this shape. `status` is the wire's own word: the row's
+// 'active' goes out as 'playing'.
+// The game id the box itself sent in turn_start (`game`): the same rule as turn_start.game and as a preset id
+// (ai/games/presets/preset.ts), so the box can match the message to the tile it tapped. 40 characters is that bound.
+const GAME_NAME_MAX = 40;
+// One score per player, position-keyed: GAME_MAX_PLAYERS in voice/games-store.ts (every game and preset caps players
+// at 6), so six numbers is the whole scoreboard.
+const GAME_SCORES_MAX = 6;
+export const GamePayloadSchema = z.object({
+  status: z.enum(['playing', 'paused', 'ended']),
+  scores: z.array(z.number().int()).max(GAME_SCORES_MAX),
+  // Index into players/scores (whose turn), null when there is no turn: ended, or waiting to start. Not capped above:
+  // the row's turn_index is written by the game preset, and a refused push would be no game state on the box at all.
+  turn_index: z.number().int().min(0).nullable(),
+  game: z.string().min(1).max(GAME_NAME_MAX).regex(/^[a-z][a-z0-9_]*$/),
+}).strict();
+export type GamePayload = z.infer<typeof GamePayloadSchema>;
+export const GameDtoSchema = z.object({
+  v: z.literal(V2_VERSION), type: z.literal('game'), id: OpaqueIdSchema,
+  payload: GamePayloadSchema,
+}).strict();
+
 export const ServerControlDtoSchema = z.discriminatedUnion('type', [
   WelcomeDtoSchema, AckDtoSchema, PlaybackStartDtoSchema, PlaybackEndDtoSchema, StatusDtoSchema, ErrorDtoSchema,
   ConversationsDtoSchema, ConversationSelectedDtoSchema, ConversationClearedDtoSchema,
   SpacesDtoSchema, SpaceSelectedDtoSchema,
   DeviceControlDtoSchema, ReplyTextDtoSchema, AnnounceDtoSchema, TimersStateDtoSchema,
-  UpdateRequiredDtoSchema, UpdateOfferDtoSchema, ExpressDtoSchema, SceneDtoSchema, EndOfTurnDtoSchema,
+  UpdateRequiredDtoSchema, UpdateOfferDtoSchema, ExpressDtoSchema, SceneDtoSchema, EndOfTurnDtoSchema, SelfieDtoSchema,
+  TranscriptDtoSchema, UiDtoSchema, PictureDtoSchema, GameDtoSchema,
 ]);
 
 /** One side of a SemVer comparison: the numeric core and the pre-release ids. */
@@ -554,6 +748,10 @@ export type AnnounceDto = z.infer<typeof AnnounceDtoSchema>;
 export type ExpressDto = z.infer<typeof ExpressDtoSchema>;
 export type SceneDto = z.infer<typeof SceneDtoSchema>;
 export type ScenePayload = SceneDto['payload'];
+export type SelfieDto = z.infer<typeof SelfieDtoSchema>;
+export type PictureDto = z.infer<typeof PictureDtoSchema>;
+export type PicturePayload = PictureDto['payload'];
+export type GameDto = z.infer<typeof GameDtoSchema>;
 export type TimersStateDto = z.infer<typeof TimersStateDtoSchema>;
 
 /** timers_state from the account's pending timers (any order): soonest four,
@@ -576,17 +774,11 @@ export function timersStateDto(
 }
 
 /** device_control with its payload rebuilt in contract order (volume, muted, mode, dnd, ring_seconds,
- *  ring_sound, wake_word), absent fields omitted. */
+ *  ring_sound, wake_word, then the Bob OS keys), absent fields omitted. */
 export function deviceControlDto(patch: DeviceControlPatch): DeviceControlDto {
-  const payload: DeviceControlPatch = {};
-  if (patch.volume !== undefined) payload.volume = patch.volume;
-  if (patch.muted !== undefined) payload.muted = patch.muted;
-  if (patch.mode !== undefined) payload.mode = patch.mode;
-  if (patch.dnd !== undefined) payload.dnd = patch.dnd;
-  if (patch.ring_seconds !== undefined) payload.ring_seconds = patch.ring_seconds;
-  if (patch.ring_sound !== undefined) payload.ring_sound = patch.ring_sound;
-  if (patch.wake_word !== undefined) payload.wake_word = patch.wake_word;
-  return { v: V2_VERSION, type: 'device_control', id: messageId('dctl'), payload };
+  const payload: Record<string, unknown> = {};
+  for (const key of DEVICE_CONTROL_KEYS) if (patch[key] !== undefined) payload[key] = patch[key];
+  return { v: V2_VERSION, type: 'device_control', id: messageId('dctl'), payload: payload as DeviceControlPatch };
 }
 
 /** express: Bob shows `emotion` for `seconds` (1..15). */
@@ -602,9 +794,43 @@ export function sceneDto(scene: ScenePayload): SceneDto {
   return { v: V2_VERSION, type: 'scene', id: messageId('scne'), payload };
 }
 
+/** selfie in contract order (selfie_id, countdown_s, preview_s): a 3-2-1 countdown, then the photo for 4 s. */
+export function selfieDto(selfieId: string): SelfieDto {
+  return { v: V2_VERSION, type: 'selfie', id: messageId('slfi'), payload: { selfie_id: selfieId, countdown_s: 3, preview_s: 4 } };
+}
+
 /** end_of_turn: the server's streaming-STT end of turn, with the turn_ref on the envelope and an empty payload. */
 export function endOfTurnDto(turnRef: string): EndOfTurnDto {
   return { v: V2_VERSION, type: 'end_of_turn', id: messageId('eotn'), turn_ref: turnRef, payload: {} };
+}
+
+/** transcript in contract order (text, final): a partial keeps its last 200 characters (the words being said), the
+ *  final its first 200, as reply_text's heard does. */
+export function transcriptDto(turnRef: string, text: string, final: boolean): TranscriptDto {
+  const clipped = final ? clipLabel(text, TRANSCRIPT_TEXT_MAX) : clipTail(text, TRANSCRIPT_TEXT_MAX);
+  return { v: V2_VERSION, type: 'transcript', id: messageId('trns'), turn_ref: turnRef, payload: { text: clipped, final } };
+}
+
+/** picture in contract order (picture_id, caption, source, seconds, layout). */
+export function pictureDto(picture: PicturePayload): PictureDto {
+  const { picture_id, caption, source, seconds, layout } = picture;
+  return { v: V2_VERSION, type: 'picture', id: messageId('pict'), payload: { picture_id, caption, source, seconds, layout } };
+}
+
+/** game in contract order (status, scores, turn_index, game): rebuilt, so the box's order-sensitive parser reads them. */
+export function gameDto(payload: GamePayload): GameDto {
+  return {
+    v: V2_VERSION, type: 'game', id: messageId('gmst'),
+    payload: { status: payload.status, scores: payload.scores, turn_index: payload.turn_index, game: payload.game },
+  };
+}
+
+/** ui in contract order (target, value, confirm), absent fields omitted. */
+export function uiDto(command: UiCommand): UiDto {
+  const payload: UiCommand = { target: command.target };
+  if (command.value !== undefined) payload.value = command.value;
+  if (command.confirm !== undefined) payload.confirm = command.confirm;
+  return { v: V2_VERSION, type: 'ui', id: messageId('uicm'), payload };
 }
 
 /** reply_text, clipped to the screen bounds (heard 200, reply 700). */
@@ -642,15 +868,25 @@ export interface SessionDto {
   deviceState?: DeviceSettingsState;
   /** Set when the device names Bob at turn_start (it picks Bob's voice); omitted keeps the default voice. */
   assistantName?: 'Bob';
+  /** Whether the turn in flight is a guest's (Bob OS guest mode), pinned at turn_start from the box's last
+   *  device_state: a turn never changes sides halfway (turn/guest.ts). */
+  guestTurn?: boolean;
+  /** A typed turn's words, pinned at turn_start (turn_start.text) and taken once by the turn: they stand in for STT. */
+  typedText?: string;
+  /** A Games tile's game, pinned at turn_start (turn_start.game): the turn's first model call is start_game with it. */
+  typedGame?: string;
+  /** A guest's chat, kept here for the visit only and never stored: it goes when guest mode starts or ends. */
+  guestMessages?: ChatMessage[];
   /** Aborts the in-flight turn (or announcement playback) on `cancel`. */
   turnAbort?: AbortController;
   /** Settles when the in-flight turn has fully unwound; cancel awaits it. */
   turnDone?: Promise<void>;
 }
 
-/** The persisted subset of device_state plus the live-only extras when known. */
+/** The persisted subset of device_state plus the live-only extras when known; a Bob OS box adds its OS settings. */
 export type DeviceSettingsState = Pick<DeviceState, 'volume' | 'muted' | 'mode' | 'dnd'>
-  & Partial<Pick<DeviceState, 'ring_seconds' | 'ring_sound' | 'wake_word' | 'battery_pct' | 'charging' | 'fw_version'>>;
+  & Partial<Pick<DeviceState, 'ring_seconds' | 'ring_sound' | 'wake_word' | 'battery_pct' | 'charging' | 'fw_version' | 'guest' | 'camera_off'>>
+  & Partial<OsSettings>;
 
 interface AudioFrameHeaderDto {
   magic: 'OLX2';
@@ -667,15 +903,20 @@ export type DtoParseResult<T> = { ok: true; value: T } | { ok: false; code: V2Er
 
 export function messageId(prefix: string): string { return `${prefix}_${randomUUID().replaceAll('-', '').slice(0, 20)}`; }
 
+/** Every control fits CONTROL_LIMIT_BYTES except ui_catalog, which may take up to UI_CATALOG_LIMIT_BYTES. */
 export function parseClientControl(raw: RawData): DtoParseResult<ClientControlDto> {
   const text = Buffer.from(raw as Buffer).toString('utf8');
-  if (Buffer.byteLength(text, 'utf8') > CONTROL_LIMIT_BYTES) return { ok: false, code: 'FRAME_TOO_LARGE' };
+  const bytes = Buffer.byteLength(text, 'utf8');
+  if (bytes > UI_CATALOG_LIMIT_BYTES) return { ok: false, code: 'FRAME_TOO_LARGE' };
+  let json: unknown;
   try {
-    const parsed = ClientControlDtoSchema.safeParse(JSON.parse(text));
-    return parsed.success ? { ok: true, value: parsed.data } : { ok: false, code: 'BAD_MESSAGE' };
+    json = JSON.parse(text);
   } catch {
-    return { ok: false, code: 'BAD_MESSAGE' };
+    return { ok: false, code: bytes > CONTROL_LIMIT_BYTES ? 'FRAME_TOO_LARGE' : 'BAD_MESSAGE' };
   }
+  if (bytes > CONTROL_LIMIT_BYTES && (json as { type?: unknown } | null)?.type !== 'ui_catalog') return { ok: false, code: 'FRAME_TOO_LARGE' };
+  const parsed = ClientControlDtoSchema.safeParse(json);
+  return parsed.success ? { ok: true, value: parsed.data } : { ok: false, code: 'BAD_MESSAGE' };
 }
 
 export function parseAudioUp(raw: RawData, session: SessionDto): DtoParseResult<AudioFrameDto> {

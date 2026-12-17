@@ -27,6 +27,8 @@ export interface ToolCase {
   prior?: { role: 'user' | 'assistant'; content: string }[];
   args?: Record<string, Record<string, unknown>>;
   own_zone?: boolean;
+  without?: string[];
+  box?: true;
 }
 
 /** One prior turn in a continuity fixture. */
@@ -70,7 +72,11 @@ const toolPriorTurnSchema = z
  * A tool-selection fixture: `expected` lists the tools in call order (empty
  * means no call); `args` pins only the listed parameters per tool, e.g.
  * { "set_mode": { "mode": "wake" } }; `own_zone` marks a request for the
- * user's own local time, where calling currentDateTime is recorded separately.
+ * user's own local time, where calling currentDateTime is recorded separately;
+ * `without` names tools the turn does not offer (a device with no camera has
+ * no take_selfie), so such a request must call none of them; `box` puts the
+ * turn on a Bob box that sent its catalog, so device_ui is offered (and
+ * set_volume and set_mode are not).
  */
 export const toolCaseSchema = z
   .object({
@@ -80,6 +86,8 @@ export const toolCaseSchema = z
     prior: z.array(toolPriorTurnSchema).min(1).optional(),
     args: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
     own_zone: z.boolean().optional(),
+    without: z.array(z.string().min(1)).min(1).optional(),
+    box: z.literal(true).optional(),
   })
   .strict();
 

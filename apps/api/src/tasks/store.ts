@@ -16,6 +16,7 @@ import {
   withUser,
   type Db,
 } from '../platform/db/db.ts';
+import { forgetAmbientFeedsOf } from '../devices/ambient-cache.ts';
 import { isActiveMember, requireSpaceMember } from '../spaces/store.ts';
 
 type TaskStatus = 'open' | 'completed';
@@ -292,6 +293,15 @@ export async function getTask(db: Db, userId: string, taskId: string): Promise<S
   });
 }
 
+/** A task write, then the writer's Bob boxes build their ambient feed afresh on their next read: their private
+ *  space's tasks show at once, not after the feed's cache expires (devices/ambient-cache). Assumes `write` is a
+ *  top-level transaction: a caller that passes its own tx must forget again after its commit. */
+async function writing<T>(userId: string, write: Promise<T>): Promise<T> {
+  const result = await write;
+  forgetAmbientFeedsOf(userId);
+  return result;
+}
+
 /** A checklist item's parent must live in the SAME space, so a child cannot
  *  claim one space while referencing another's parent. */
 export async function createTask(
@@ -302,7 +312,7 @@ export async function createTask(
 ): Promise<StoredTask> {
   const title = validateTitle(input.title);
   const body = validateBody(input.body);
-  return withUser(db, userId, async (tx) => {
+  return writing(userId, withUser(db, userId, async (tx) => {
     await requireSpaceMember(tx, spaceId, userId);
     if (input.parentTaskId) {
       const parent = await tx.query<{ spaceId: unknown }>(
@@ -334,7 +344,7 @@ export async function createTask(
     );
     if (!rows[0]) throw new StoreError('could not create task');
     return rowToTask(rows[0]);
-  });
+  }));
 }
 
 /**
@@ -374,7 +384,7 @@ async function writeTask(
   if (update.status !== undefined && !isTaskStatus(update.status)) {
     throw new StoreError('updateTask: invalid status');
   }
-  return withUser(db, userId, async (tx) => {
+  return writing(userId, withUser(db, userId, async (tx) => {
     // Locked so concurrent saves at the same revision cannot both win.
     const row = await readTaskRow(tx, taskId, { forUpdate: true });
     if (!row) throw new StoreNotFoundError('task not found');
@@ -440,12 +450,12 @@ async function writeTask(
     const rows = await tx.query<TaskRow>(sql, params);
     if (!rows[0]) throw new StoreNotFoundError('task not found');
     return rowToTask(rows[0]);
-  });
+  }));
 }
 
 /** One unconditional UPDATE of a task that also bumps revision. */
 async function setTask(db: Db, userId: string, taskId: string, setSql: string, extra: unknown[] = []): Promise<StoredTask> {
-  return withUser(db, userId, async (tx) => {
+  return writing(userId, withUser(db, userId, async (tx) => {
     const rows = await tx.query<TaskRow>(
       `UPDATE bob.tasks
        SET ${setSql}, revision = revision + 1, updated_at = now()
@@ -455,7 +465,7 @@ async function setTask(db: Db, userId: string, taskId: string, setSql: string, e
     );
     if (!rows[0]) throw new StoreNotFoundError('task not found');
     return rowToTask(rows[0]);
-  });
+  }));
 }
 
 export function completeTask(db: Db, userId: string, taskId: string): Promise<StoredTask> {

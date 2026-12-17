@@ -4,8 +4,9 @@ import {
   CONVERSATIONS_LIST_CAP, FirmwareVersionSchema, INITIAL_CREDIT_BYTES, PCM16_16K_MONO_FORMAT,
   SPACES_LIST_CAP, V2_VERSION, compareFirmwareVersions, messageId,
   type ActiveConversationDto, type ActiveSpaceDto, type ClientControlDto, type FirmwareCap,
-  type OtaOfferWire, type PairCodeDto, type PairDeniedDto, type PairExpiredDto, type PairedDto,
-  type PairingRequiredDto, type ServerControlDto, type SessionDto, type SpaceRef, type StatusStage, type UpdateRequiredReason, type V2ErrorCode,
+  type OtaOfferWire, type PairCodeDto, type PairDeniedDto, type PairResumedDto, type PairExpiredDto, type PairedDto,
+  type PairingRequiredDto, type ServerControlDto, type SessionDto, type SpaceRef, type StatusStage, type UiTarget, type UpdateRequiredReason,
+  type V2ErrorCode,
 } from './protocol.ts';
 import { moduleJournal } from '../platform/logger.ts';
 import { type Db } from '../platform/db/db.ts';
@@ -18,15 +19,21 @@ import { listSpaces } from '../spaces/store.ts';
 import { threadRef } from '../devices/conversation-ref.ts';
 import { type DeviceAuth } from '../devices/device-auth.ts';
 import { getAccountEvents } from '../devices/pairing-service.ts';
-import { forFirmware, setDeviceSettings } from '../devices/settings-store.ts';
+import { forFirmware, pendingOnly, REPORTED_OS_KEYS, setDeviceSettings } from '../devices/settings-store.ts';
 import type { DeviceSessions } from './device-sessions.ts';
 import { rejectControl } from './control-diagnostics.ts';
 import { deviceCorrelation } from './socket-diagnostics.ts';
-import { capsOf } from './device-caps.ts';
+import { capsOf, socketHasCap } from './device-caps.ts';
+import { settleUiResult, type UiState } from './device-tools.ts';
+import { guestAtBox } from '../turn/guest.ts';
+import { sessionUserId } from './turn-core.ts';
 import { flushUplink, pcmFrames } from './turn/uplink.ts';
 import { closeTurnRoot, runInTurnRoot, setTurnRootConversation, turnRootOf } from './turn/turn-root.ts';
+import {
+  bindPictureSpeculation, endPictureSpeculation, startLocalPictureAsk, startPictureSpeculation, type LocalPictureAskReason,
+} from './turn/tools.ts';
 import { pinDeviceConversation } from './turn-start-conversation.ts';
-import { recordTurnEnd } from './turn/stream-stt.ts';
+import { notifyCaptureClosed, recordTurnEnd } from './turn/stream-stt.ts';
 
 const journal = moduleJournal('voice');
 const deviceJournal = moduleJournal('devices', 'device');
@@ -56,6 +63,13 @@ export interface DeviceSession extends SessionDto {
   updateRequired?: boolean;
   /** The last check_update answer and when it was given (one fresh answer a minute). */
   lastUpdateCheck?: { at: number; payload: UpdateOfferPayload };
+  /** The device's latest ui_catalog (Bob OS voice navigation), in memory only; device_ui names one of its targets. */
+  uiCatalog?: UiTarget[];
+  /** The confirm card device_ui last asked this device to show, and the turn that asked: a `confirmed` call must answer
+   *  it from a later turn within 10 s (voice/device-tools.ts). */
+  uiConfirm?: { target: string; value?: string; at: number; turnRef?: string };
+  /** The device_ui call waiting for this device's ui_result (voice/device-tools.ts). */
+  uiPending?: UiState['uiPending'];
 }
 
 export type UpdateOfferPayload = OtaOfferWire | { offer: null };
@@ -81,6 +95,8 @@ export function createSession(auth?: DeviceAuth): DeviceSession {
 
 export function resetSession(deps: Pick<SessionDeps, 'deviceSessions'>, session: SessionDto): void {
   flushUplink(session, sessionUserId(session as DeviceSession));
+  // A picture search started for this turn that show_picture never used stops here (I-42.1-lat-d).
+  endPictureSpeculation(session, session.turnRef, session.turnAbort?.signal.aborted === true);
   // A running pipeline is still inside the root; handleTurnEnd ends it when the pipeline settles.
   if (session.turnDone === undefined) closeTurnRoot(session);
   session.stage = 'ready'; session.turnRef = undefined; session.nextUplinkSeq = 0; session.creditBytes = INITIAL_CREDIT_BYTES;
@@ -98,7 +114,7 @@ export function resetSession(deps: Pick<SessionDeps, 'deviceSessions'>, session:
 /** The server-originated pairing envelopes, which ServerControlDtoSchema does
  *  not list, so sendDto accepts them too. */
 type PairingServerControlDto =
-  | PairingRequiredDto | PairCodeDto | PairedDto | PairExpiredDto | PairDeniedDto | ActiveConversationDto | ActiveSpaceDto;
+  | PairingRequiredDto | PairCodeDto | PairedDto | PairExpiredDto | PairDeniedDto | PairResumedDto | ActiveConversationDto | ActiveSpaceDto;
 
 /** Messages sent only to a device whose hello caps include the token. */
 const CAP_GATED: Partial<Record<string, FirmwareCap>> = { reply_text: 'reply_text' };
@@ -155,13 +171,20 @@ export function takePairRequestToken(ip: string): boolean {
   return pairRequestBucket.take(ip);
 }
 
+const PICTURE_ASK_RPM = 10;
+
+let pictureAskBucket = createTokenBucket(envPositiveInt('BOB_PICTURE_ASK_RPM', PICTURE_ASK_RPM));
+
+/** Test seam: rebuilds the picture_ask bucket, re-reading the env rate. */
+export function resetPictureAskRateLimit(): void {
+  pictureAskBucket = createTokenBucket(envPositiveInt('BOB_PICTURE_ASK_RPM', PICTURE_ASK_RPM));
+}
+
 
 /** The account a device or legacy session acts as; undefined for a session
- *  with no auth (pre-wiring server.ts), whose store lookups are skipped. */
-export function sessionUserId(session: DeviceSession): string | undefined {
-  const auth = session.auth;
-  return auth !== undefined && (auth.kind === 'device' || auth.kind === 'legacy') ? auth.userId : undefined;
-}
+ *  with no auth (pre-wiring server.ts), whose store lookups are skipped. Re-exported from turn-core, which the
+ *  turn's lower modules import without reaching this handler. */
+export { sessionUserId };
 
 /** The paired device id behind this session, so the active-pointer helpers use
  *  that device's own pointer. Undefined for a legacy session (no device of its
@@ -240,13 +263,27 @@ export function updateRequiredReason(fwVersion: string | undefined, minVersion: 
 }
 
 
-export async function handleTurnStart(ctx: ControlContext, dto: Extract<ClientControlDto, { type: 'turn_start' }>): Promise<void> {
+type TurnStartDto = Extract<ClientControlDto, { type: 'turn_start' }>;
+
+/** Why this turn_start is refused, or undefined when the session may start it. */
+function turnStartRejection(socket: WebSocket, session: DeviceSession, dto: TurnStartDto): V2ErrorCode | undefined {
+  if (session.stage !== 'ready') return 'STATE_VIOLATION';
+  if (dto.payload.assistant_name !== undefined && !session.assistantNameSupported) return 'BAD_MESSAGE';
+  if ((dto.payload.text !== undefined || dto.payload.game !== undefined) && !socketHasCap(socket, 'typed_turn')) return 'BAD_MESSAGE';
+  if (dto.payload.game !== undefined && dto.payload.text === undefined) return 'BAD_MESSAGE';
+  return undefined;
+}
+
+export async function handleTurnStart(ctx: ControlContext, dto: TurnStartDto): Promise<void> {
   const { deps, socket, session } = ctx;
-  if (session.stage !== 'ready') return sendError(socket, session, 'STATE_VIOLATION');
-  if (dto.payload.assistant_name !== undefined && !session.assistantNameSupported) {
-    return sendError(socket, session, 'BAD_MESSAGE');
-  }
-  session.assistantName = dto.payload.assistant_name === 'bob' ? 'Bob' : undefined;
+  const rejection = turnStartRejection(socket, session, dto);
+  if (rejection !== undefined) return sendError(socket, session, rejection);
+  session.typedText = dto.payload.text;
+  session.typedGame = dto.payload.game;
+  session.assistantName = ({ bob: 'Bob', none: undefined } as const)[dto.payload.assistant_name ?? 'none'];
+  // Whose turn it is, pinned like the name: a box that enters or leaves guest mode mid-turn changes only the next turn.
+  // A Bob OS box that has not reported yet (a reconnect mid-visit) is read as a guest's.
+  session.guestTurn = guestAtBox(session, socketHasCap(socket, 'os_settings'));
   session.stage = 'capturing'; session.turnRef = dto.turn_ref; session.nextUplinkSeq = 0; session.creditBytes = INITIAL_CREDIT_BYTES;
   // turn_id joins this to the stage events and v2.turn_completed.
   const userId = sessionUserId(session);
@@ -276,6 +313,9 @@ export async function handleTurnStart(ctx: ControlContext, dto: Extract<ClientCo
   if (claimed !== undefined && claimed !== session.activeConversationId) await pinDeviceConversation(deps.getDb, session, userId, claimed);
   const conversationId = deviceCorrelation(session, userId).conversationId;
   if (conversationId !== undefined) setTurnRootConversation(session, conversationId);
+  // A typed turn's words are its transcript already: its picture ask starts now, with the turn's conversation pinned
+  // (a shared thread never offers show_picture), while the pipeline waits for turn_end.
+  if (dto.payload.text !== undefined) startPictureSpeculation(deps, session, dto.turn_ref, dto.payload.text, 'typed');
 }
 
 export async function handleTurnEnd(ctx: ControlContext, dto: Extract<ClientControlDto, { type: 'turn_end' }>): Promise<void> {
@@ -294,12 +334,16 @@ export async function handleTurnEnd(ctx: ControlContext, dto: Extract<ClientCont
     session: session.id, turn_ref: dto.turn_ref, uplink_frames: pcmFrames(session.totalAudioBytes), uplink_msgs: session.nextUplinkSeq, uplink_bytes: session.totalAudioBytes,
     uplink_duration_ms: Math.round((session.totalAudioBytes / 2 / 16_000) * 1000),
   });
+  // Capture is closed: a turn with no live speculative reply starts one on the latest hypothesis while its final lands.
+  notifyCaptureClosed(session);
   // The turn gets its own abort handle; `cancel` aborts it and waits for the
   // pipeline to unwind (playback_end if started, status idle, reset), so a
   // turn_start queued behind the cancel always finds ready. The whole pipeline
   // runs inside the workflow root: STT, agent generations, tool calls, TTS
   // usage, and playback nest under one trace.
   session.turnAbort = new AbortController();
+  // A picture ask's search started while the person spoke is cancelled with the turn (I-42.1-lat-d).
+  bindPictureSpeculation(session, dto.turn_ref, session.turnAbort.signal);
   const userId = sessionUserId(session);
   const root = turnRootOf(session);
   const done = runInTurnRoot(session, dto.turn_ref, () => traceSpan(
@@ -317,6 +361,39 @@ export async function handleTurnEnd(ctx: ControlContext, dto: Extract<ClientCont
   } else root?.end();
 }
 
+type PictureAskDto = Extract<ClientControlDto, { type: 'picture_ask' }>;
+
+/** Why a box's local picture ask was ignored: the control's own gates, then the flow's (LocalPictureAskReason). */
+type PictureAskReason = 'not_paired' | 'no_cap' | 'rate_limited' | 'no_turn' | 'stale_turn' | LocalPictureAskReason;
+
+/**
+ * The box's local picture-ask hint (plan 42.1 B1/B2), sent while the person speaks. It starts the same speculative
+ * show_picture flow the streamed partials start, keyed by the same normalized query, so the model's own show_picture
+ * call reuses that vetted result. It is a prefetch, never authority (A7): its picture is sent only once the final
+ * transcript, a typed turn or the matching tool call confirms what was heard. Accepted only from a paired box whose
+ * hello listed `picture_ask`, in its active capturing turn; at most one ask a turn, rate-limited per session. Every
+ * outcome is journaled with a closed reason and the query's length, never the query.
+ */
+export async function handlePictureAsk(ctx: ControlContext, dto: PictureAskDto): Promise<void> {
+  const { deps, socket, session } = ctx;
+  if (session.stage === 'await_hello') return sendError(socket, session, 'STATE_VIOLATION');
+  const journalAsk = (outcome: 'accepted' | 'ignored', reason?: PictureAskReason): void => {
+    journal('v2.picture_ask', {
+      session: session.id, turn_id: dto.turn_ref, outcome, ...(reason !== undefined ? { reason } : {}),
+      chars: Array.from(dto.payload.query).length,
+    });
+  };
+  if (session.auth?.kind !== 'device') return journalAsk('ignored', 'not_paired');
+  if (!socketHasCap(socket, 'picture_ask')) return journalAsk('ignored', 'no_cap');
+  if (!pictureAskBucket.take(session.id)) return journalAsk('ignored', 'rate_limited');
+  if (session.stage !== 'capturing' || session.turnRef === undefined) return journalAsk('ignored', 'no_turn');
+  if (dto.turn_ref !== session.turnRef) return journalAsk('ignored', 'stale_turn');
+  const outcome = await startLocalPictureAsk(
+    { getDb: deps.getDb, deviceSessions: deps.deviceSessions }, session, dto.turn_ref, dto.payload.query,
+  );
+  journalAsk(outcome.accepted ? 'accepted' : 'ignored', outcome.accepted ? undefined : outcome.reason);
+}
+
 export async function handleCancel(ctx: ControlContext): Promise<void> {
   const { deps, socket, session } = ctx;
   if (session.stage === 'await_hello') return sendError(socket, session, 'STATE_VIOLATION');
@@ -332,6 +409,8 @@ export async function handleCancel(ctx: ControlContext): Promise<void> {
     await inFlight;
     return;
   }
+  // A cancel during capture has no turn abort yet: a picture ask started on the partials stops here.
+  endPictureSpeculation(session, session.turnRef, true);
   resetSession(deps, session);
 }
 
@@ -349,26 +428,64 @@ function healthFields(payload: DeviceStatePayload): Partial<Record<'rssi_dbm' | 
   return Object.keys(fields).length > 0 ? fields : undefined;
 }
 
+type ReportedOs = Partial<Pick<DeviceStatePayload, (typeof REPORTED_OS_KEYS)[number]>>;
+
+/** The Bob OS keys of a report, only from a socket whose hello caps list 'os_settings'. */
+function reportedOs(socket: WebSocket, payload: DeviceStatePayload): ReportedOs {
+  if (!socketHasCap(socket, 'os_settings')) return {};
+  const os: Record<string, unknown> = {};
+  for (const key of REPORTED_OS_KEYS) if (payload[key] !== undefined) os[key] = payload[key];
+  return os as ReportedOs;
+}
+
+/** The Bob OS keys the session already holds (reported earlier or seeded at hello): a report without a key keeps it. */
+function keptOs(socket: WebSocket, state: SessionDto['deviceState']): ReportedOs {
+  if (!socketHasCap(socket, 'os_settings') || state === undefined) return {};
+  const os: Record<string, unknown> = {};
+  for (const key of REPORTED_OS_KEYS) if (state[key] !== undefined) os[key] = state[key];
+  return os as ReportedOs;
+}
+
+/** Whether a Bob OS box (cap 'os_settings') reports a guest at it: live on the session only, never a stored setting.
+ *  Once it has said a guest is there, only an explicit false ends the visit: a report without the key keeps it. */
+function reportedGuest(socket: WebSocket, payload: DeviceStatePayload, wasGuest: boolean): { guest?: boolean } {
+  if (!socketHasCap(socket, 'os_settings')) return {};
+  if (payload.guest !== undefined) return { guest: payload.guest };
+  return wasGuest ? { guest: true } : {};
+}
+
+/** Whether a Bob OS box (cap 'os_settings') reports its camera held off: live on the session only, never stored. */
+function reportedCamera(socket: WebSocket, payload: DeviceStatePayload): { camera_off?: boolean } {
+  return socketHasCap(socket, 'os_settings') && payload.camera_off !== undefined ? { camera_off: payload.camera_off } : {};
+}
+
+/** The reported Bob OS keys as journal fields: the DND end time only as whether one is set (`dnd_timer`). */
+function osJournalFields(os: ReportedOs): Record<string, string | boolean | undefined> {
+  const { dnd_until: dndUntil, ...rest } = os;
+  return dndUntil === undefined ? rest : { ...rest, dnd_timer: dndUntil !== null };
+}
+
 /** Stores a paired device's reported settings. They are the truth unless a web
  *  change is pending; then a matching report clears it, the session's first
  *  differing report gets one re-push (it may predate the push sent after
  *  welcome), and any later differing report wins, so a clamped value never sticks. */
 async function syncReportedSettings(
-  ctx: ControlContext, userId: string, deviceId: string, payload: DeviceStatePayload, ring: RingKeys, firstReport: boolean,
+  ctx: ControlContext, userId: string, deviceId: string, payload: DeviceStatePayload, ring: RingKeys, os: ReportedOs, firstReport: boolean,
 ): Promise<void> {
   const { deps, socket, session } = ctx;
   const { volume, muted, mode, dnd, wake_word: wakeWord } = payload;
   const wake = wakeWord !== undefined ? { wake_word: wakeWord } : {};
   try {
     const db = await deps.getDb();
-    const result = await setDeviceSettings(db, userId, deviceId, { volume, muted, mode, dnd, ...ring, ...wake }, { keepPending: firstReport });
+    const result = await setDeviceSettings(db, userId, deviceId, { volume, muted, mode, dnd, ...ring, ...wake, ...os }, { keepPending: firstReport });
     if (result.outcome === 'synced') {
       const pushedAt = session.settingsPushedAt;
       journal('v2.device_settings_synced', {
         session: session.id, direction: 'to_device', ...(pushedAt !== undefined ? { ack_ms: Date.now() - pushedAt } : {}),
       });
     } else if (result.outcome === 'kept_pending') {
-      deps.deviceSessions.pushDeviceControl(socket, session, forFirmware(result.settings, result.ringReported, result.wakeWordPending));
+      // The one re-push carries only what is still pending, never the whole stored set.
+      deps.deviceSessions.pushDeviceControl(socket, session, pendingOnly(forFirmware(result.settings, result.ringReported, result.wakeWordPending, result.os), result.pendingKeys));
     } else if (result.outcome === 'device_override') {
       journal('v2.device_settings_synced', { session: session.id, direction: 'device_override' });
     } else if (firstReport) {
@@ -393,13 +510,25 @@ export async function handleDeviceState(ctx: ControlContext, dto: Extract<Client
   // it, and persisted per device (legacy sessions have none).
   if (session.stage === 'await_hello') return sendError(socket, session, 'STATE_VIOLATION');
   const wasDnd = session.deviceState?.dnd === true;
+  const wasGuest = session.deviceState?.guest === true;
+  // What the announcements read until now: a guest, or a Bob OS box that had not said yet.
+  const wasHeld = guestAtBox(session, socketHasCap(socket, 'os_settings'));
   const { volume, muted, mode, dnd, ring_seconds, ring_sound, wake_word, battery_pct, charging, fw_version } = dto.payload;
   // Older firmware reports no ring keys and no wake word.
   const ring: RingKeys = ring_seconds !== undefined && ring_sound !== undefined ? { ring_seconds, ring_sound } : {};
   const wake = wake_word !== undefined ? { wake_word } : {};
-  session.deviceState = { volume, muted, mode, dnd, ...ring, ...wake, battery_pct, charging, fw_version };
+  // A Bob OS box also reports mic off, silent, its DND end and its personality (the turn reads silent and personality).
+  const os = reportedOs(socket, dto.payload);
+  // And whether a guest is at it: the turn (turn/guest.ts) and the announcements read it.
+  const guest = reportedGuest(socket, dto.payload, wasGuest);
+  const isGuest = guest.guest === true;
+  // And whether its camera is held off: the turn then offers no selfie.
+  const camera = reportedCamera(socket, dto.payload);
+  session.deviceState = { volume, muted, mode, dnd, ...ring, ...wake, ...keptOs(socket, session.deviceState), ...os, ...guest, ...camera, battery_pct, charging, fw_version };
+  // A guest's chat starts empty and goes with the guest.
+  if (wasGuest !== isGuest) session.guestMessages = undefined;
   const health = healthFields(dto.payload);
-  deviceJournal('v2.device_state', { session: session.id, volume, muted, mode, dnd, ...ring, ...wake, ...health });
+  deviceJournal('v2.device_state', { session: session.id, volume, muted, mode, dnd, ...ring, ...wake, ...osJournalFields(os), ...guest, ...camera, ...health });
   const userId = sessionUserId(session);
   if (health !== undefined) {
     const metadata = Object.fromEntries(Object.entries(health).map(([key, value]) => [key, String(value)]));
@@ -409,11 +538,11 @@ export async function handleDeviceState(ctx: ControlContext, dto: Extract<Client
   const firstReport = session.settingsReported !== true;
   session.settingsReported = true;
   if (userId !== undefined && auth?.kind === 'device') {
-    await syncReportedSettings(ctx, userId, auth.deviceId, dto.payload, ring, firstReport);
+    await syncReportedSettings(ctx, userId, auth.deviceId, dto.payload, ring, os, firstReport);
     getAccountEvents().publish(userId, { type: 'device.changed', device_id: auth.deviceId });
   }
-  // Leaving DND delivers what it held (a no-op unless ready).
-  if (wasDnd && !dnd) deps.deviceSessions.flushPending(session);
+  // Leaving DND, a guest leaving, or a Bob OS box's first report with no guest delivers what was held (a no-op unless ready).
+  if ((wasDnd && !dnd) || (wasHeld && !isGuest)) deps.deviceSessions.flushPending(session);
 }
 
 // Weak ownership follows socket lifetime; no global device-id registry grows.
@@ -444,6 +573,23 @@ export async function handleDeviceLog(ctx: ControlContext, dto: Extract<ClientCo
       device_event: event, uptime_ms, heap_free, heap_largest,
     });
   });
+}
+
+/** Keeps the device's latest navigation catalog, in any paired stage (a pin can change while Bob speaks). The
+ *  journal gets its size only, never a label or phrase. */
+export function handleUiCatalog(ctx: ControlContext, dto: Extract<ClientControlDto, { type: 'ui_catalog' }>): void {
+  const { socket, session } = ctx;
+  if (session.stage === 'await_hello') return sendError(socket, session, 'STATE_VIOLATION');
+  session.uiCatalog = dto.payload.targets;
+  journal('v2.ui_catalog', { session: session.id, targets: dto.payload.targets.length });
+}
+
+/** The box's answer to a `ui` command, handed to the device_ui call waiting for that target. Only from a socket whose
+ *  hello listed cap 'ui_result'; an unmatched one is ignored. The journal never carries its line. */
+export function handleUiResult(ctx: ControlContext, dto: Extract<ClientControlDto, { type: 'ui_result' }>): void {
+  const { socket, session } = ctx;
+  const matched = socketHasCap(socket, 'ui_result') && settleUiResult(session, dto.payload);
+  journal('v2.ui_result', { session: session.id, ok: dto.payload.ok, matched });
 }
 
 export async function handleAnnounceAck(ctx: ControlContext, dto: Extract<ClientControlDto, { type: 'announce_ack' }>): Promise<void> {

@@ -1,7 +1,7 @@
 // Race regression: account erasure vs Marketing installation admission (MARKETING-ERASURE-1396).
 // Both sides take the owner advisory lock (salt 1225). Ordering is fixed by barriers, never by timing: pauseAfter()
-// parks a transaction right after one statement completes, and a queued side is proven by its backend waiting on the
-// advisory lock in pg_stat_activity. Synthetic inputs only; no content is logged.
+// parks a transaction right after one statement completes, and a queued side is proven by its ungranted advisory lock
+// request in pg_locks. Synthetic inputs only; no content is logged.
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { changeMarketingLifecycle, installMarketingPackage, selectMarketingInstallation } from '../../src/bob-apps/marketing-install.ts';
@@ -52,11 +52,13 @@ function observe<T>(work: Promise<T>): { done: () => boolean; outcome: Promise<S
 
 const databaseUrl = () => adminDatabaseUrl((pg as unknown as { databaseName: string }).databaseName);
 
-/** Backends of this database parked on the owner advisory lock (pg_stat_activity). */
+/** Advisory lock requests of this database still waiting (pg_locks, granted = false). Read from the lock manager, not
+ *  pg_stat_activity: a waiter's wait_event is cleared each time its latch wakes it (every DROP DATABASE elsewhere in the
+ *  cluster signals all backends), and on a busy runner it can be descheduled right there, reading as not queued. */
 async function queuedOnAdvisoryLock(): Promise<number> {
   return withAdmin(await databaseUrl(), async (sql) => {
-    const rows = await sql<{ n: number }[]>`select count(*)::int as n from pg_stat_activity
-      where datname = current_database() and wait_event_type = 'Lock' and wait_event = 'advisory'`;
+    const rows = await sql<{ n: number }[]>`select count(*)::int as n from pg_locks
+      where locktype = 'advisory' and not granted and database = (select oid from pg_database where datname = current_database())`;
     return rows[0]?.n ?? 0;
   });
 }

@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { UIMessage } from 'ai';
 import { AppShellMobileContext } from '@astryxdesign/core/AppShell';
@@ -38,6 +38,12 @@ const question: UIMessage = { id: 'u1', role: 'user', parts: [{ type: 'text', te
 
 const isDisabled = (element: HTMLElement): boolean =>
   element.hasAttribute('disabled') || element.getAttribute('aria-disabled') === 'true';
+
+// jsdom has no modal <dialog>; the Astryx bottom sheet and lightbox call showModal() on open.
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement): void { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement): void { this.removeAttribute('open'); };
+});
 
 afterEach(() => {
   cleanup();
@@ -161,10 +167,50 @@ describe('attachments on a user message', () => {
     expect(screen.getByText('what is this')).toBeTruthy();
   });
 
+  it("opens the reader's image full size from its thumbnail", async () => {
+    const user = userEvent.setup();
+    render(<Harness message={sent([{ type: 'text', text: 'what is this' }, catPng])} />);
+    await user.click(screen.getByRole('button', { name: /cat\.png/ }));
+    const viewer = await screen.findByRole('dialog');
+    expect(within(viewer).getByRole('img', { name: 'cat.png' }).getAttribute('src')).toBe(catPng.url);
+  });
+
   it('shows a non-image file as its filename', () => {
     render(<Harness message={sent([notes])} />);
     expect(screen.getByText('notes.pdf')).toBeTruthy();
     expect(screen.queryByRole('img')).toBeNull();
+  });
+});
+
+describe('a photo on a reply', () => {
+  const selfie = {
+    type: 'file',
+    mediaType: 'image/jpeg',
+    filename: 'bob-selfie.jpg',
+    url: 'data:image/jpeg;base64,/9j/4AAQ',
+  } as const;
+
+  it("shows Bob's caption, then the photo as the same thumbnail a reader's attachment gets", () => {
+    render(<Harness message={assistant([{ type: 'text', text: "Here's our selfie!" }, selfie])} />);
+    const caption = screen.getByText("Here's our selfie!");
+    const photo = screen.getByRole('img', { name: 'bob-selfie.jpg' });
+    expect(photo.getAttribute('src')).toBe(selfie.url);
+    expect(caption.compareDocumentPosition(photo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('offers Copy but no Regenerate, which would bury the photo behind a written version', () => {
+    render(<Harness message={assistant([{ type: 'text', text: "Here's our selfie!" }, selfie])} onRegenerate={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Copy response' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Regenerate reply' })).toBeNull();
+  });
+
+  it('opens the photo full size from its thumbnail', async () => {
+    const user = userEvent.setup();
+    render(<Harness message={assistant([{ type: 'text', text: "Here's our selfie!" }, selfie])} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /bob-selfie\.jpg/ }));
+    const viewer = await screen.findByRole('dialog');
+    expect(within(viewer).getByRole('img', { name: 'bob-selfie.jpg' }).getAttribute('src')).toBe(selfie.url);
   });
 });
 
@@ -467,11 +513,6 @@ describe('avatar gutter', () => {
 
 describe('message actions on a phone', () => {
   const shell = { isMobile: true, isMobileNavOpen: false, toggleMobileNav() {}, openMobileNav() {}, closeMobileNav() {}, isMobileNavEnabled: false, hasAutoToggle: true };
-  // jsdom has no modal <dialog>; the Astryx bottom sheet calls showModal() on open.
-  beforeEach(() => {
-    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement): void { this.setAttribute('open', ''); };
-    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement): void { this.removeAttribute('open'); };
-  });
   const onPhone = (ui: ReactElement): ReactElement => (
     <AppShellMobileContext value={shell}>{ui}</AppShellMobileContext>
   );
@@ -482,6 +523,14 @@ describe('message actions on a phone', () => {
     fireEvent.contextMenu(screen.getByText('Plan my week'));
     expect(await screen.findByRole('button', { name: /Edit/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Delete from here/ })).toBeTruthy();
+  });
+
+  it("offers Copy but no Regenerate from a photo reply's menu", async () => {
+    const photo = { type: 'file', mediaType: 'image/jpeg', filename: 'bob-selfie.jpg', url: 'data:image/jpeg;base64,/9j/4AAQ' } as const;
+    render(onPhone(<Harness message={assistant([{ type: 'text', text: "Here's our selfie!" }, photo])} showMoreActions onRegenerate={vi.fn()} />));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'More actions' }));
+    expect(await screen.findByRole('menuitem', { name: /Copy/ })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: /Regenerate/ })).toBeNull();
   });
 
   it('hides copy and regenerate under a reply and offers them from its menu', async () => {

@@ -16,7 +16,7 @@ import {
 } from '../../src/devices/device-auth.ts';
 import { createSession, resetPairRequestBucket, type DeviceSession } from '../../src/voice/session-handlers.ts';
 import { handleControl } from '../../src/voice/session.ts';
-import { deny } from '../../src/devices/pairing-service.ts';
+import { approve, deny } from '../../src/devices/pairing-service.ts';
 import { V2_VERSION, type ClientControlDto } from '../../src/voice/protocol.ts';
 import { setJournalSink } from '../../src/platform/logger.ts';
 import { closeDb, setSharedDb, type Db } from '../../src/platform/db/db.ts';
@@ -95,10 +95,12 @@ function lastSent(socket: FakeSocket): unknown {
 async function unpairedReadySession(
   reason: 'none' | 'unknown' | 'revoked' = 'none',
   ip = '203.0.113.1',
+  caps?: string[],
 ): Promise<{ socket: FakeSocket; session: DeviceSession }> {
   const socket = makeSocket(ip);
   const session = createSession({ kind: 'unpaired', reason });
-  await handleControl(appDeps, socket as unknown as WebSocket, session, control('hello', { payload: { format_id: 1 } }), vi.fn());
+  const hello = caps === undefined ? { format_id: 1 } : { format_id: 1, caps };
+  await handleControl(appDeps, socket as unknown as WebSocket, session, control('hello', { payload: hello }), vi.fn());
   socket.send.mockClear();
   return { socket, session };
 }
@@ -270,6 +272,58 @@ describe('unpaired session behaviour', () => {
     ]);
     expect(sent[0]!.id).toMatch(/^pdnd_/);
     expect(sent.some((entry) => entry.type === 'pair_expired')).toBe(false);
+  });
+
+  describe('D-pair-1: a reconnect keeps a pending pairing', () => {
+    const pairRequest = (claim: string, resume?: string): ClientControlDto =>
+      control('pair_request', { payload: { model: 'Meta Portal Go', fw_version: '0.9.0', claim, ...(resume !== undefined ? { resume } : {}) } });
+    const sentOf = (socket: FakeSocket): Array<{ type: string; payload: Record<string, unknown> }> =>
+      socket.send.mock.calls.map((call) => JSON.parse(call[0] as string) as { type: string; payload: Record<string, unknown> });
+
+    it('a pair_resume client resuming a pending pairing gets pair_resumed, no new code, and approval reaches the new socket', async () => {
+      const claim = randomBytes(16).toString('hex');
+      const first = await unpairedReadySession('none', '203.0.113.21', ['pair_resume']);
+      await handleControl(appDeps, first.socket as unknown as WebSocket, first.session, pairRequest(claim), vi.fn());
+      const code = lastSent(first.socket) as { type: string; payload: { pairing_id: string } };
+      expect(code.type).toBe('pair_code');
+      const pairingId = code.payload.pairing_id;
+
+      // The socket reopens (e.g. after Wi-Fi settings) and replays the stored pairing id.
+      const second = await unpairedReadySession('none', '203.0.113.21', ['pair_resume']);
+      await handleControl(appDeps, second.socket as unknown as WebSocket, second.session, pairRequest(claim, pairingId), vi.fn());
+      const sent = sentOf(second.socket);
+      expect(sent.map((entry) => entry.type)).toEqual(['pair_resumed']);
+      expect(sent[0]!.payload.pairing_id).toBe(pairingId);
+      expect(Date.parse(sent[0]!.payload.expires_at as string)).toBeGreaterThan(Date.now());
+      expect(second.session.pairingId).toBe(pairingId);
+
+      // The old code still approves, and the token reaches the re-attached socket.
+      second.socket.send.mockClear();
+      first.socket.send.mockClear();
+      const deviceId = await approve(db, account.userId, pairingId, 'Portal');
+      expect(sentOf(second.socket)).toEqual([expect.objectContaining({ type: 'paired', payload: expect.objectContaining({ device_id: deviceId, name: 'Portal' }) })]);
+      expect(first.socket.send).not.toHaveBeenCalled();
+    });
+
+    it('a client without the cap, an unknown pairing, or a claim mismatch gets a fresh code', async () => {
+      const claim = randomBytes(16).toString('hex');
+      const first = await unpairedReadySession('none', '203.0.113.22', ['pair_resume']);
+      await handleControl(appDeps, first.socket as unknown as WebSocket, first.session, pairRequest(claim), vi.fn());
+      const pairingId = (lastSent(first.socket) as { payload: { pairing_id: string } }).payload.pairing_id;
+
+      const cases: Array<{ caps?: string[]; claim: string; resume: string }> = [
+        { claim, resume: pairingId }, // no caps (Cardputer): unchanged behaviour
+        { caps: ['pair_resume'], claim: randomBytes(16).toString('hex'), resume: pairingId }, // claim mismatch
+        { caps: ['pair_resume'], claim, resume: randomUUID() }, // unknown pairing
+      ];
+      for (const entry of cases) {
+        const next = await unpairedReadySession('none', '203.0.113.22', entry.caps);
+        await handleControl(appDeps, next.socket as unknown as WebSocket, next.session, pairRequest(entry.claim, entry.resume), vi.fn());
+        const reply = lastSent(next.socket) as { type: string; payload: { pairing_id: string } };
+        expect(reply.type).toBe('pair_code');
+        expect(reply.payload.pairing_id).not.toBe(pairingId);
+      }
+    });
   });
 
 });

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { asSchema } from 'ai';
 import { assistantTools, createDeviceTools, createMemoryTools, createProductivityTools, createSpaceMemberTools, createTimerTools, createVoiceTools } from '@bob/ai';
 import { loadFixtures, toolCaseSchema, type ToolCase } from '../../ai/evals/fixtures.ts';
-import { buildToolEvalAgent, toolEvalRegistry, toolEvalTools } from '../../ai/evals/tool-agent.ts';
+import { boxCatalog, buildToolEvalAgent, toolEvalRegistry, toolEvalTools } from '../../ai/evals/tool-agent.ts';
 
 /** A callback bag whose every method resolves to an empty object; only tool names are read. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -82,17 +82,37 @@ describe('tool-selection eval (offline)', () => {
   });
 
   it('names only real tools in expected', () => {
-    const unknown = fixtures.flatMap((f) => f.expected).filter((name) => !registry.includes(name));
+    const boxRegistry = toolEvalRegistry(boxCatalog());
+    const unknown = fixtures.flatMap((f) => f.expected.filter((name) => !(f.box ? boxRegistry : registry).includes(name)));
     expect(unknown).toEqual([]);
+  });
+
+  it('runs a box fixture on a Bob box: photo_folder and device_ui over its catalog, never set_volume or set_mode beside it', () => {
+    expect(fixtures.some((f) => f.box === true && f.expected.includes('device_ui'))).toBe(true);
+    const onBox = Object.keys(toolsOf(buildToolEvalAgent({ uiTargets: boxCatalog() })));
+    expect(onBox).toEqual([...registry.filter((name) => name !== 'set_volume' && name !== 'set_mode'), 'photo_folder', 'device_ui']);
+  });
+
+  it('leaves out only real tools, never one the fixture expects, and the agent then lacks it', () => {
+    const leftOut = fixtures.filter((f) => f.without !== undefined);
+    expect(leftOut.length).toBeGreaterThan(0);
+    for (const fixture of leftOut) {
+      for (const name of fixture.without ?? []) {
+        expect(registry, fixture.input).toContain(name);
+        expect(fixture.expected, fixture.input).not.toContain(name);
+      }
+    }
+    expect(Object.keys(toolsOf(buildToolEvalAgent({ without: ['take_selfie'] })))).toEqual(registry.filter((name) => name !== 'take_selfie'));
   });
 
   it('names only real tools and parameters in args', async () => {
     const tools = toolEvalTools();
+    const boxTools = toolEvalTools(boxCatalog());
     expect(await parameterNames(tools.set_timer?.inputSchema)).toContain('duration');
     const problems: string[] = [];
     for (const fixture of fixtures) {
       for (const [toolName, params] of Object.entries(fixture.args ?? {})) {
-        const found = tools[toolName];
+        const found = (fixture.box ? boxTools : tools)[toolName];
         if (found === undefined) {
           problems.push(`${fixture.input}: unknown tool ${toolName}`);
           continue;

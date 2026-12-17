@@ -62,6 +62,8 @@ export type NewMemory = {
   embedding?: MemoryEmbedding | null;
   /** Omitted or null means the owner's private space. */
   spaceId?: string | null;
+  /** The write path that made the row (bob.memories.origin); omitted is null. */
+  origin?: MemoryWritePath;
 };
 
 type ExtractionAddOp = {
@@ -116,7 +118,7 @@ export type ExtractionSource = {
   spaceId?: string | null;
 };
 
-type MemoryWritePath = 'remember' | 'extract' | 'manual';
+export type MemoryWritePath = 'remember' | 'extract' | 'manual';
 
 /** What stopped a duplicate: nothing, the findDuplicate check, the unique
  *  index when a write raced past the check, or the memory judge (a paraphrase

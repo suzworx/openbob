@@ -44,7 +44,7 @@ describe('capSpeechInput', () => {
 describe('agent instructions', () => {
   it('pins the reply language so a misheard transcript cannot flip it', () => {
     expect(BOB_AGENT_INSTRUCTIONS).toMatch(/English/);
-    expect(BOB_AGENT_INSTRUCTIONS).toMatch(/do not switch languages/i);
+    expect(BOB_AGENT_INSTRUCTIONS).toMatch(/Reply in English unless the user clearly and deliberately speaks another language;[^\n]*do not switch on weak evidence/i);
   });
 
   it('defaults to short replies while allowing requested or necessary detail', () => {

@@ -102,6 +102,17 @@ TEST_CASE("announce: a reminder chime with a body") {
   CHECK(std::string(out.body) == "Collection is \"early\" tomorrow");
 }
 
+// urgent and baby (E-11.1-a) are box-only kinds: the Cardputer drops an announce whose
+// kind parseAnnounceKind does not know, so the server may send them to any device.
+TEST_CASE("announce: an unknown kind is ignored") {
+  for (const char* kind : {"urgent", "baby"}) {
+    bob::Announcement out;
+    const String text = String("{\"v\":1,\"type\":\"announce\",\"id\":\"ann_1\",\"payload\":{\"announce_id\":\"rm_0123456789abcdef\",\"kind\":\"") +
+        kind + "\",\"title\":\"Medicine\",\"body\":\"\",\"ring\":false,\"expires_at\":1790000000000}}";
+    CHECK_FALSE(bob::parseAnnounce(text, out));
+  }
+}
+
 TEST_CASE("device_control: a single field sets only that field") {
   bob::DeviceControl out;
   REQUIRE(bob::parseDeviceControl(fixture("device_control_volume"), out));

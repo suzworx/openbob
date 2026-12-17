@@ -13,8 +13,11 @@ import {
   adminDatabaseUrl,
   createMigratedDb,
   databaseExists,
+  dropStale,
+  holdTemplateInUse,
   migrationHash,
   publishTemplate,
+  staleTestDatabases,
   withAdmin,
   type PgTestDb,
   type TestDb,
@@ -50,6 +53,59 @@ describe('migrationHash', () => {
   });
 });
 
+describe('staleTestDatabases', () => {
+  const current = 'bob_tmpl_0123456789abcdef';
+  const now = Date.UTC(2026, 11, 1, 12, 0, 0);
+  const live = (pid: number): boolean => pid === 111;
+
+  it('picks stale templates, abandoned builds, dead specs and old HIL databases, never the current template or non-scratch', () => {
+    const names = [
+      'postgres', 'template0', 'template1', 'bob', 'bob_dev', 'other_app', current, `${current}_build`,
+      'bob_tmpl_aaaaaaaaaaaaaaaa', 'bob_tmpl_bbbbbbbbbbbbbbbb_build',
+      'bob_tmplspec_111_abcdef012345', 'bob_tmplspec_111_abcdef012345_build',
+      'bob_tmplspec_222_abcdef012345', 'bob_tmplspec_abcdef012345',
+      'bob_hil_20261129_082431_3e28', 'bob_hil_20261201_082431_3e28', 'bob_hil_manual',
+      'bob_test_111_abc', 'bob_test_222_abc',
+    ];
+    expect(staleTestDatabases(names, live, { current, now })).toEqual([
+      { name: `${current}_build`, force: true, lock: { kind: 'build', name: current } },
+      { name: 'bob_tmpl_aaaaaaaaaaaaaaaa', force: false, lock: { kind: 'in-use', name: 'bob_tmpl_aaaaaaaaaaaaaaaa' } },
+      { name: 'bob_tmpl_bbbbbbbbbbbbbbbb_build', force: true, lock: { kind: 'build', name: 'bob_tmpl_bbbbbbbbbbbbbbbb' } },
+      { name: 'bob_tmplspec_222_abcdef012345', force: true },
+      { name: 'bob_tmplspec_abcdef012345', force: false },
+      { name: 'bob_hil_20261129_082431_3e28', force: false },
+      { name: 'bob_test_222_abc', force: true },
+    ]);
+  });
+
+  it('drops no template or build without knowing the current one', () => {
+    expect(staleTestDatabases(['bob_tmpl_aaaaaaaaaaaaaaaa', `${current}_build`], live, { now })).toEqual([]);
+  });
+});
+
+describe('dropStale', () => {
+  it('keeps a template another run holds in use, and drops it once released', async () => {
+    const adminUrl = await adminDatabaseUrl('postgres');
+    const name = `bob_tmpl_lockspec_${process.pid}_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    const stale = { name, force: false, lock: { kind: 'in-use' as const, name } };
+    // Held before the database exists, so a parallel run's sweep never sees it unguarded.
+    const release = await holdTemplateInUse(name, adminUrl);
+    try {
+      await withAdmin(adminUrl, (admin) => admin.unsafe(`create database "${name}"`));
+      expect(await withAdmin(adminUrl, (admin) => dropStale(admin, stale))).toBe(false);
+      expect(await databaseExists(name)).toBe(true);
+    } finally {
+      await release();
+    }
+    try {
+      expect(await withAdmin(adminUrl, (admin) => dropStale(admin, stale))).toBe(true);
+      expect(await databaseExists(name)).toBe(false);
+    } finally {
+      await withAdmin(adminUrl, (admin) => admin.unsafe(`drop database if exists "${name}" with (force)`));
+    }
+  });
+});
+
 describe('publishTemplate', () => {
   const names: string[] = [];
   let adminUrl: string;
@@ -66,7 +122,8 @@ describe('publishTemplate', () => {
 
   async function freshName(): Promise<string> {
     adminUrl ??= await adminDatabaseUrl('postgres');
-    const name = `bob_tmplspec_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    // The pid lets the sweep (staleTestDatabases) keep a live run's spec database.
+    const name = `bob_tmplspec_${process.pid}_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
     names.push(name);
     return name;
   }
@@ -123,11 +180,11 @@ describe('createMigratedDb', () => {
   const regclass = async (db: TestDb, name: string): Promise<string | null> =>
     (await db.query<{ t: string | null }>('select to_regclass($1)::text as t', [name])).rows[0]!.t;
 
-  it('stops the history before a file, as one postgres session that may set any role, and close() drops it', async () => {
+  it('stops the history before a file, as one postgres session that may set any role, and close() releases it to the sweep', async () => {
     const db = await createMigratedDb({ before: MEMORY_INIT });
     const { databaseName } = db as PgTestDb;
     try {
-      // The pattern dropLeftoverTestDbs sweeps once its pid is gone.
+      // The pattern the sweep (staleTestDatabases) drops once its pid is gone.
       expect(databaseName).toMatch(/^bob_test_\d+_[0-9a-f]{12}$/);
       expect(await regclass(db, 'bob.conversations')).toBe('bob.conversations');
       expect(await regclass(db, 'bob.memories')).toBeNull();
@@ -141,7 +198,8 @@ describe('createMigratedDb', () => {
     } finally {
       await db.close();
     }
-    expect(await databaseExists(databaseName)).toBe(false);
+    // close() ends the session only: the main-process sweep drops it after this process exits.
+    expect(await databaseExists(databaseName)).toBe(true);
   }, 60_000);
 
   it('runs a seed just before its file, honours skip, and applies the vector migrations', async () => {

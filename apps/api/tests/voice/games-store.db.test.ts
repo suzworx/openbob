@@ -85,4 +85,15 @@ describe.skipIf(!stackUp)('games RLS isolation on the local stack', () => {
       .rejects.toThrow(/row-level security/);
     expect(await store.gameUsageToday(db, a, { timeZone: 'UTC' })).toBe(600);
   });
+
+  // Last: it gives B a user_state row, which the "reads none" case above expects to be absent.
+  it("B's settings save writes only B's row; A's settings are unchanged (I-42.9-e)", async () => {
+    const before = await store.getGameSettings(db, a);
+    await store.upsertGameSettings(db, b, { allowedGames: ['pictionary'], maxBand: 'grown' });
+    const updated = await support.withUserRaw(pg, b, (tx) =>
+      tx.query(`UPDATE bob.user_state SET games_allowed_games = array['pictionary'] WHERE user_id = $1 RETURNING user_id`, [a]));
+    expect(updated.rows).toEqual([]);
+    expect(await store.getGameSettings(db, a)).toEqual(before);
+    expect(await store.getGameSettings(db, b)).toMatchObject({ allowedGames: ['pictionary'], maxBand: 'grown' });
+  });
 });

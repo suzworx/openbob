@@ -27,6 +27,7 @@ import { listDevices } from '../devices/store.ts';
 import { PairingNotFoundError, revokeDevice } from '../devices/pairing-store.ts';
 import type { createGoogleConnectionService } from '../integrations/google-connection-service.ts';
 import { type DeviceSessions } from '../voice/device-sessions.ts';
+import { controlRegistry } from '../devices/control/registry.ts';
 
 const journal = moduleJournal('account');
 
@@ -82,6 +83,7 @@ async function purgeAccount(
       if (!(error instanceof PairingNotFoundError)) throw error;
     }
     deviceSessions.closeDevice(device.id, 4003, 'revoked');
+    controlRegistry.closeDevice(device.id, 4003, 'revoked');
     devicesRevoked += 1;
   }
   journal('v2.account_deleted', {

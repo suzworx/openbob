@@ -10,6 +10,7 @@
  */
 import { getMemory } from '../memory/store.ts';
 import { createNote, getNote, type StoredNote } from '../notes/store.ts';
+import { forgetAmbientFeedsOf } from '../devices/ambient-cache.ts';
 import { createTask, type StoredTask } from '../tasks/store.ts';
 import { StoreError, StoreNotFoundError, withUser, type Db } from '../platform/db/db.ts';
 import { moduleJournal } from '../platform/logger.ts';
@@ -209,6 +210,8 @@ export async function promoteMemoryToTask(args: {
     });
     return created;
   });
+  // createTask ran inside this transaction, so its own forget fired before the commit: forget again after it.
+  forgetAmbientFeedsOf(userId);
   journal('v2.publication', { source_type: 'memory', published_type: 'task' });
   return task;
 }

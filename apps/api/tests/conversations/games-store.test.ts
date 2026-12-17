@@ -3,11 +3,11 @@
 // connected as bob_server, with every store call under withUser.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { StoreError, withUser, type Db } from '../../src/platform/db/db.ts';
-import { createConversation } from '../../src/conversations/store.ts';
+import { createConversation, getConversationStream } from '../../src/conversations/store.ts';
 import { eraseAccount } from '../../src/account/erasure-service.ts';
 import {
   addGameUsage, commitGame, createGameSession, currentGame, DEFAULT_GAME_SETTINGS, endGame, GameConflictError,
-  gameUsageToday, getGameSession, getGameSettings, pauseGame, resumeGame, upsertGameSettings,
+  gameUsageToday, getGameSession, getGameSettings, pauseGame, resumeGame, startPresetSession, streamParent, upsertGameSettings,
 } from '../../src/voice/games-store.ts';
 import { asDb, addAccount, closeTestDb, createTestDb, type TestDb } from '../support/test-db.ts';
 
@@ -113,6 +113,44 @@ describe('games store', () => {
     expect(await gameUsageToday(db, userId, { ...la, now: lateEvening })).toBe(420);
     expect(await gameUsageToday(db, userId, { now: lateEvening })).toBe(60); // no zone set: UTC Jan 2
     await expect(addGameUsage(db, userId, -1)).rejects.toBeInstanceOf(StoreError);
+  });
+
+  it('a preset start opens a child conversation of the parent, and its stream returns to the parent', async () => {
+    const { userId } = await addAccount(pg);
+    const parent = await createConversation(db, userId, 'Kitchen');
+    const started = await startPresetSession(db, userId, {
+      parentConversationId: parent.id, presetId: 'animal_riddles', title: 'Animal Riddles', game: 'animal_riddles', players, state: {},
+    }, T0);
+    if (started === null) throw new Error('expected a child');
+    const { session, childConversationId } = started;
+    expect(childConversationId).not.toBe(parent.id);
+    expect(session).toMatchObject({ conversationId: childConversationId, presetId: 'animal_riddles', status: 'active' });
+    expect(await getConversationStream(db, userId, childConversationId))
+      .toEqual({ parentConversationId: parent.id, presetId: 'animal_riddles' });
+    expect(await streamParent(db, userId, childConversationId)).toBe(parent.id);
+    expect(await streamParent(db, userId, parent.id)).toBeNull();
+    // The 24 h timeout ends the child's game; the stream still names its parent.
+    expect(await currentGame(db, userId, childConversationId, T0 + 24 * 60 * MIN)).toBeNull();
+    expect(await streamParent(db, userId, childConversationId)).toBe(parent.id);
+  });
+
+  it("another account cannot start a child under my conversation", async () => {
+    const g = await newGame();
+    const { userId: other } = await addAccount(pg);
+    await expect(startPresetSession(db, other, {
+      parentConversationId: g.conversationId, presetId: 'animal_riddles', title: 'Animal Riddles', game: 'animal_riddles', players, state: {},
+    }, T0)).resolves.toBeNull();
+    expect(await countRows(other, 'conversations')).toBe(0);
+    expect(await streamParent(db, other, g.conversationId)).toBeNull();
+  });
+
+  it('a bad session input leaves no orphan child conversation', async () => {
+    const { userId } = await addAccount(pg);
+    const parent = await createConversation(db, userId, 'Kitchen');
+    await expect(startPresetSession(db, userId, {
+      parentConversationId: parent.id, presetId: 'animal_riddles', title: 'Animal Riddles', game: 'animal_riddles', players, seed: -1, state: {},
+    }, T0)).rejects.toBeInstanceOf(StoreError);
+    expect(await countRows(userId, 'conversations')).toBe(1);
   });
 
   it('account erasure deletes sessions, settings and usage', async () => {
