@@ -119,7 +119,7 @@ Edge function secrets are listed in `.env.supabase.example`, and the firmware si
 
 | Variable | Template value | Secret | Notes |
 | --- | --- | --- | --- |
-| `BOB_FW_PUBKEYS` *(commented)* |  |  | OTA firmware (apps/api/src/firmware, docs/cardputer/ota-server.md). BOB_FW_PUBKEYS is a JSON object of key id to PEM public key, used to verify a release before it is ingested. These are PUBLIC keys: the files live in the repo at apps/cardputer/keys/*.pub.pem. Unset, no release can be ingested. POST /api/operator/firmware/ingest {"tag":"vX.Y.Z"} fetches the bundle from BOB_FW_GITHUB_REPO (default <owner>/<repo>); the token is optional and only lifts GitHub's anonymous rate limit. |
+| `BOB_FW_PUBKEYS` *(commented)* |  |  | OTA firmware (apps/api/src/firmware, docs/cardputer/ota-server.md). BOB_FW_PUBKEYS is a JSON object of key id to PEM public key, used to verify a release before it is ingested. These are PUBLIC keys: the files live in the repo at apps/cardputer/keys/*.pub.pem. Unset, no release can be ingested. POST /api/operator/firmware/ingest {"tag":"vX.Y.Z"} fetches the bundle from BOB_FW_GITHUB_REPO (default suzworx/openbob); the token is optional and only lifts GitHub's anonymous rate limit. |
 | `BOB_FW_GITHUB_REPO` *(commented)* |  |  |  |
 | `BOB_FW_GITHUB_TOKEN` *(commented)* |  | yes |  |
 
@@ -163,4 +163,13 @@ Edge function secrets are listed in `.env.supabase.example`, and the firmware si
 | Variable | Template value | Secret | Notes |
 | --- | --- | --- | --- |
 | `BOB_WEB_RELEASE` *(commented)* |  |  | Public frontend commit, normalized to seven characters for RUM/source maps. Vercel supplies VERCEL_GIT_COMMIT_SHA automatically; this explicit override wins. |
+
+## Other
+
+| Variable | Template value | Secret | Notes |
+| --- | --- | --- | --- |
+| `BOB_OTA_GITHUB_REPO` *(commented)* |  |  | Bob box (apps/android) OTA from GitHub Releases (apps/api/src/firmware/README.md). These are NOT BOB_FW_GITHUB_*: those ingest Cardputer firmware; these offer the Android box. Set all three for GitHub Releases; any one alone is 503 not_configured, never a silent fallback to Storage. The token is fine-grained with Contents: read on that one repository. BOB_PUBLIC_API_URL is the absolute API origin for the five-minute fallback link behind a proxy; without it the fallback validates and uses the request Host. |
+| `BOB_OTA_GITHUB_TAG` *(commented)* |  |  |  |
+| `GITHUB_RELEASES_TOKEN` *(commented)* |  | yes |  |
+| `BOB_PUBLIC_API_URL` *(commented)* |  |  |  |
 
