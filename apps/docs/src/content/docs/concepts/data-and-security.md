@@ -72,7 +72,7 @@ erDiagram
 | Caller | How it authenticates | Code |
 | --- | --- | --- |
 | Browser and iPhone app | Supabase Auth access token as `Authorization: Bearer …`, verified locally against the project's JWKS | `apps/api/src/account/auth.ts`, `platform/http/auth-guard.ts` |
-| Device | A per-device `olxd_` token minted by pairing, sent on the WebSocket upgrade | `apps/api/src/devices/device-auth.ts` |
+| Device | A per-device `bobd_` token minted by pairing, sent on the WebSocket upgrade | `apps/api/src/devices/device-auth.ts` |
 | Legacy device | A shared secret, only when `BOB_LEGACY_DEVICE_OWNER` is set | same |
 | Operator routes | An operator scope on the account, plus an active session | `apps/api/src/api-modules.ts` |
 

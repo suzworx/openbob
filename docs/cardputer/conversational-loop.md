@@ -223,7 +223,7 @@ A streaming Fish ASR is **(unverified / not found)**.
 
 ## 4. Q3: frameworks
 
-| Framework | What it gives | Fit for our TS server + OLX2 WebSocket | Adoption cost | Verdict: borrow what |
+| Framework | What it gives | Fit for our TS server + BOB2 WebSocket | Adoption cost | Verdict: borrow what |
 |---|---|---|---|---|
 | **Pipecat** (Python, 15.8k★) | Full pipeline, Silero, Smart Turn default stop strategy, interruptions, many STT/TTS plugins. `pipecat-esp32` client is WebRTC, tested on S3-BOX-3 / CoreS3 ([pipecat-esp32](https://github.com/pipecat-ai/pipecat-esp32)) | Poor: Python, own transports. We would rewrite `apps/api`'s turn pipeline or run a Python sidecar | High | **Borrow Smart Turn (ONNX) and the "VAD 0.2 s + turn model + 3 s fallback" strategy** |
 | **LiveKit Agents** (Python + Node `agents-js`) | Rooms/WebRTC, Silero + turn detector plugins, adaptive interruption, false-interruption resume, preemptive generation ([turns](https://docs.livekit.io/agents/build/turns/)). ESP32 SDK for S3/P4 with PSRAM ([ESP32 docs](https://docs.livekit.io/frontends/build/hardware/esp32/)) | Medium in theory (Node), poor in practice: needs a LiveKit server and WebRTC on the device, and the SDK expects PSRAM | High | **Borrow endpointing numbers (min 0.3–0.5 s, max 2.5–3 s) and the false-interruption pattern** |
@@ -236,7 +236,7 @@ A streaming Fish ASR is **(unverified / not found)**.
 | **Willow** (S3-BOX) | ESP-SR AFE (AEC/BSS/NS/VAD), WIS server ([willow](https://github.com/HeyWillow/willow)) | Hardware mismatch (needs S3-BOX with PSRAM) | n/a | Skip |
 | **Espressif ESP-SR** | AFE, WakeNet, VADNet, AEC | Full AFE needs PSRAM (739.7–1,238.5 KB) ([benchmark](https://docs.espressif.com/projects/esp-sr/en/latest/esp32s3/benchmark/README.html)) | Standalone AEC: see section 5 | Only standalone AEC is worth a spike |
 
-**Recommendation: do not adopt a framework.** Our transport (OLX2 over one WebSocket, paced PCM/MP3
+**Recommendation: do not adopt a framework.** Our transport (BOB2 over one WebSocket, paced PCM/MP3
 downlink, pairing, spaces) and our agent (Vercel AI SDK ToolLoopAgent, memory) are already built. None
 of these frameworks runs on a no-PSRAM ESP32-S3 with our protocol. Borrow three pieces: Smart Turn
 (model), HA's continue-conversation rule plus its preset numbers, and Xiaozhi's state transitions.

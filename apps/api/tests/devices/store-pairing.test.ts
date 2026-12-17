@@ -77,7 +77,7 @@ describe('store pairing (test database)', () => {
     expect(lookup!.requestedAt).toBeGreaterThan(0);
     expect(lookup!.expiresAt).toBeGreaterThan(lookup!.requestedAt);
     const deviceId = await approvePairing(db, accountA.userId, pairingId, 'Kitchen Card');
-    const tokenHash = sha256('olxd_happy');
+    const tokenHash = sha256('bobd_happy');
     expect(await claimPairing(db, pairingId, claimHash, tokenHash)).toEqual({
       deviceId,
       name: 'Kitchen Card',
@@ -94,8 +94,8 @@ describe('store pairing (test database)', () => {
   it('claim with a mismatched claim returns null and consumes nothing', async () => {
     const { pairingId, claimHash } = await issuePairingFor(db);
     const deviceId = await approvePairing(db, accountA.userId, pairingId);
-    expect(await claimPairing(db, pairingId, sha256('wrong-claim'), sha256('olxd_wrong'))).toBeNull();
-    expect((await claimPairing(db, pairingId, claimHash, sha256('olxd_right')))?.deviceId).toBe(
+    expect(await claimPairing(db, pairingId, sha256('wrong-claim'), sha256('bobd_wrong'))).toBeNull();
+    expect((await claimPairing(db, pairingId, claimHash, sha256('bobd_right')))?.deviceId).toBe(
       deviceId,
     );
   });
@@ -103,8 +103,8 @@ describe('store pairing (test database)', () => {
   it('re-claim before first authentication re-issues with a new token hash', async () => {
     const { pairingId, claimHash } = await issuePairingFor(db);
     await approvePairing(db, accountA.userId, pairingId);
-    const first = sha256('olxd_first');
-    const second = sha256('olxd_second');
+    const first = sha256('bobd_first');
+    const second = sha256('bobd_second');
     expect(await claimPairing(db, pairingId, claimHash, first)).not.toBeNull();
     expect(await claimPairing(db, pairingId, claimHash, second)).not.toBeNull();
     expect(await deviceForToken(db, first)).toBeNull();
@@ -114,10 +114,10 @@ describe('store pairing (test database)', () => {
   it('claim after first authentication (touchDevice) returns null', async () => {
     const { pairingId, claimHash } = await issuePairingFor(db);
     const deviceId = await approvePairing(db, accountA.userId, pairingId);
-    const tokenHash = sha256('olxd_once');
+    const tokenHash = sha256('bobd_once');
     await claimPairing(db, pairingId, claimHash, tokenHash);
     await touchDevice(db, deviceId);
-    expect(await claimPairing(db, pairingId, claimHash, sha256('olxd_twice'))).toBeNull();
+    expect(await claimPairing(db, pairingId, claimHash, sha256('bobd_twice'))).toBeNull();
     expect((await deviceForToken(db, tokenHash))?.deviceId).toBe(deviceId);
   });
 
@@ -154,7 +154,7 @@ describe('store pairing (test database)', () => {
     );
     // deny on a non-pending pairing is a silent no-op: A can still claim it.
     await denyPairing(db, accountB.userId, pairingId);
-    expect((await claimPairing(db, pairingId, claimHash, sha256('olxd_after_deny')))?.deviceId).toBe(
+    expect((await claimPairing(db, pairingId, claimHash, sha256('bobd_after_deny')))?.deviceId).toBe(
       deviceId,
     );
   });
@@ -162,7 +162,7 @@ describe('store pairing (test database)', () => {
   it('revokeDevice makes deviceForToken report revoked', async () => {
     const { pairingId, claimHash } = await issuePairingFor(db);
     const deviceId = await approvePairing(db, accountA.userId, pairingId);
-    const tokenHash = sha256('olxd_revokable');
+    const tokenHash = sha256('bobd_revokable');
     await claimPairing(db, pairingId, claimHash, tokenHash);
     await revokeDevice(db, accountA.userId, deviceId);
     const device = await deviceForToken(db, tokenHash);
@@ -214,7 +214,7 @@ describe.skipIf(!integrationUrl)('store pairing (postgres.js, local Supabase)', 
   it('issue → approve → claim → deviceForToken round-trips bytea on postgres.js', async () => {
     const { pairingId, claimHash } = await issuePairingFor(db);
     const deviceId = await approvePairing(db, accountA.userId, pairingId, 'PG Card');
-    const tokenHash = sha256('olxd_pg_integration');
+    const tokenHash = sha256('bobd_pg_integration');
     expect(await claimPairing(db, pairingId, claimHash, tokenHash)).toEqual({
       deviceId,
       name: 'PG Card',

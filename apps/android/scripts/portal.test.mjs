@@ -71,7 +71,7 @@ function withSnapshot(name, content, fn) {
   }
 }
 
-const SET_HOME = 'shell am broadcast --include-stopped-packages -n fun.openbob.box/.HomeAliasReceiver -a fun.openbob.box.action.SET_HOME --ez enabled';
+const SET_HOME = 'shell am broadcast --include-stopped-packages -n org.openbob.box/.HomeAliasReceiver -a org.openbob.box.action.SET_HOME --ez enabled';
 const QUERY_HOME = 'shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME';
 const PM_PACKAGE_STATE = /^shell pm (enable|disable|disable-user|default-state)\b/;
 
@@ -87,14 +87,14 @@ const STOCK_SETTINGS = [
 const ADB_UNSET = { ns: 'global', key: 'adb_allowed_connection_time', value: 'null' };
 const STOCK = { serial: 'S', takenAt: 't-stock', home: META_HOME, disabledBefore: ['com.facebook.alohaapps.devicesetup'],
   settings: [...STOCK_SETTINGS, ADB_UNSET], disabledByProvision: ['com.facebook.alohaapps.superframe'], grantedByProvision: GRANTS };
-const revokes = (perms) => perms.map((perm) => `shell pm revoke fun.openbob.box ${perm}`);
+const revokes = (perms) => perms.map((perm) => `shell pm revoke org.openbob.box ${perm}`);
 const REVOKES = revokes(GRANTS);
-const GRANT_CMDS = GRANTS.map((perm) => `shell pm grant fun.openbob.box ${perm}`);
+const GRANT_CMDS = GRANTS.map((perm) => `shell pm grant org.openbob.box ${perm}`);
 // What an older provision granted and recorded: READ_LOGS too, for a presence greeting since removed.
 const OLDER = { ...STOCK, grantedByProvision: ['android.permission.READ_LOGS', 'android.permission.WRITE_SECURE_SETTINGS'] };
 const OLDER_REVOKES = revokes(OLDER.grantedByProvision);
 
-const NEVER = ['fun.openbob.box', 'xyz.heybob.android', 'com.facebook.alohaapps.devicesetup', 'com.facebook.appverifier',
+const NEVER = ['org.openbob.box', 'xyz.heybob.android', 'com.facebook.alohaapps.devicesetup', 'com.facebook.appverifier',
   'com.facebook.alohaapps.launcher', 'com.facebook.alohaapps.settings', 'com.facebook.alohaservices.presence',
   'com.facebook.alohaservices.deviceadmin', 'com.facebook.portal.webview', 'com.android.settings', 'com.android.systemui', 'android'];
 // Disabled only behind --block-ota, and allowed by the guard by name.
@@ -118,22 +118,22 @@ describe('portal:provision --dry-run', () => {
   test('HIL: a stale standard Bob task never survives provisioning; Bob comes back through HOME', () => {
     const { commands } = dryRun(['provision', '--disable-meta-apps']);
     const at = (cmd) => commands.indexOf(cmd);
-    expect(at('shell am force-stop fun.openbob.box')).toBeGreaterThan(at(`shell cmd package set-home-activity ${HOME_ALIAS}`));
-    expect(commands.slice(-2)).toEqual(['shell am force-stop fun.openbob.box',
+    expect(at('shell am force-stop org.openbob.box')).toBeGreaterThan(at(`shell cmd package set-home-activity ${HOME_ALIAS}`));
+    expect(commands.slice(-2)).toEqual(['shell am force-stop org.openbob.box',
       'shell am start -a android.intent.action.MAIN -c android.intent.category.HOME']);
   });
 
   test('HIL: makes sure Bob may reopen himself after a crash, before the restart; restore leaves that grant', () => {
     // Row 27.1 adds two more Bob's-own grants before the restart: the install app-op and the DeviceIdle whitelist.
-    const grant = 'shell appops set fun.openbob.box SYSTEM_ALERT_WINDOW allow';
+    const grant = 'shell appops set org.openbob.box SYSTEM_ALERT_WINDOW allow';
     const { commands } = dryRun(['provision']);
     expect(commands.at(-5)).toBe(grant);
-    expect(commands.at(-4)).toBe('shell appops set fun.openbob.box REQUEST_INSTALL_PACKAGES allow');
-    expect(commands.at(-3)).toBe('shell dumpsys deviceidle whitelist +fun.openbob.box');
+    expect(commands.at(-4)).toBe('shell appops set org.openbob.box REQUEST_INSTALL_PACKAGES allow');
+    expect(commands.at(-3)).toBe('shell dumpsys deviceidle whitelist +org.openbob.box');
     // The overlay grant is Bob's own and restore leaves it; the overnight install's two are taken back.
     expect(dryRun(['restore']).commands.filter((c) => c.includes('appops')))
-      .toEqual(['shell appops set fun.openbob.box REQUEST_INSTALL_PACKAGES default']);
-    expect(dryRun(['restore']).commands).toContain('shell dumpsys deviceidle whitelist -fun.openbob.box');
+      .toEqual(['shell appops set org.openbob.box REQUEST_INSTALL_PACKAGES default']);
+    expect(dryRun(['restore']).commands).toContain('shell dumpsys deviceidle whitelist -org.openbob.box');
   });
 
   test('disables only the listed Meta consumer apps behind --disable-meta-apps', () => {
@@ -151,7 +151,7 @@ describe('portal:provision --dry-run', () => {
       for (const c of commands) {
         expect(c).not.toMatch(/uninstall|pm clear/);
         expect(c).not.toContain('xyz.heybob.android');
-        for (const pkg of untouched.filter((p) => p !== 'fun.openbob.box')) expect(c.split(' ')).not.toContain(pkg);
+        for (const pkg of untouched.filter((p) => p !== 'org.openbob.box')) expect(c.split(' ')).not.toContain(pkg);
       }
     }
   });
@@ -159,7 +159,7 @@ describe('portal:provision --dry-run', () => {
   test('review 1: grants Bob only WRITE_SECURE_SETTINGS, first, before anything else changes, and records it for restore', () => {
     const { status, stdout, commands } = dryRun(['provision', '--disable-meta-apps']);
     expect(status).toBe(0);
-    expect(commands.filter((c) => c.includes(' pm grant '))).toEqual(['shell pm grant fun.openbob.box android.permission.WRITE_SECURE_SETTINGS']);
+    expect(commands.filter((c) => c.includes(' pm grant '))).toEqual(['shell pm grant org.openbob.box android.permission.WRITE_SECURE_SETTINGS']);
     expect(commands.join('\n')).not.toContain('READ_LOGS');
     const first = commands.indexOf(GRANT_CMDS[0]);
     expect(first).toBe(commands.findLastIndex((c) => / (settings get|pm list packages) /.test(c)) + 1);
@@ -441,8 +441,8 @@ describe('portal:restore --dry-run', () => {
     const { status, commands } = dryRun(['restore']);
     expect(status).toBe(0);
     expect(commands).toEqual([`shell cmd package set-home-activity ${META_HOME}`, `${SET_HOME} false`, QUERY_HOME,
-      'shell appops set fun.openbob.box REQUEST_INSTALL_PACKAGES default',
-      'shell dumpsys deviceidle whitelist -fun.openbob.box',
+      'shell appops set org.openbob.box REQUEST_INSTALL_PACKAGES default',
+      'shell dumpsys deviceidle whitelist -org.openbob.box',
       'shell input keyevent KEYCODE_HOME']);
   });
 
@@ -456,8 +456,8 @@ describe('portal:restore --dry-run', () => {
         QUERY_HOME,
         // Revoked before the settings go back, so Bob can no longer turn the screensaver off again.
         ...REVOKES,
-        'shell appops set fun.openbob.box REQUEST_INSTALL_PACKAGES default',
-        'shell dumpsys deviceidle whitelist -fun.openbob.box',
+        'shell appops set org.openbob.box REQUEST_INSTALL_PACKAGES default',
+        'shell dumpsys deviceidle whitelist -org.openbob.box',
         'shell settings put secure screensaver_enabled 1',
         'shell settings delete global adb_allowed_connection_time',
         'shell pm default-state --user 0 com.facebook.alohaapps.superframe',
@@ -536,9 +536,9 @@ describe('provisionSteps and restoreSteps', () => {
   test('D24: restore removes only Bob\'s accessibility component, keeping Meta\'s TouchEventAccessibilityService', () => {
     const meta = 'com.facebook.alohaservices.presence/com.facebook.alohaservices.presence.TouchEventAccessibilityService';
     const other = 'com.example.other/com.example.other.Service';
-    expect(ACCESSIBILITY_COMPONENT).toBe('fun.openbob.box/fun.openbob.box.access.BobAccessibilityService');
+    expect(ACCESSIBILITY_COMPONENT).toBe('org.openbob.box/org.openbob.box.access.BobAccessibilityService');
     expect(withoutAccessibilityService(`${meta}:${ACCESSIBILITY_COMPONENT}:${other}`)).toBe(`${meta}:${other}`);
-    expect(withoutAccessibilityService(`${meta}:fun.openbob.box/.access.BobAccessibilityService`)).toBe(meta);
+    expect(withoutAccessibilityService(`${meta}:org.openbob.box/.access.BobAccessibilityService`)).toBe(meta);
     expect(withoutAccessibilityService(meta)).toBe(meta);
     expect(withoutAccessibilityService(`${ACCESSIBILITY_COMPONENT}`)).toBe('');
     // Only when the device's list names Bob: a list without him adds no command.
@@ -552,21 +552,21 @@ describe('provisionSteps and restoreSteps', () => {
 
   test('row 27.1: provision allows Bob his own update installs and whitelists him from Doze; restore takes both back', () => {
     const provision = cmdsOf(provisionSteps([]));
-    expect(provision).toContain('shell appops set fun.openbob.box REQUEST_INSTALL_PACKAGES allow');
-    expect(provision).toContain('shell dumpsys deviceidle whitelist +fun.openbob.box');
+    expect(provision).toContain('shell appops set org.openbob.box REQUEST_INSTALL_PACKAGES allow');
+    expect(provision).toContain('shell dumpsys deviceidle whitelist +org.openbob.box');
     // The install app-op is given after the install is proven present, with the other Bob's-own grants, before the restart.
-    expect(provision.indexOf('shell appops set fun.openbob.box REQUEST_INSTALL_PACKAGES allow'))
+    expect(provision.indexOf('shell appops set org.openbob.box REQUEST_INSTALL_PACKAGES allow'))
       .toBeGreaterThan(provision.indexOf(GRANT_OVERLAY));
-    expect(provision.indexOf('shell dumpsys deviceidle whitelist +fun.openbob.box'))
-      .toBeLessThan(provision.indexOf('shell am force-stop fun.openbob.box'));
+    expect(provision.indexOf('shell dumpsys deviceidle whitelist +org.openbob.box'))
+      .toBeLessThan(provision.indexOf('shell am force-stop org.openbob.box'));
     const restore = cmdsOf(restoreSteps(STOCK));
-    expect(restore).toContain('shell appops set fun.openbob.box REQUEST_INSTALL_PACKAGES default');
-    expect(restore).toContain('shell dumpsys deviceidle whitelist -fun.openbob.box');
+    expect(restore).toContain('shell appops set org.openbob.box REQUEST_INSTALL_PACKAGES default');
+    expect(restore).toContain('shell dumpsys deviceidle whitelist -org.openbob.box');
     // Restore never touches the overlay grant, and gives HOME back first whatever the snapshot holds.
     expect(restore.filter((c) => c.includes('SYSTEM_ALERT_WINDOW'))).toEqual([]);
     expect(restore[0]).toBe(`shell cmd package set-home-activity ${META_HOME}`);
     // Both are idempotent on a box that never had them: nothing is read from a snapshot to undo them.
-    expect(cmdsOf(restoreSteps(null))).toContain('shell dumpsys deviceidle whitelist -fun.openbob.box');
+    expect(cmdsOf(restoreSteps(null))).toContain('shell dumpsys deviceidle whitelist -org.openbob.box');
   });
 
   test('restores only the settings provision changes, each one the snapshot recorded; the other four are for reference', () => {
@@ -704,9 +704,9 @@ describe('device output parsing', () => {
     const meta = 'priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\r\n' +
       '  com.facebook.alohaapps.launcher/com.facebook.aloha.app.home.touch.HomeActivity\r\n';
     expect(listsAlias(meta)).toBe(false);
-    expect(listsAlias(`${meta}priority=0 preferredOrder=0\r\n  fun.openbob.box/.HomeAlias\r\n`)).toBe(true);
-    expect(listsAlias('  fun.openbob.box/fun.openbob.box.HomeAlias\n')).toBe(true);
-    expect(listsAlias('  fun.openbob.box/.MainActivity\n')).toBe(false);
+    expect(listsAlias(`${meta}priority=0 preferredOrder=0\r\n  org.openbob.box/.HomeAlias\r\n`)).toBe(true);
+    expect(listsAlias('  org.openbob.box/org.openbob.box.HomeAlias\n')).toBe(true);
+    expect(listsAlias('  org.openbob.box/.MainActivity\n')).toBe(false);
   });
 
   test('reads package lists from pm list packages', () => {
@@ -725,7 +725,7 @@ test('the manifest ships the HOME alias switched off, and only the shell can swi
   expect(alias).toContain('android.intent.category.DEFAULT');
   const receiver = manifest.match(/<receiver\s+android:name="\.HomeAliasReceiver"[\s\S]*?<\/receiver>/)?.[0] ?? '';
   expect(receiver).toContain('android:permission="android.permission.DUMP"');
-  expect(receiver).toContain('<action android:name="fun.openbob.box.action.SET_HOME" />');
+  expect(receiver).toContain('<action android:name="org.openbob.box.action.SET_HOME" />');
 });
 
 test('hardening: the manifest asks for every permission provision grants (pm grant refuses one it does not)', () => {
@@ -743,7 +743,7 @@ function provisionOn({ name, enabled, values, answers = {}, ...flags }) {
   const file = resolve(snapshots, `${device}-provision.json`);
   const cmds = [];
   const answer = (cmd) => {
-    if (cmd === 'shell pm path fun.openbob.box') return 'package:/data/app/fun.openbob.box-1/base.apk\n';
+    if (cmd === 'shell pm path org.openbob.box') return 'package:/data/app/org.openbob.box-1/base.apk\n';
     if (cmd === QUERY_HOME) return LISTS_ALIAS;
     if (cmd.startsWith('shell cmd package resolve-activity ')) return `${META_HOME}\n`;
     if (cmd === 'shell pm list packages -e') return enabled.map((pkg) => `package:${pkg}\r\n`).join('');
@@ -776,7 +776,7 @@ function provisionOn({ name, enabled, values, answers = {}, ...flags }) {
  */
 const shellException = (exception) => ({ status: 255, stdout: '',
   stderr: `\nException occurred while executing:\n${exception}\n\tat com.android.server.pm.PackageManagerShellCommand.onCommand(PackageManagerShellCommand.java:1)\n` });
-const notRequested = (perm) => shellException(`java.lang.SecurityException: Package fun.openbob.box has not requested permission ${perm}`);
+const notRequested = (perm) => shellException(`java.lang.SecurityException: Package org.openbob.box has not requested permission ${perm}`);
 /** `reply` for each `pm grant` / `pm revoke` command, given the permission it names. */
 const eachGrant = (cmds, reply) => Object.fromEntries(cmds.map((cmd) => [cmd, reply(cmd.split(' ').at(-1))]));
 
@@ -790,8 +790,8 @@ describe('portal:provision on a scripted Portal', () => {
     expect(cmds).toContain('shell settings put global adb_allowed_connection_time 0');
     for (const grant of GRANT_CMDS) expect(cmds).toContain(grant);
     // Row 27.1: overnight updates are neither refused nor deferred.
-    expect(cmds).toContain('shell appops set fun.openbob.box REQUEST_INSTALL_PACKAGES allow');
-    expect(cmds).toContain('shell dumpsys deviceidle whitelist +fun.openbob.box');
+    expect(cmds).toContain('shell appops set org.openbob.box REQUEST_INSTALL_PACKAGES allow');
+    expect(cmds).toContain('shell dumpsys deviceidle whitelist +org.openbob.box');
     expect(snapshot.disabledByProvision).toEqual(['com.facebook.aloha.otaui']);
     expect(snapshot.grantedByProvision).toEqual(GRANTS);
     expect(snapshot.settings).toEqual(expect.arrayContaining([
@@ -802,8 +802,8 @@ describe('portal:provision on a scripted Portal', () => {
       `${SET_HOME} false`,
       QUERY_HOME,
       ...REVOKES,
-      'shell appops set fun.openbob.box REQUEST_INSTALL_PACKAGES default',
-      'shell dumpsys deviceidle whitelist -fun.openbob.box',
+      'shell appops set org.openbob.box REQUEST_INSTALL_PACKAGES default',
+      'shell dumpsys deviceidle whitelist -org.openbob.box',
       'shell settings put secure screensaver_enabled 1',
       'shell settings put global adb_allowed_connection_time 604800000',
       'shell settings delete global ota_disable_automatic_update',
@@ -863,7 +863,7 @@ function restoreOn(name, answers, snapshot = STOCK) {
 }
 
 describe('portal:restore on a scripted Portal', () => {
-  const unknownBob = () => shellException('java.lang.IllegalArgumentException: Unknown package: fun.openbob.box');
+  const unknownBob = () => shellException('java.lang.IllegalArgumentException: Unknown package: org.openbob.box');
 
   test('review 2: a grant revoked from an uninstalled Bob, or from a build that never asked for it, counts as revoked', () => {
     for (const run of [restoreOn('BOBGONE', eachGrant(OLDER_REVOKES, unknownBob), OLDER),
@@ -958,17 +958,17 @@ const FRESH = `install ${q(FULL_APK)}`;
 const TOKEN = 'dt_VITEST_SECRET_9f8e7d';
 const PREFS = `<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n    <string name="device_token">${TOKEN}</string>\n</map>\n`;
 const MISMATCH = { status: 1, stdout: 'Performing Streamed Install\n',
-  stderr: 'adb: failed to install app-debug.apk: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package fun.openbob.box signatures do not match previously installed version; ignoring!]\n' };
-const BACKUP_CMD = 'exec-out run-as fun.openbob.box cat shared_prefs/bob-box.xml';
-const RESTORE_CMD = "exec-in run-as fun.openbob.box sh -c 'mkdir -p shared_prefs && cat > shared_prefs/bob-box.xml'";
-const CHMOD_CMD = 'shell run-as fun.openbob.box chmod 660 shared_prefs/bob-box.xml';
-const GRANT_MIC = 'shell pm grant fun.openbob.box android.permission.RECORD_AUDIO';
-const GRANT_OVERLAY = 'shell appops set fun.openbob.box SYSTEM_ALERT_WINDOW allow';
+  stderr: 'adb: failed to install app-debug.apk: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package org.openbob.box signatures do not match previously installed version; ignoring!]\n' };
+const BACKUP_CMD = 'exec-out run-as org.openbob.box cat shared_prefs/bob-box.xml';
+const RESTORE_CMD = "exec-in run-as org.openbob.box sh -c 'mkdir -p shared_prefs && cat > shared_prefs/bob-box.xml'";
+const CHMOD_CMD = 'shell run-as org.openbob.box chmod 660 shared_prefs/bob-box.xml';
+const GRANT_MIC = 'shell pm grant org.openbob.box android.permission.RECORD_AUDIO';
+const GRANT_OVERLAY = 'shell appops set org.openbob.box SYSTEM_ALERT_WINDOW allow';
 // portal:shots' link-off switch, cleared before Bob starts (a release build has no receiver: the broadcast reaches nobody).
-const CLEAR_LINK_OFF = 'shell am broadcast --include-stopped-packages --receiver-foreground -a fun.openbob.box.DEBUG_DRIVE -n fun.openbob.box/.DebugDriver --ez link_off false';
-const START_MAIN = 'shell am start -n fun.openbob.box/.MainActivity';
-const VIA_HOME = ['shell am force-stop fun.openbob.box', 'shell am start -a android.intent.action.MAIN -c android.intent.category.HOME'];
-const LISTS_ALIAS = 'priority=0 preferredOrder=0\r\n  fun.openbob.box/.HomeAlias\r\n';
+const CLEAR_LINK_OFF = 'shell am broadcast --include-stopped-packages --receiver-foreground -a org.openbob.box.DEBUG_DRIVE -n org.openbob.box/.DebugDriver --ez link_off false';
+const START_MAIN = 'shell am start -n org.openbob.box/.MainActivity';
+const VIA_HOME = ['shell am force-stop org.openbob.box', 'shell am start -a android.intent.action.MAIN -c android.intent.category.HOME'];
+const LISTS_ALIAS = 'priority=0 preferredOrder=0\r\n  org.openbob.box/.HomeAlias\r\n';
 
 /**
  * Runs `install` in process against a scripted Portal: `respond(cmd, calls)` returns what adb would
@@ -1042,7 +1042,7 @@ describe('portal:install --dry-run', () => {
     const run = dryRun(['install', '--apk', FULL_APK]);
     expect(run.status).toBe(0);
     expect(run.stdout).toContain('carries: wake alexa.tflite, hey_bob.tflite; Vosk verifier 3 file(s)');
-    expect(run.commands).toEqual([UPDATE, QUERY_HOME, BACKUP_CMD, 'uninstall fun.openbob.box', FRESH,
+    expect(run.commands).toEqual([UPDATE, QUERY_HOME, BACKUP_CMD, 'uninstall org.openbob.box', FRESH,
       RESTORE_CMD, CHMOD_CMD, GRANT_MIC, GRANT_OVERLAY, CLEAR_LINK_OFF, QUERY_HOME, ...VIA_HOME, START_MAIN]);
     for (const c of run.commands) expect(c).not.toContain('xyz.heybob.android');
   });
@@ -1116,7 +1116,7 @@ describe('portal:install on a Portal', () => {
   test('HIL 2026-11-26: signed by another machine, Bob is backed up before the uninstall and keeps his pairing', () => {
     const run = installOn(signedElsewhere(), { name: 'MISMATCH' });
     expect(run.error).toBeNull();
-    const order = [UPDATE, BACKUP_CMD, 'uninstall fun.openbob.box', FRESH, RESTORE_CMD, CHMOD_CMD,
+    const order = [UPDATE, BACKUP_CMD, 'uninstall org.openbob.box', FRESH, RESTORE_CMD, CHMOD_CMD,
       GRANT_MIC, GRANT_OVERLAY, START_MAIN].map((cmd) => run.cmds.indexOf(cmd));
     expect(order).not.toContain(-1);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -1133,7 +1133,7 @@ describe('portal:install on a Portal', () => {
     expect(run.kept).toBe(PREFS);
     expect(run.calls[run.at('exec-in')].input).toBe(PREFS);
     // The key is DebugBus's.
-    const bus = readFileSync(resolve(here, '../app/src/main/java/fun/openbob/box/DebugBus.kt'), 'utf8');
+    const bus = readFileSync(resolve(here, '../app/src/main/java/org/openbob/box/DebugBus.kt'), 'utf8');
     expect(bus).toContain('const val KEY_LINK_OFF_UNTIL = "debug_link_off_until"');
   });
 
@@ -1152,7 +1152,7 @@ describe('portal:install on a Portal', () => {
     expect(empty.error?.message).toContain('not uninstalling');
     expect(empty.at('uninstall')).toBe(-1);
     expect(empty.kept).toBeNull();
-    const release = installOn(signedElsewhere({ [BACKUP_CMD]: { stdout: 'run-as: package not debuggable: fun.openbob.box\n' } }),
+    const release = installOn(signedElsewhere({ [BACKUP_CMD]: { stdout: 'run-as: package not debuggable: org.openbob.box\n' } }),
       { name: 'RELEASE' });
     expect(release.error?.message).toContain('not debuggable');
     expect(release.at('uninstall')).toBe(-1);
@@ -1176,8 +1176,8 @@ describe('portal:install on a Portal', () => {
 
   test('Devin 4: apkDebuggable reads application-debuggable from aapt2 dump badging', () => {
     const answer = (stdout, status = 0) => () => ({ status, stdout, stderr: '' });
-    expect(apkDebuggable('x.apk', 'aapt2', answer("package: name='fun.openbob.box'\napplication-debuggable\n"))).toBe(true);
-    expect(apkDebuggable('x.apk', 'aapt2', answer("package: name='fun.openbob.box'\n"))).toBe(false);
+    expect(apkDebuggable('x.apk', 'aapt2', answer("package: name='org.openbob.box'\napplication-debuggable\n"))).toBe(true);
+    expect(apkDebuggable('x.apk', 'aapt2', answer("package: name='org.openbob.box'\n"))).toBe(false);
     expect(apkDebuggable('x.apk', 'aapt2', answer('', 1))).toBeNull();
     expect(apkDebuggable('x.apk', null)).toBeNull();
   });
@@ -1314,8 +1314,8 @@ test('zipEntries reads an APK\'s central directory, and refuses a file that is n
 
 // ---- install --release ----
 
-const COMPILE = 'shell cmd package compile -m speed-profile -f fun.openbob.box';
-const WRITE_PROFILE = 'shell am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n fun.openbob.box/androidx.profileinstaller.ProfileInstallReceiver';
+const COMPILE = 'shell cmd package compile -m speed-profile -f org.openbob.box';
+const WRITE_PROFILE = 'shell am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n org.openbob.box/androidx.profileinstaller.ProfileInstallReceiver';
 const WROTE = { stdout: 'Broadcasting: Intent { act=androidx.profileinstaller.action.INSTALL_PROFILE }\nBroadcast completed: result=1\n' };
 
 describe('portal:install --release', () => {
@@ -1404,7 +1404,7 @@ describe('portal:install --release', () => {
 
 // ---- reboot ----
 
-const ALIAS_FOCUS = 'Window{9115507 u0 fun.openbob.box/fun.openbob.box.HomeAlias}';
+const ALIAS_FOCUS = 'Window{9115507 u0 org.openbob.box/org.openbob.box.HomeAlias}';
 const FALLBACK = 'Window{8253a09 u0 com.android.settings/com.android.settings.FallbackHome}';
 const IP = '192.0.2.46';
 const FOCUS_CMD = 'shell dumpsys window | grep -m1 mCurrentFocus || true';
@@ -1447,10 +1447,10 @@ function rebootingPortal({ bobAt = 33, ip = IP } = {}) {
       'shell getprop sys.boot_completed': s < 1 || s >= 26 ? '1\n' : '\n',
       [FOCUS_CMD]: `  mCurrentFocus=${focus()}\r\n`,
       'exec-out screencap -p': PNG,
-      'shell dumpsys package fun.openbob.box': '    versionName=0.1.0\n    lastUpdateTime=2026-11-30 12:00:01\n',
+      'shell dumpsys package org.openbob.box': '    versionName=0.1.0\n    lastUpdateTime=2026-11-30 12:00:01\n',
       'shell media volume --stream 3 --get': '[v] volume is 5 in range [0..15]\n',
       'shell settings get system screen_brightness': '102\n',
-      'shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME': 'priority=0\n  fun.openbob.box/.HomeAlias\n',
+      'shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME': 'priority=0\n  org.openbob.box/.HomeAlias\n',
       'shell ip -f inet addr show wlan0': ip ? `    inet ${ip}/24 brd 192.0.2.255 scope global wlan0\n` : '',
       'shell date +%s.%N': `${(clock / 1000).toFixed(9)}\n`,
       'logcat -d -v epoch -s BobBox:*': log(),
@@ -1497,9 +1497,9 @@ describe('portal reboot', () => {
     expect(wifiIp(`3: wlan0: <UP>\n    inet ${IP}/24 brd 192.0.2.255 scope global wlan0\n`)).toBe(IP);
     expect(wifiIp('')).toBeNull();
     expect(bobInFront(ALIAS_FOCUS)).toBe(true);
-    expect(bobInFront('Window{1 u0 fun.openbob.box/fun.openbob.box.MainActivity}')).toBe(true);
+    expect(bobInFront('Window{1 u0 org.openbob.box/org.openbob.box.MainActivity}')).toBe(true);
     expect(bobInFront(FALLBACK)).toBe(false);
-    expect(bobInFront('Window{1 u0 fun.openbob.box.local/fun.openbob.box.MainActivity}')).toBe(false);
+    expect(bobInFront('Window{1 u0 org.openbob.box.local/org.openbob.box.MainActivity}')).toBe(false);
     expect(epochLines(`--------- beginning of main\n${epochLine(1764500030.5, AUTOSTART_BOOT).replace('\n', '\r\n')}`))
       .toEqual([{ at: 1764500030.5, text: AUTOSTART_BOOT }]);
     expect(rebootVerdict(33, { at: 141.25 }, 100)).toBe('Bob in front at 33.0 s; Ready at 41.3 s');

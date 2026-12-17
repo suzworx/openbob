@@ -240,7 +240,7 @@ function controlDto(
   return { v: V2_VERSION, type, id: messageId(type), ...extra, payload };
 }
 
-/** Non-empty PCM16 16 kHz mono sine as uplink OLX2 frames with contiguous seq. */
+/** Non-empty PCM16 16 kHz mono sine as uplink BOB2 frames with contiguous seq. */
 function sinePcmFrames(frameBytes: number, frameCount: number): AudioFrameDto[] {
   const frames: AudioFrameDto[] = [];
   const samplesPerFrame = frameBytes / 2;
@@ -252,7 +252,7 @@ function sinePcmFrames(frameBytes: number, frameCount: number): AudioFrameDto[] 
     }
     frames.push({
       header: {
-        magic: 'OLX2',
+        magic: 'BOB2',
         version: 1,
         kind: 'audio_up',
         formatId: 1,
@@ -345,7 +345,7 @@ async function mintActiveWebToken(userId: string): Promise<string> {
   return token;
 }
 
-/** Runs the full pairing flow for account B and returns its olxd_ device token. */
+/** Runs the full pairing flow for account B and returns its bobd_ device token. */
 async function pairDevice(): Promise<string> {
   const unpaired = new SimDevice(wsUrl());
   expect((await unpaired.open()).connected).toBe(true);
@@ -380,7 +380,7 @@ async function pairDevice(): Promise<string> {
 
   const paired = await unpaired.waitFor('paired', 3000);
   const token = (paired.payload as { device_token: string }).device_token;
-  expect(token).toMatch(/^olxd_[A-Za-z0-9_-]{43}$/);
+  expect(token).toMatch(/^bobd_[A-Za-z0-9_-]{43}$/);
   unpaired.close();
   return token;
 }

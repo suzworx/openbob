@@ -1,7 +1,7 @@
 /**
  * #317 streaming replies: the agent's text is split into sentences, each is
  * synthesized as soon as it completes and appended to ONE audio_down stream.
- * The real splitter and OLX2 framing run; STT, TTS (a stub with a latency
+ * The real splitter and BOB2 framing run; STT, TTS (a stub with a latency
  * model) and the agent stream are doubles. Also measures time to the first
  * audio_down frame against the batch path (docs/perf/streaming-replies.md).
  */

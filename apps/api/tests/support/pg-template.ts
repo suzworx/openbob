@@ -187,7 +187,7 @@ function dbUrlFor(dbUrl: string, database: string): string {
 
 /** The advisory-lock class for template builds; the second key is the
  *  template name's hashtext, so different templates build independently. */
-const TEMPLATE_LOCK_CLASS = 0x4f4c58;
+const TEMPLATE_LOCK_CLASS = 0x424f42;
 /** The advisory-lock class a run holds SHARED on its template while it uses it
  *  (holdTemplateInUse); distinct from the build class so it never blocks a
  *  build. The second key is the template name's hashtext. */

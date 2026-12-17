@@ -67,14 +67,14 @@ const SNAPSHOTS = resolve(ROOT, 'data/portal');
 const BACKUPS = resolve(SNAPSHOTS, 'backup');
 const DEBUG_APK = resolve(HERE, '../app/build/outputs/apk/debug/app-debug.apk');
 
-/** The household's Bob. The local test build (-PbobLocal=true, npm run portal:local) is fun.openbob.box.local. */
-export const BOX = 'fun.openbob.box';
-/** A class of Bob's in package `pkg`: the classes keep their fun.openbob.box names in every build. */
+/** The household's Bob. The local test build (-PbobLocal=true, npm run portal:local) is org.openbob.box.local. */
+export const BOX = 'org.openbob.box';
+/** A class of Bob's in package `pkg`: the classes keep their org.openbob.box names in every build. */
 export const component = (pkg, cls) => (pkg === BOX ? `${BOX}/.${cls}` : `${pkg}/${BOX}.${cls}`);
 export const HOME_ALIAS = `${BOX}/.HomeAlias`;
 export const META_HOME = 'com.facebook.alohaapps.launcher/com.facebook.aloha.app.home.touch.HomeActivity';
 /** Bob's own accessibility service (D24), as Android flattens it in secure enabled_accessibility_services. */
-export const ACCESSIBILITY_COMPONENT = `${BOX}/fun.openbob.box.access.BobAccessibilityService`;
+export const ACCESSIBILITY_COMPONENT = `${BOX}/org.openbob.box.access.BobAccessibilityService`;
 
 /** The opt-in list: Meta consumer apps that only compete with Bob for the screen. Each is restored by restore. */
 export const META_APPS = [
@@ -194,7 +194,7 @@ const recorded = (blockOta) => [...SCREEN_SETTINGS, ...changes(blockOta).filter(
 export const shellWord = (value) => (/^[\w./,:-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`);
 
 /**
- * Android 10's shell may enable or disable only whole packages (`pm enable fun.openbob.box/.HomeAlias` is a
+ * Android 10's shell may enable or disable only whole packages (`pm enable org.openbob.box/.HomeAlias` is a
  * SecurityException), so Bob switches his own alias when asked: HomeAliasReceiver, guarded by the shell's DUMP permission.
  * `am broadcast` succeeds even when nothing received it, so each switch is followed by a check of the HOME list.
  */
@@ -231,7 +231,7 @@ const RESTART_VIA_HOME = [['shell', 'am', 'force-stop', BOX],
   ['shell', 'am', 'start', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME']];
 
 /** Whether `query-activities --brief` output lists Bob's alias (short or full class form). */
-export const listsAlias = (text) => /fun\.openbob\.box\/(fun\.openbob\.box)?\.HomeAlias\b/.test(text);
+export const listsAlias = (text) => /org\.openbob\.box\/(org\.openbob\.box)?\.HomeAlias\b/.test(text);
 
 /**
  * A step is one adb command; `alias` (true or false) makes its output prove the alias is in that state, and `failed`
@@ -1108,7 +1108,7 @@ export function buildRelease(opts, { env = process.env, build = gradlew, spawn =
 
 // --- reboot --------------------------------------------------------------------------------------------------------
 
-/** The focused window in `dumpsys window` output (`Window{... fun.openbob.box/fun.openbob.box.HomeAlias}`, `null`), or null. */
+/** The focused window in `dumpsys window` output (`Window{... org.openbob.box/org.openbob.box.HomeAlias}`, `null`), or null. */
 export const focusOf = (text) => /mCurrentFocus=(.*)/.exec(text ?? '')?.[1]?.trim() || null;
 /** The music stream's index from `media volume --get` ("volume is 5 in range [0..15]"), or null. */
 export function streamVolume(text) {
@@ -1118,7 +1118,7 @@ export function streamVolume(text) {
 /** wlan0's IPv4 address in `ip -f inet addr show wlan0` output, or null. */
 export const wifiIp = (text) => /\binet (\d+\.\d+\.\d+\.\d+)\//.exec(text ?? '')?.[1] ?? null;
 /** Bob's window in front: his HOME alias, or any activity of his. */
-export const bobInFront = (focus) => /\bfun\.openbob\.box\//.test(focus ?? '');
+export const bobInFront = (focus) => /\borg\.openbob\.box\//.test(focus ?? '');
 /** Bob's lines in `logcat -v epoch -s BobBox:*` output: { at (epoch s), text }. */
 export const epochLines = (text) => [...(text ?? '').matchAll(/^\s*(\d+\.\d+)\s+\d+\s+\d+\s+\w\s+BobBox\s*:\s?(.*?)\r?$/gm)]
   .map((m) => ({ at: Number(m[1]), text: m[2] }));

@@ -54,7 +54,7 @@ function fakeStream(): TranscriptStream & { hypothesis: string } {
 /** One 10 ms uplink frame of `fill` bytes, numbered `sequence`. */
 function uplinkFrame(sequence: number, fill = 1): Buffer {
   const frame = Buffer.alloc(AUDIO_HEADER_BYTES + 320, fill);
-  frame.write('OLX2', 0, 'ascii');
+  frame.write('BOB2', 0, 'ascii');
   frame.writeUInt8(V2_VERSION, 4);
   frame.writeUInt8(1, 5);
   frame.writeUInt8(1, 6);

@@ -8,7 +8,7 @@ Epic #343, see [ota-decision.md](ota-decision.md) and [ota-release.md](ota-relea
 
 `GET /v2/firmware/:board/:version.manifest?from=<running version>` returns the exact signed `manifest.json` bytes with the base64 DER signature in `X-Bob-Signature`; same auth and eligibility as the image. The device verifies it against its compiled-in public keys before trusting the image.
 
-- Auth: `Authorization: Bearer olxd_...`, the token the device socket uses. No valid, active device: `401`.
+- Auth: `Authorization: Bearer bobd_...`, the token the device socket uses. No valid, active device: `401`.
 - Unknown board or version (or a version that is not X.Y.Z): `404`, one body for all of them.
 - `403` unless the device could be offered that version (channel, rollout bucket, halt flag, `min_from`, failure back-off), is pinned to it, or says it is running it with `from` (so an interrupted download can resume). `from` defaults to `0.0.0`. It is a device claim: it cannot widen a rollout, only pick the version the device already runs.
 - `200` with `application/octet-stream`, `ETag` (the quoted sha256), `Accept-Ranges: bytes`, `Content-Length`.

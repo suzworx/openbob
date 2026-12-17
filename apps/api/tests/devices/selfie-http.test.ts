@@ -16,7 +16,7 @@ import { setJournalSink } from '../../src/platform/logger.ts';
 import { adminDatabaseUrl, withAdmin } from '../support/pg-template.ts';
 import { addAccount, asDb, closeTestDb, createTestDb, type TestDb } from '../support/test-db.ts';
 
-const newToken = (): string => `olxd_${randomBytes(32).toString('base64url')}`;
+const newToken = (): string => `bobd_${randomBytes(32).toString('base64url')}`;
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), randomBytes(2_000), Buffer.from([0xff, 0xd9])]);
 
 describe('selfie upload route', () => {
@@ -162,7 +162,7 @@ describe('selfie upload route', () => {
   it('answers 401 for a missing, malformed, unknown or revoked device token, and keeps the selfie', async () => {
     const selfieId = pending();
     expect((await post(selfieId, JPEG, { token: null })).status).toBe(401);
-    expect((await post(selfieId, JPEG, { token: 'olxd_short' })).status).toBe(401);
+    expect((await post(selfieId, JPEG, { token: 'bobd_short' })).status).toBe(401);
     expect((await post(selfieId, JPEG, { token: newToken() })).status).toBe(401);
     await admin('update bob.devices set revoked_at = now() where id = $1::uuid', [devices.box.id]);
     try {

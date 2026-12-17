@@ -1,6 +1,6 @@
 # Bob Voice Server (apps/api)
 
-WebSocket voice server for Bob, the modular personal AI assistant. Listens on port 7444 (`BOB_V2_PORT`) at `/v2/cardputer`. Runs Cardputer over the device wire protocol (OLX2 frames), handles sign-in and account management, persists conversations and turns to Supabase Postgres, and delivers agent replies over the wire in real time.
+WebSocket voice server for Bob, the modular personal AI assistant. Listens on port 7444 (`BOB_V2_PORT`) at `/v2/cardputer`. Runs Cardputer over the device wire protocol (BOB2 frames), handles sign-in and account management, persists conversations and turns to Supabase Postgres, and delivers agent replies over the wire in real time.
 
 ## Folder Structure
 
@@ -52,7 +52,7 @@ client → CORS + rate limit (platform/http)
 
 ```
 device (Cardputer)
-  ↓ audio frames (OLX2, 320-byte / 10ms PCM chunks)
+  ↓ audio frames (BOB2, 320-byte / 10ms PCM chunks)
   ↓ protocol.ts parses wire, session validates auth
   ↓ turn/transcribe (STT)
   ↓ turn/context (memories, system prompt)
@@ -60,7 +60,7 @@ device (Cardputer)
   ↓ turn/generate (TTS)
   ↓ turn/playback (encode MP3 or PCM)
   ↓ turn/persist (save to Postgres)
-  ↓ audio frames (OLX2 back to device)
+  ↓ audio frames (BOB2 back to device)
 ```
 
 Latency: 2–4 s typical (STT + agent + TTS).

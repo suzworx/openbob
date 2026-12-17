@@ -85,7 +85,7 @@ TEST_CASE("while capturing a batch waits for 40 ms of audio; after, any tail goe
 TEST_CASE("a packed batch is one audio_up: the message's sequence and the payloads in order") {
   uint8_t frames[3][340] = {};
   for (int f = 0; f < 3; ++f) {
-    const uint8_t header[20] = {'O', 'L', 'X', '2', 2, 1, 1, 1, 0, 0, 0, 1,
+    const uint8_t header[20] = {'B', 'O', 'B', '2', 2, 1, 1, 1, 0, 0, 0, 1,
                                 0, 0, 0, static_cast<uint8_t>(7 + f), 0, 0, 1, 64};
     for (int i = 0; i < 20; ++i) frames[f][i] = header[i];
     for (int i = 20; i < 340; ++i) frames[f][i] = static_cast<uint8_t>(f * 100 + i % 97);

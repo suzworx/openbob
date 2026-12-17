@@ -484,7 +484,7 @@ describe.each(['superuser', 'bob_server'] as const)('cross-account isolation mat
     expect(bDeny.status).toBe(204);
     expect(unknownDeny.status).toBe(204);
     // A can still claim the delivered token: the pairing and device are intact.
-    const delivered = await claimPairing(ctx.db, issued.pairingId, sha256(claim), sha256('olxd_test_after_deny'));
+    const delivered = await claimPairing(ctx.db, issued.pairingId, sha256(claim), sha256('bobd_test_after_deny'));
     expect(delivered?.deviceId).toBe(deviceId);
   });
 
@@ -498,7 +498,7 @@ describe.each(['superuser', 'bob_server'] as const)('cross-account isolation mat
     await expect(revokeDevice(ctx.db, bId, deviceId)).rejects.toBeInstanceOf(PairingNotFoundError);
     // B's deny is a silent no-op (pairing not pending): the device is still A's.
     await denyPairing(ctx.db, bId, issued.pairingId);
-    expect((await claimPairing(ctx.db, issued.pairingId, sha256(claim), sha256('olxd_still_a')))?.deviceId).toBe(deviceId);
+    expect((await claimPairing(ctx.db, issued.pairingId, sha256(claim), sha256('bobd_still_a')))?.deviceId).toBe(deviceId);
   });
 
   it('A-13 the /api/events stream never delivers another account events', async () => {

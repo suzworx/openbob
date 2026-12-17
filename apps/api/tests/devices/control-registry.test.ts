@@ -302,7 +302,7 @@ describe('snapshot', () => {
   });
 });
 
-const CRASH = { at: '2026-11-26T22:31:43.000Z', process: 'ui', exception: 'IllegalStateException', frame: 'fun.openbob.box.BoxController.dispatch:240' };
+const CRASH = { at: '2026-11-26T22:31:43.000Z', process: 'ui', exception: 'IllegalStateException', frame: 'org.openbob.box.BoxController.dispatch:240' };
 const UPDATE = { state: 'ready', current_version_code: 3, target_version_code: 4, target_version_name: '0.2.0', progress: 100, error: null };
 const crashes = (items: unknown[]): Buffer => frame({ v: 1, type: 'crashes', id: 'cr_1', payload: { items } });
 const update = (payload: Record<string, unknown>): Buffer => frame({ v: 1, type: 'update', id: 'up_1', payload });
@@ -364,11 +364,11 @@ describe('log ring', () => {
 
   it('redacts tokens, bearer credentials, URLs and e-mail addresses again before storing, and never journals a line', () => {
     const link = registry.connect(BOX, fakeSocket() as never);
-    link.receive(log(0, ['auth olxd_AbC123 ok', 'Bearer xyz', 'to wss://api.example.com/v2/device/control', 'hi owner@example.com']), false);
+    link.receive(log(0, ['auth bobd_AbC123 ok', 'Bearer xyz', 'to wss://api.example.com/v2/device/control', 'hi owner@example.com']), false);
     expect(registry.logs(BOX.userId, BOX.deviceId, 0).lines.map((line) => line.text))
       .toEqual(['auth [redacted] ok', '[redacted]', 'to [redacted]', 'hi [redacted]']);
     const text = JSON.stringify(journal);
-    for (const secret of ['olxd_AbC123', 'xyz', 'example.com', 'auth ']) expect(text).not.toContain(secret);
+    for (const secret of ['bobd_AbC123', 'xyz', 'example.com', 'auth ']) expect(text).not.toContain(secret);
   });
 
   it("is empty for another account's view of the box", () => {

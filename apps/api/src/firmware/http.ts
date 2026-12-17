@@ -1,7 +1,7 @@
 /**
  * GET /v2/firmware/:board/:version.bin (the image) and :version.manifest (the signed
  * manifest bytes, signature in X-Bob-Signature), for a paired device.
- * Authenticated by the device's olxd_ bearer (the same token the device socket
+ * Authenticated by the device's bobd_ bearer (the same token the device socket
  * uses). A device may only fetch what it could be offered, its own pin, or the
  * version it says it runs (`?from=`, to resume an interrupted download). The
  * response is a plain byte-range file with an ETag; images are signed, so a
@@ -17,13 +17,13 @@ import { channelFor, getChannel, getImage, getManifest, getRelease, recentFailur
 
 const journal = moduleJournal('firmware');
 
-const TOKEN_RE = /^olxd_[A-Za-z0-9_-]{43}$/;
+const TOKEN_RE = /^bobd_[A-Za-z0-9_-]{43}$/;
 
 const fail = (response: Response, status: number, code: string): void => {
   response.status(status).json({ error: { code } });
 };
 
-/** The active paired device named by the request's `Bearer olxd_...` header; null for none, unknown, revoked or disabled. */
+/** The active paired device named by the request's `Bearer bobd_...` header; null for none, unknown, revoked or disabled. */
 export async function deviceIdFor(db: Db, request: Request): Promise<string | null> {
   const header = request.get('authorization') ?? '';
   const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : '';

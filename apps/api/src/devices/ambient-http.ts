@@ -3,7 +3,7 @@
  * GET /v2/device/ambient/picture/:id and GET /v2/device/ambient/games: a Bob box's ambient slideshow, its Gallery's list of photos (the same source,
  * whether or not the slideshow is on), each photo, and each cleared picture Bob showed (row 42.5, by id, never a URL).
  * Trigger: the box when it goes ambient and while it stays there, and once for each photo it has not cached yet;
- *   authenticated by its olxd_ bearer (the token its device socket uses).
+ *   authenticated by its bobd_ bearer (the token its device socket uses).
  * Steps: 1. the bearer names an active paired device (401). 2. a light per-device rate limit (429). 3. the feed: the
  *   box's built feed while it is under FEED_TTL_MS old (devices/ambient-cache.ts), else built afresh
  *   (devices/ambient.ts); its ETag answers If-None-Match with a 304 straight from that cache. A photo is the first

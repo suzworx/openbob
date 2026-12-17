@@ -1,4 +1,4 @@
-// The clips behind the wake check's noise evaluation (app/src/test/java/fun/openbob/box/WakeNoiseEvalTest.kt): "Hey Bob"
+// The clips behind the wake check's noise evaluation (app/src/test/java/org/openbob/box/WakeNoiseEvalTest.kt): "Hey Bob"
 // lines, near-miss decoys, talk, and babble talkers, spoken by Windows SAPI (System.Speech, the voices
 // `portal:converse` speaks with) at 16 kHz mono PCM16 into the git-ignored data/wake-test/noise-eval, with the
 // manifest.json the test reads. Synthetic voices only, and never committed (AGENTS.md: no audio in git).

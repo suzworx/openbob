@@ -24,7 +24,7 @@ vi.mock('../../src/conversations/assistant-photo.ts', async (original) => ({
 
 const SELFIE_ID = 'selfie_0123456789abcdef0123';
 const BOX = { userId: '11111111-1111-4111-8111-111111111111', deviceId: '22222222-2222-4222-8222-222222222222' };
-const TOKEN = `olxd_${'a'.repeat(43)}`;
+const TOKEN = `bobd_${'a'.repeat(43)}`;
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]);
 
 describe('selfie message', () => {

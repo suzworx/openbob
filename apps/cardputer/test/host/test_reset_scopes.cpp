@@ -17,7 +17,7 @@ using namespace bob;
 
 namespace {
 
-constexpr char kToken[] = "olxd_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+constexpr char kToken[] = "bobd_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
 using KeySet = std::set<std::pair<std::string, std::string>>;
 

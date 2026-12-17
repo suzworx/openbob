@@ -11,8 +11,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 vi.mock('../../src/devices/device-auth.ts', async (orig) => ({
   ...(await orig<typeof import('../../src/devices/device-auth.ts')>()),
-  deviceForBearer: vi.fn(async (_db: unknown, header: string | undefined) => (header === 'Bearer olxd_box' ? { userId: 'user-1', deviceId: 'box-1' }
-    : header === 'Bearer olxd_neighbour' ? { userId: 'user-2', deviceId: 'box-2' } : null)),
+  deviceForBearer: vi.fn(async (_db: unknown, header: string | undefined) => (header === 'Bearer bobd_box' ? { userId: 'user-1', deviceId: 'box-1' }
+    : header === 'Bearer bobd_neighbour' ? { userId: 'user-2', deviceId: 'box-2' } : null)),
 }));
 vi.mock('../../src/devices/pictures/store.ts', async (orig) => ({
   ...(await orig<typeof import('../../src/devices/pictures/store.ts')>()),
@@ -178,7 +178,7 @@ describe('the device routes', () => {
   afterEach(() => setJournalSink(null));
 
   /** One read; every feed body it gets is held to AmbientFeedSchema (one off the contract fails the test that read it). */
-  const get = async (path: string, headers: Record<string, string> = { authorization: 'Bearer olxd_box' }): Promise<Response> => {
+  const get = async (path: string, headers: Record<string, string> = { authorization: 'Bearer bobd_box' }): Promise<Response> => {
     const response = await fetch(`${base}/v2/device/ambient${path}`, { headers });
     if (path === '' && response.status === 200) AmbientFeedSchema.parse(await response.clone().json());
     return response;
@@ -186,7 +186,7 @@ describe('the device routes', () => {
 
   it('answers 401 without a valid device bearer, and reads nothing', async () => {
     expect((await get('', {})).status).toBe(401);
-    expect((await get('', { authorization: 'Bearer olxd_other' })).status).toBe(401);
+    expect((await get('', { authorization: 'Bearer bobd_other' })).status).toBe(401);
     expect(loadAmbient).not.toHaveBeenCalled();
     expect(lines.filter((line) => line.event === 'v2.ambient_feed').map((line) => line.status)).toEqual([401, 401]);
   });
@@ -200,7 +200,7 @@ describe('the device routes', () => {
     const etag = first.headers.get('etag');
     expect(etag).toMatch(/^W\/"[0-9a-f]{32}"$/);
     expect(first.headers.get('cache-control')).toBe('private, no-cache');
-    const again = await get('', { authorization: 'Bearer olxd_box', 'if-none-match': etag ?? '' });
+    const again = await get('', { authorization: 'Bearer bobd_box', 'if-none-match': etag ?? '' });
     expect(again.status).toBe(304);
     expect(again.headers.get('etag')).toBe(etag);
     const line = lines.find((entry) => entry.event === 'v2.ambient_feed' && entry.status === 200);
@@ -214,14 +214,14 @@ describe('the device routes', () => {
     const first = await get('');
     const etag = first.headers.get('etag') ?? '';
     expect((await get('')).status).toBe(200);
-    expect((await get('', { authorization: 'Bearer olxd_box', 'if-none-match': etag })).status).toBe(304);
+    expect((await get('', { authorization: 'Bearer bobd_box', 'if-none-match': etag })).status).toBe(304);
     expect(loadAmbient).toHaveBeenCalledTimes(1);
     clock += 5 * 60_000;
     vi.setSystemTime(clock);
-    expect((await get('', { authorization: 'Bearer olxd_box', 'if-none-match': etag })).status).toBe(304);
+    expect((await get('', { authorization: 'Bearer bobd_box', 'if-none-match': etag })).status).toBe(304);
     expect(loadAmbient).toHaveBeenCalledTimes(2);
     forgetAmbientFeed('box-1');
-    await get('', { authorization: 'Bearer olxd_box', 'if-none-match': etag });
+    await get('', { authorization: 'Bearer bobd_box', 'if-none-match': etag });
     expect(loadAmbient).toHaveBeenCalledTimes(3);
     expect(lines.filter((line) => line.event === 'v2.ambient_feed').map((line) => line.cached)).toEqual([false, true, true, false, false]);
   });
@@ -231,7 +231,7 @@ describe('the device routes', () => {
     expect(first).toMatch(/^W\/"[0-9a-f]{32}"$/);
     vi.mocked(loadAmbient).mockResolvedValue({ ...feed, tasks: [...feed.tasks, { id: 'task_2', title: 'Call Mum', due: null, overdue: false }] } as never);
     forgetAmbientFeed('box-1');
-    const second = await get('', { authorization: 'Bearer olxd_box', 'if-none-match': first ?? '' });
+    const second = await get('', { authorization: 'Bearer bobd_box', 'if-none-match': first ?? '' });
     expect(second.status).toBe(200);
     expect(second.headers.get('etag')).toMatch(/^W\/"[0-9a-f]{32}"$/);
     expect(second.headers.get('etag')).not.toBe(first);
@@ -302,7 +302,7 @@ describe('the device routes', () => {
 
     it("404s another account's box, an expired id and a malformed id, with the photo route's body", async () => {
       const photo404 = await (await get('/photo/not.an.id')).json();
-      const other = await get(`/picture/${PICTURE_ID}`, { authorization: 'Bearer olxd_neighbour' });
+      const other = await get(`/picture/${PICTURE_ID}`, { authorization: 'Bearer bobd_neighbour' });
       const expired = await get(`/picture/${EXPIRED_ID}`);
       const malformed = await get('/picture/not-a-uuid');
       for (const response of [other, expired, malformed]) {
@@ -316,7 +316,7 @@ describe('the device routes', () => {
 
     it('answers 401 without a valid device bearer, and reads nothing', async () => {
       expect((await get(`/picture/${PICTURE_ID}`, {})).status).toBe(401);
-      expect((await get(`/picture/${PICTURE_ID}`, { authorization: 'Bearer olxd_nope' })).status).toBe(401);
+      expect((await get(`/picture/${PICTURE_ID}`, { authorization: 'Bearer bobd_nope' })).status).toBe(401);
       expect(vi.mocked(getPicture)).not.toHaveBeenCalled();
     });
   });

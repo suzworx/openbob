@@ -3,8 +3,8 @@
  * deterministic device e2e test (e2e-device-flow.test.ts). Built on the `ws`
  * package that is already a dependency of @bob/api.
  *
- * It speaks the OLX2 wire contract from schemas.ts: control messages as JSON
- * envelopes, uplink audio as binary OLX2 frames (serialized with
+ * It speaks the BOB2 wire contract from schemas.ts: control messages as JSON
+ * envelopes, uplink audio as binary BOB2 frames (serialized with
  * serializeAudioFrame). It resolves the HTTP status when a WebSocket upgrade
  * is rejected ('unexpected-response'), which is how the auth and limit cases
  * observe 401/429/503 without a connection.
@@ -33,7 +33,7 @@ export type ReceivedControl = SimControlDto & { receivedAt: number };
 
 export type SimOpenResult = { connected: true } | { connected: false; status: number };
 
-/** Parses one incoming OLX2 binary frame into its header fields plus payload. */
+/** Parses one incoming BOB2 binary frame into its header fields plus payload. */
 function parseAudioFrame(raw: RawData): SimAudioDownFrame {
   const frame = Buffer.from(raw as Buffer);
   return {
@@ -117,12 +117,12 @@ export class SimDevice {
     });
   }
 
-  /** Sends a JSON control message in the OLX2 envelope. */
+  /** Sends a JSON control message in the BOB2 envelope. */
   sendControl(dto: SimControlDto): void {
     this.socket.send(JSON.stringify(dto));
   }
 
-  /** Sends one uplink audio frame, serialized into the OLX2 binary layout. */
+  /** Sends one uplink audio frame, serialized into the BOB2 binary layout. */
   sendAudioFrame(frame: AudioFrameDto): void {
     this.socket.send(serializeAudioFrame(frame));
   }

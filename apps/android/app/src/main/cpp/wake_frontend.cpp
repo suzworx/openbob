@@ -38,12 +38,12 @@ FrontendState* create() {
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_fun_openbob_box_audio_WakeFrontend_nativeCreate(JNIEnv*, jclass) {
+Java_org_openbob_box_audio_WakeFrontend_nativeCreate(JNIEnv*, jclass) {
   return reinterpret_cast<jlong>(create());
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_fun_openbob_box_audio_WakeFrontend_nativeDestroy(JNIEnv*, jclass, jlong handle) {
+Java_org_openbob_box_audio_WakeFrontend_nativeDestroy(JNIEnv*, jclass, jlong handle) {
   auto* state = reinterpret_cast<FrontendState*>(handle);
   if (state == nullptr) return;
   FrontendFreeStateContents(state);
@@ -53,7 +53,7 @@ Java_fun_openbob_box_audio_WakeFrontend_nativeDestroy(JNIEnv*, jclass, jlong han
 // Feeds PCM16 samples; writes every completed 10 ms slice as 40 int8 features into `out` and
 // returns how many slices it wrote (at most out.length / 40).
 extern "C" JNIEXPORT jint JNICALL
-Java_fun_openbob_box_audio_WakeFrontend_nativeProcess(JNIEnv* env, jclass, jlong handle, jshortArray pcm, jint count, jbyteArray out) {
+Java_org_openbob_box_audio_WakeFrontend_nativeProcess(JNIEnv* env, jclass, jlong handle, jshortArray pcm, jint count, jbyteArray out) {
   auto* state = reinterpret_cast<FrontendState*>(handle);
   if (state == nullptr) return 0;
   jshort* samples = env->GetShortArrayElements(pcm, nullptr);

@@ -46,7 +46,7 @@ export interface PacingProfile {
   /** The device starts draining once this many bytes arrived (its prebuffer
    *  gate); until then the model drains nothing. 0 = from the first frame. */
   drainStartBytes: number;
-  /** Per-frame bytes the device ring never stores (the OLX2 header). */
+  /** Per-frame bytes the device ring never stores (the BOB2 header). */
   frameOverheadBytes: number;
   /** Floor between two frames: the device queues at most 24 received frames
    *  (network.cpp kEventQueueDepth) and drops binary ones past that. */
@@ -123,7 +123,7 @@ export function newPacerState(profile: PacingProfile = MP3_PACING): PacerState {
   };
 }
 
-/** Streams a list of already-serialized OLX2 frames with backpressure handling. */
+/** Streams a list of already-serialized BOB2 frames with backpressure handling. */
 export async function streamFrames(
   socket: WebSocket,
   session: SessionDto,

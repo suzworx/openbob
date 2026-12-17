@@ -25,7 +25,7 @@ function voicedFrames(count: number): AudioFrameDto[] {
       payload.writeInt16LE(Math.round(8000 * Math.sin((2 * Math.PI * 440 * (index * 160 + sample)) / 16_000)), sample * 2);
     }
     return {
-      header: { magic: 'OLX2', version: 1, kind: 'audio_up', formatId: 1, channels: 1, turnHandle: 1, sequence: index, payloadBytes: 320 },
+      header: { magic: 'BOB2', version: 1, kind: 'audio_up', formatId: 1, channels: 1, turnHandle: 1, sequence: index, payloadBytes: 320 },
       payload,
     };
   });

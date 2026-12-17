@@ -200,7 +200,7 @@ describe('pairing service', () => {
     expect(socket.sent).toHaveLength(1);
     const paired = socket.sent[0] as PairedPush;
     expect(paired.deviceId).toBe(deviceId);
-    expect(paired.deviceToken).toMatch(/^olxd_[A-Za-z0-9_-]{43}$/);
+    expect(paired.deviceToken).toMatch(/^bobd_[A-Za-z0-9_-]{43}$/);
     expect(paired.name).toBe('Kitchen');
     const device = await deviceForToken(db, sha256(paired.deviceToken));
     expect(device?.userId).toBe(accountA.userId);
@@ -328,7 +328,7 @@ describe('pairing service', () => {
     expect(received).toEqual([{ type: 'device.changed', device_id: deviceId }]);
   });
 
-  it('journal lines never contain a code, an olxd_ token, or a claim', async () => {
+  it('journal lines never contain a code, an bobd_ token, or a claim', async () => {
     const lines: string[] = [];
     setJournalSink((line: string) => lines.push(line));
     try {
@@ -355,7 +355,7 @@ describe('pairing service', () => {
       const joined = lines.join('\n');
       expect(joined).not.toContain(userCode);
       expect(joined).not.toContain('WWWW-WWWW');
-      expect(joined).not.toContain('olxd_');
+      expect(joined).not.toContain('bobd_');
       expect(joined).not.toContain(claim);
       expect(joined).not.toContain(denied.claim);
     } finally {

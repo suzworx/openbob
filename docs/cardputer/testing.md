@@ -31,7 +31,7 @@ unchanged, against a small Arduino shim (`test/host/shim/`: `String`, `millis()`
 
 Files: `test_builders.cpp` (device→server), `test_parsers.cpp` (predicates, welcome,
 conversations, active, status, errors), `test_spaces.cpp` (the #301 Space picker: spaces,
-space_selected, active_space, welcome.active_space), `test_pairing.cpp`, `test_olx2.cpp` (frame
+space_selected, active_space, welcome.active_space), `test_pairing.cpp`, `test_bob2.cpp` (frame
 headers), `test_bounds.cpp` (caps, truncation, and every prefix and byte mutation of every
 fixture pushed through every parser).
 
@@ -43,7 +43,7 @@ reports it as a failure: drop the decorator and the prefix in the same PR as the
 
 `apps/cardputer/test/fixtures/wire/*.json` holds, one file per message, the **exact bytes**
 the firmware sends or parses (one line, compact `JSON.stringify` output). Key order matters
-because the firmware parses by substring. `frames/olx2_audio_down.json` holds OLX2
+because the firmware parses by substring. `frames/bob2_audio_down.json` holds BOB2
 downlink headers.
 
 - The host tests parse the server→device fixtures and compare builder output with the
@@ -60,7 +60,7 @@ downlink headers.
 So a server change the firmware would not parse (a renamed key, a reordered payload)
 fails `wire-fixtures.test.ts`, and a fixture change the firmware would not accept fails
 the host tests. The fake `paired` token ends in `-` so the staged-diff secret scanner
-(`olxd_…\b`) does not flag it.
+(`bobd_…\b`) does not flag it.
 
 **Adding a test for a new message:**
 

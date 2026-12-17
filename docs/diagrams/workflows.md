@@ -5,7 +5,7 @@ and messages are the real wire/event names from the code (`schemas.ts`,
 `turn.ts`, `web-chat.ts`, `web-voice.ts`, `session.ts`, `pairing.ts`,
 `state.cpp`).
 
-## Device voice turn (OLX2 over WebSocket)
+## Device voice turn (BOB2 over WebSocket)
 
 A push-to-talk turn. The device is already paired and welcomed.
 
@@ -22,7 +22,7 @@ sequenceDiagram
     D->>S: turn_start { turn_ref }
     S-->>D: (session.stage = capturing)
     loop each 10 ms PCM block
-        D->>S: OLX2 audio_up (magic OLX2, kind=1, format, turn_handle, seq, payload)
+        D->>S: BOB2 audio_up (magic BOB2, kind=1, format, turn_handle, seq, payload)
         S-->>D: ack { turn_ref, credit_bytes }
     end
     D->>S: turn_end { turn_ref, seq }
@@ -36,7 +36,7 @@ sequenceDiagram
     S-->>D: status { stage: speaking }
     S-->>D: playback_start { turn_ref }
     loop downlink frames
-        S-->>D: OLX2 audio_down (kind=2, turn_handle, seq, payload)
+        S-->>D: BOB2 audio_down (kind=2, turn_handle, seq, payload)
     end
     S-->>D: playback_end { turn_ref }
     S-->>D: status { stage: idle }
@@ -142,7 +142,7 @@ sequenceDiagram
     participant W as Web app (PairPage)
     participant DB as Supabase Postgres
 
-    D->>S: ws:// /v2/cardputer (Authorization: Bearer olxd_)
+    D->>S: ws:// /v2/cardputer (Authorization: Bearer bobd_)
     S-->>D: pairing_required { reason: none|unknown|revoked } (unpaired)
     D->>S: pair_request { model, fw_version, claim, resume? }
     S-->>D: pair_code { pairing_id, user_code, verification_uri, expires_in: 600 }
@@ -150,8 +150,8 @@ sequenceDiagram
     W->>S: POST /api/pair/lookup { user_code }
     S-->>W: { pairing_id, device_model, … }
     W->>S: POST /api/pair/approve { pairing_id, name } (requireActiveSession)
-    S->>DB: mint olxd_ token, insert device row
-    S-->>D: paired { device_id, device_token olxd_…, name }
+    S->>DB: mint bobd_ token, insert device row
+    S-->>D: paired { device_id, device_token bobd_…, name }
     D-->>D: saveDeviceToken(NVS)
     D-->>D: network.start() to reconnect (no reboot)
     D->>S: reconnect with stored token → welcome (device kind)

@@ -1,10 +1,10 @@
 /**
  * #565 U7: a fake Cardputer for the e2e suite. A Node WebSocket client that
  * speaks the real device contract (apps/api/src/voice/protocol.ts: its DTO schemas
- * check every frame the server sends, its OLX2 codec builds the uplink), and
+ * check every frame the server sends, its BOB2 codec builds the uplink), and
  * pairs the way a real device pairs: hello -> pairing_required, pair_request ->
  * pair_code, the account approves the code over REST, the socket gets `paired`,
- * and the device reconnects with its olxd_ token. Only ever pointed at the
+ * and the device reconnects with its bobd_ token. Only ever pointed at the
  * suite's own API (E2E_API_PORT), whose STT and agent are stubbed.
  */
 import { randomBytes } from 'node:crypto';
@@ -82,7 +82,7 @@ export class FakeCardputer {
     return this.waitFor('welcome', undefined, since);
   }
 
-  /** One push-to-talk turn: turn_start, 320 ms of tone as OLX2 audio_up, turn_end; resolves at playback_end. */
+  /** One push-to-talk turn: turn_start, 320 ms of tone as BOB2 audio_up, turn_end; resolves at playback_end. */
   async voiceTurn(): Promise<void> {
     const turnRef = messageId('turn');
     const since = this.mark();
@@ -95,7 +95,7 @@ export class FakeCardputer {
         payload.writeInt16LE(Math.round(8000 * Math.sin((2 * Math.PI * 440 * phase) / PCM16_16K_MONO_RATE_HZ)), sample * 2);
       }
       this.socket.send(serializeAudioFrame({
-        header: { magic: 'OLX2', version: V2_VERSION, kind: 'audio_up', formatId: PCM16_16K_MONO_FORMAT, channels: 1,
+        header: { magic: 'BOB2', version: V2_VERSION, kind: 'audio_up', formatId: PCM16_16K_MONO_FORMAT, channels: 1,
           turnHandle: 1, sequence, payloadBytes: payload.length },
         payload,
       }));

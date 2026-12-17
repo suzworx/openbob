@@ -124,7 +124,7 @@ async function seedDevice(name: string, owner: TestAccount = account): Promise<{
     ttlSeconds: 600,
   });
   const deviceId = await approvePairing(db, owner.userId, pairingId, name);
-  const token = `olxd_${randomBytes(32).toString('base64url')}`;
+  const token = `bobd_${randomBytes(32).toString('base64url')}`;
   await claimPairing(db, pairingId, sha256(claim), sha256(token));
   return { deviceId, token };
 }
@@ -348,9 +348,9 @@ describe('device credential upgrade paths', () => {
     closeHandlers.forEach((handler) => handler());
   });
 
-  it('P-20: an unknown olxd_ token → unpaired {unknown}; hello answers pairing_required {unknown}', async () => {
+  it('P-20: an unknown bobd_ token → unpaired {unknown}; hello answers pairing_required {unknown}', async () => {
     const closeHandlers: Array<() => void> = [];
-    const request = guardRequest(`Bearer olxd_${randomBytes(32).toString('base64url')}`, '203.0.113.6', closeHandlers);
+    const request = guardRequest(`Bearer bobd_${randomBytes(32).toString('base64url')}`, '203.0.113.6', closeHandlers);
     const next = vi.fn();
     await createDeviceAuthGuard('secret', appDeps.getDb)(request as never, wsResponse(), next);
     expect(next).toHaveBeenCalledOnce();

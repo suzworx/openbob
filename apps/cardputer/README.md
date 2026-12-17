@@ -3,7 +3,7 @@
 The Cardputer workspace is the ESP32 firmware for the M5Stack Cardputer: a half-duplex
 push-to-talk WebSocket audio client for `/v2/cardputer`. It is an independent, isolated build
 target (PlatformIO) that proves the device side of the wire contract — JSON control messages plus
-`OLX2` binary audio frames — and buffers the streamed reply for playback. It is a scripts-only npm
+`BOB2` binary audio frames — and buffers the streamed reply for playback. It is a scripts-only npm
 workspace member: zero dependencies, no build step, no workspace imports, and never any secret,
 DB, or provider SDK code on the device.
 

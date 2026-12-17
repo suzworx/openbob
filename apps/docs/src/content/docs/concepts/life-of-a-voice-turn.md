@@ -23,7 +23,7 @@ sequenceDiagram
     D->>S: turn_start { turn_ref }
     Note over S: stage = capturing<br/>memory prep can start early
     loop every 10 ms of audio
-        D->>S: OLX2 audio_up frame (PCM16, 16 kHz, mono)
+        D->>S: BOB2 audio_up frame (PCM16, 16 kHz, mono)
     end
     D->>S: turn_end { turn_ref, seq }
     S-->>D: status { stage: thinking }
@@ -37,7 +37,7 @@ sequenceDiagram
     TTS-->>P: MP3 or PCM audio
     P-->>D: reply_text, playback_start
     loop downlink
-        P-->>D: OLX2 audio_down frames
+        P-->>D: BOB2 audio_down frames
     end
     P-->>D: playback_end, status { stage: idle }
     P->>DB: save the turn (persistDeviceTurn)

@@ -316,8 +316,8 @@ test('apksigner: the signer certificate digests', () => {
 });
 
 test('aapt2: the package, version code and version name the APK really carries', () => {
-  const out = "package: name='fun.openbob.box' versionCode='7' versionName='0.2.0-dev' platformBuildVersionName='16'\nsdkVersion:'28'\n";
-  expect(apkBadging(out)).toEqual({ name: 'fun.openbob.box', versionCode: 7, versionName: '0.2.0-dev' });
+  const out = "package: name='org.openbob.box' versionCode='7' versionName='0.2.0-dev' platformBuildVersionName='16'\nsdkVersion:'28'\n";
+  expect(apkBadging(out)).toEqual({ name: 'org.openbob.box', versionCode: 7, versionName: '0.2.0-dev' });
   expect(apkBadging('')).toBeNull();
 });
 

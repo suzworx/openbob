@@ -33,7 +33,7 @@ const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 28, 10, 0);
 const TODAY = '2026-11-28';
 const YESTERDAY = '2026-11-27';
-const newToken = (): string => `olxd_${randomBytes(32).toString('base64url')}`;
+const newToken = (): string => `bobd_${randomBytes(32).toString('base64url')}`;
 /** An inline image part; random bytes stay as big when stored, as a real photo does. */
 const image = (mediaType: string, bytes: number): Record<string, string> =>
   ({ type: 'file', mediaType, filename: 'photo', url: `data:${mediaType};base64,${randomBytes(bytes).toString('base64')}` });

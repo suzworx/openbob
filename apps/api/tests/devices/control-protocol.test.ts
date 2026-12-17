@@ -113,7 +113,7 @@ describe('box -> server: ack', () => {
 // The v1.1 box messages, verbatim from the contract.
 const LOG = { v: 1, type: 'log', id: 'lg_1', payload: { seq: 0, lines: ['11-26 22:31:43.316 I BobBox: control connected'], done: false } };
 const LOG_DONE = { v: 1, type: 'log', id: 'lg_9', payload: { seq: 8, lines: [], done: true, reason: 'time' } };
-const CRASH = { at: '2026-11-26T22:31:43.000Z', process: 'ui', exception: 'IllegalStateException', frame: 'fun.openbob.box.BoxController.dispatch:240' };
+const CRASH = { at: '2026-11-26T22:31:43.000Z', process: 'ui', exception: 'IllegalStateException', frame: 'org.openbob.box.BoxController.dispatch:240' };
 const CRASHES = { v: 1, type: 'crashes', id: 'cr_1', payload: { items: [CRASH] } };
 const UPDATE = {
   v: 1, type: 'update', id: 'up_1',
@@ -254,7 +254,7 @@ describe('diagnostics bundle', () => {
 
 describe('redactLine', () => {
   it.each<[string, string, string]>([
-    ['a device token', 'token olxd_AbC123-_xyz sent', 'token [redacted] sent'],
+    ['a device token', 'token bobd_AbC123-_xyz sent', 'token [redacted] sent'],
     ['a bearer credential', 'Authorization: Bearer abc.def-ghi', 'Authorization: [redacted]'],
     ['a lowercase bearer', 'header bearer xyz', 'header [redacted]'],
     ['an https URL', 'GET https://api.example.com/v2/x?y=1 ok', 'GET [redacted] ok'],
@@ -262,7 +262,7 @@ describe('redactLine', () => {
     ['a ws URL', 'dial ws://192.0.2.2:7444/v2/device/control now', 'dial [redacted] now'],
     ['a wss URL', 'dial wss://api.example.com/v2/device/control', 'dial [redacted]'],
     ['an e-mail address', 'mail owner.name+bob@example.co.uk now', 'mail [redacted] now'],
-    ['several at once', 'a@example.com olxd_x https://example.com', '[redacted] [redacted] [redacted]'],
+    ['several at once', 'a@example.com bobd_x https://example.com', '[redacted] [redacted] [redacted]'],
   ])('redacts %s', (_label, line, redacted) => {
     expect(redactLine(line)).toBe(redacted);
   });

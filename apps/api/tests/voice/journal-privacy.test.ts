@@ -1,7 +1,7 @@
 /**
  * Journal privacy scan (T040, SC-008; P-27, A-17, D-25, E-16): runs a full
  * in-process 008 pairing/follow-me flow on Postgres in BOB_SYSTEM_TEST=1 and
- * proves no journal line leaks a credential (olxd_ token, JWT), a pairing code
+ * proves no journal line leaks a credential (bobd_ token, JWT), a pairing code
  * (XXXX-XXXX or its 8 bare alphabet letters), a claim (32 lowercase hex), an
  * email ('@'), the account's raw uuid, or any transcript/agent text.
  *
@@ -158,7 +158,7 @@ function audioUpFrame(sequence: number): Buffer {
   payload.writeInt16LE(800, 0);
   const frame: AudioFrameDto = {
     header: {
-      magic: 'OLX2',
+      magic: 'BOB2',
       version: V2_VERSION,
       kind: 'audio_up',
       formatId: PCM16_16K_MONO_FORMAT,
@@ -294,7 +294,7 @@ describe('journal privacy scan (T040, SC-008)', () => {
       expect(resExpired.statusCode).toBe(401);
       expect(nextExpired).not.toHaveBeenCalled();
 
-      // 3. A device bearer that is neither olxd_ nor the legacy secret is refused.
+      // 3. A device bearer that is neither bobd_ nor the legacy secret is refused.
       const badRes = wsResponse();
       await createDeviceAuthGuard('device-secret', appDeps.getDb)(
         guardRequest('Bearer not-a-device-token', '203.0.113.30', []) as never,
@@ -318,7 +318,7 @@ describe('journal privacy scan (T040, SC-008)', () => {
       const paired = lastSent(pair.socket) as { type: string; payload: { device_token: string } };
       expect(paired.type).toBe('paired');
       const deviceToken = (paired.payload as { device_token: string }).device_token;
-      expect(deviceToken.startsWith('olxd_')).toBe(true);
+      expect(deviceToken.startsWith('bobd_')).toBe(true);
 
       // 7. Reconnect with the token, then run a real device turn.
       const reconnectHandlers: Array<() => void> = [];
@@ -396,7 +396,7 @@ describe('journal privacy scan (T040, SC-008)', () => {
 
       // 10. Revoke the paired device via DELETE /api/devices/:id (T033): the
       //     live socket is closed with 4003, and a reconnect with the revoked
-      //     olxd_ token is answered pairing_required {reason:'revoked'}.
+      //     bobd_ token is answered pairing_required {reason:'revoked'}.
       const revokeRes = await fetch(`${baseUrl}/api/devices/${deviceId}`, {
         method: 'DELETE',
         headers: { authorization: `Bearer ${webToken}` },
@@ -447,7 +447,7 @@ describe('journal privacy scan (T040, SC-008)', () => {
       }
 
       // No credential, code, claim, JWT, email, account uuid, or text.
-      expect(joined).not.toContain('olxd_');
+      expect(joined).not.toContain('bobd_');
       expect(joined).not.toContain(deviceToken);
       for (const code of codes) {
         expect(joined).not.toContain(code);

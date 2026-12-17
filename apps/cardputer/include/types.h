@@ -166,8 +166,8 @@ enum class ServerStage : uint8_t {
 // Human-readable name for a State, used by journal() and the status display.
 const char* stateName(State value);
 
-// Parsed OLX2 binary audio frame header.
-struct Olx2Header {
+// Parsed BOB2 binary audio frame header.
+struct Bob2Header {
   uint8_t version;
   uint8_t kind;       // 1 = audio_up, 2 = audio_down.
   uint8_t formatId;   // matches AudioFormat values.

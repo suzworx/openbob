@@ -245,7 +245,7 @@ describe('devices API (contracts/pairing-and-devices-api.md D-17..D-25, D-27; E-
     pairing.registerWaiting(issued.pairingId, socket);
     const deviceId = await pairing.approve(db, account.userId, issued.pairingId, 'Live Card');
     const delivered = socket.sent[0] as Extract<PairingPush, { kind: 'paired' }>;
-    expect(delivered.deviceToken.startsWith('olxd_')).toBe(true);
+    expect(delivered.deviceToken.startsWith('bobd_')).toBe(true);
 
     // The real registry maps this device id to a live socket.
     const registry = getDeviceSessions();
@@ -383,7 +383,7 @@ describe('devices API (contracts/pairing-and-devices-api.md D-17..D-25, D-27; E-
     const logged = journalLines.slice(start);
     expect(logged.length).toBeGreaterThan(0);
     const joined = logged.join('\n');
-    expect(joined).not.toContain('olxd_');
+    expect(joined).not.toContain('bobd_');
     expect(joined).not.toContain('@');
     expect(joined).not.toContain('eyJ');
     expect(joined).not.toContain(secretName);

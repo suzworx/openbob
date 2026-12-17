@@ -22,7 +22,7 @@ import { signToken, testIssuer, testJwks } from '../support/test-auth.ts';
 import { adminDatabaseUrl, withAdmin } from '../support/pg-template.ts';
 import { addAccount, asDb, closeTestDb, createTestDb, type TestDb } from '../support/test-db.ts';
 
-const newToken = (): string => `olxd_${randomBytes(32).toString('base64url')}`;
+const newToken = (): string => `bobd_${randomBytes(32).toString('base64url')}`;
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), randomBytes(2_000), Buffer.from([0xff, 0xd9])]);
 
 /** A paired box: its owner's JWT (the web's bearer) and its own device token (the upload's bearer). */
@@ -196,7 +196,7 @@ describe('live mirror routes', () => {
 
   it('answers 401 for a missing, malformed, unknown or revoked device token, and stores nothing', async () => {
     expect((await post(JPEG, { token: null })).status).toBe(401);
-    expect((await post(JPEG, { token: 'olxd_short' })).status).toBe(401);
+    expect((await post(JPEG, { token: 'bobd_short' })).status).toBe(401);
     expect((await post(JPEG, { token: newToken() })).status).toBe(401);
     await admin('update bob.devices set revoked_at = now() where id = $1::uuid', [mine.deviceId]);
     try {

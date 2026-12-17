@@ -133,8 +133,8 @@ describe('wire fixtures: every file is a valid, canonical message', () => {
     expect(result.success, JSON.stringify(result.error?.issues)).toBe(true);
   });
 
-  it('the OLX2 downlink headers equal serializeAudioFrame output', () => {
-    const { frames } = JSON.parse(readFileSync(resolve(FIXTURES, 'frames/olx2_audio_down.json'), 'utf8')) as {
+  it('the BOB2 downlink headers equal serializeAudioFrame output', () => {
+    const { frames } = JSON.parse(readFileSync(resolve(FIXTURES, 'frames/bob2_audio_down.json'), 'utf8')) as {
       frames: { name: string; formatId: 1 | 2; turnHandle: number; sequence: number; payloadBytes: number; headerHex: string }[];
     };
     const pcm = frames.find((frame) => frame.name === 'pcm')!;
@@ -143,7 +143,7 @@ describe('wire fixtures: every file is a valid, canonical message', () => {
     for (const frame of frames) {
       const bytes = serializeAudioFrame({
         header: {
-          magic: 'OLX2', version: 1, kind: 'audio_down', formatId: frame.formatId, channels: 1,
+          magic: 'BOB2', version: 1, kind: 'audio_down', formatId: frame.formatId, channels: 1,
           turnHandle: frame.turnHandle, sequence: frame.sequence, payloadBytes: frame.payloadBytes,
         },
         payload: Buffer.alloc(frame.payloadBytes),
@@ -308,7 +308,7 @@ describe('wire fixtures: handleControl sends exactly the fixture bytes', () => {
     const session = await hello(socket);
     await handleControl(appDeps, socket as unknown as WebSocket, session, control('turn_start', { turn_ref: 'turn_0001_abcd' }), vi.fn());
     const frame = Buffer.alloc(AUDIO_HEADER_BYTES + 320);
-    frame.write('OLX2', 0, 'ascii');
+    frame.write('BOB2', 0, 'ascii');
     frame.writeUInt8(1, 4); frame.writeUInt8(1, 5); frame.writeUInt8(1, 6); frame.writeUInt8(1, 7);
     frame.writeUInt32BE(1, 8); frame.writeUInt32BE(5, 12); frame.writeUInt32BE(320, 16);
     handleBinary(appDeps, socket as unknown as WebSocket, session, frame);
@@ -316,9 +316,9 @@ describe('wire fixtures: handleControl sends exactly the fixture bytes', () => {
   });
 
   // The firmware batches 4-8 10 ms frames into one audio_up with one sequence
-  // per message; test_olx2.cpp packs these exact bytes with packUplinkBatch.
-  it('olx2_audio_up_batch: batched audio_up messages with consecutive seq, then turn_end at messages - 1', async () => {
-    const { turnEndSeq, messages } = JSON.parse(readFileSync(resolve(FIXTURES, 'frames/olx2_audio_up_batch.json'), 'utf8')) as {
+  // per message; test_bob2.cpp packs these exact bytes with packUplinkBatch.
+  it('bob2_audio_up_batch: batched audio_up messages with consecutive seq, then turn_end at messages - 1', async () => {
+    const { turnEndSeq, messages } = JSON.parse(readFileSync(resolve(FIXTURES, 'frames/bob2_audio_up_batch.json'), 'utf8')) as {
       turnEndSeq: number; messages: { sequence: number; frames: number; payloadBytes: number; hex: string }[];
     };
     const socket = makeSocket();

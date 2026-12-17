@@ -25,7 +25,7 @@ const code = (text) => (text === '' ? '' : `\`${String(text).replace(/`/g, "'")}
 
 /** Values that point at a private upstream are replaced before they reach the public site. */
 function scrub(text) {
-  return text.replace(/suzworx\/Bob\b/g, '<owner>/<repo>').replace(/olxd_[A-Za-z0-9_-]{43}/g, 'olxd_<43 characters>');
+  return text.replace(/suzworx\/Bob\b/g, '<owner>/<repo>').replace(/bobd_[A-Za-z0-9_-]{43}/g, 'bobd_<43 characters>');
 }
 
 function header(title, description, sources) {
@@ -258,7 +258,7 @@ function protocolPage() {
   );
   lines.push(
     'The endpoint is `/v2/cardputer` on the API port (7444 by default). For the model behind these messages (the',
-    'envelope, the binary `OLX2` audio frame, capabilities and the session lifecycle) read',
+    'envelope, the binary `BOB2` audio frame, capabilities and the session lifecycle) read',
     '[The device protocol](/concepts/voice-protocol/). The schemas are the contract: when this page and the code',
     'disagree, regenerate it.',
     '',

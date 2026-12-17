@@ -3,7 +3,7 @@
 //   node apps/api/scripts/perf-baseline.mjs --make-clips            # real Gateway TTS, writes git-ignored WAVs
 //   node apps/api/scripts/perf-baseline.mjs --surface voice --runs 3 [--stub] [--gap-ms 20000]
 //   node apps/api/scripts/perf-baseline.mjs --surface web --runs 3
-// Auth, never printed: BOB_DEVICE_TOKEN (a paired olxd_ token) or, to pair a
+// Auth, never printed: BOB_DEVICE_TOKEN (a paired bobd_ token) or, to pair a
 // fresh device, BOB_SESSION_TOKEN (the dev user's Supabase access token);
 // --dev-sign-in mints that access token for dev@bob.local from the LOCAL
 // Supabase stack. --stub sends synthetic PCM instead of clips (for a server
@@ -83,10 +83,10 @@ export function loadScript(path = SCRIPT_PATH) {
   return script;
 }
 
-/** One OLX2 audio_up frame: 20-byte big-endian header + PCM16 payload (schemas.ts parseAudioUp). */
+/** One BOB2 audio_up frame: 20-byte big-endian header + PCM16 payload (schemas.ts parseAudioUp). */
 export function buildAudioFrame(payload, sequence, turnHandle = 0) {
   const frame = Buffer.alloc(HEADER_BYTES + payload.length);
-  frame.write('OLX2', 0, 'ascii');
+  frame.write('BOB2', 0, 'ascii');
   frame.writeUInt8(V, 4);
   frame.writeUInt8(1, 5); // kind audio_up
   frame.writeUInt8(FORMAT_PCM16, 6);
@@ -267,7 +267,7 @@ async function api(base, path, token, body) {
   return response.json();
 }
 
-/** Pairs a fresh simulated device to the signed-in user (web approve), returning its olxd_ token in memory. */
+/** Pairs a fresh simulated device to the signed-in user (web approve), returning its bobd_ token in memory. */
 async function pairDevice(opts, sessionToken) {
   const base = `http://${opts.host}:${opts.port}`;
   const socket = await openSocket(`ws://${opts.host}:${opts.port}/v2/cardputer`);
@@ -285,7 +285,7 @@ async function pairDevice(opts, sessionToken) {
   }
 }
 
-/** Sends PCM as OLX2 frames at real-time pace (drift-corrected against the start time). */
+/** Sends PCM as BOB2 frames at real-time pace (drift-corrected against the start time). */
 async function streamPcm(socket, pcm) {
   const frames = pcmFrames(pcm);
   const started = Date.now();

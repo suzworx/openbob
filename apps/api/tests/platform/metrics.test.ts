@@ -52,7 +52,7 @@ describe('metrics registry (S14-METRICS)', () => {
   it('rejects a token-shaped string as a label value', () => {
     const metrics = createMetrics();
     expect(() =>
-      metrics.counter('bob_commands_total', { operation: 'olxd_abc123def456ghi', status: 'ok' }),
+      metrics.counter('bob_commands_total', { operation: 'bobd_abc123def456ghi', status: 'ok' }),
     ).toThrow(/not allowlisted/);
   });
 

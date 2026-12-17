@@ -169,12 +169,12 @@ inline void eyeShape(List& L, uint8_t e, const Eye& eye, int sgn, float lx, floa
       // transform scale(k) translate(-17 -16), the demo's heart path in coral
       const float k = 0.5f * (1 + 0.09f * sinf(pulse));
       Prim* q = L.poly(Kind::kPoly, e, bobtok::kCoral);
-#define OLX_H(x, y) (k * ((x) - 17)), (k * ((y) - 16))
-      cubicPts(q, OLX_H(17, 28), OLX_H(2, 17), OLX_H(5, 5), OLX_H(13, 5), 10, true);
-      cubicPts(q, OLX_H(13, 5), OLX_H(15, 5), OLX_H(17, 7), OLX_H(17, 9), 4, false);
-      cubicPts(q, OLX_H(17, 9), OLX_H(17, 7), OLX_H(19, 5), OLX_H(21, 5), 4, false);
-      cubicPts(q, OLX_H(21, 5), OLX_H(29, 5), OLX_H(32, 17), OLX_H(17, 28), 10, false);
-#undef OLX_H
+#define BOB_H(x, y) (k * ((x) - 17)), (k * ((y) - 16))
+      cubicPts(q, BOB_H(17, 28), BOB_H(2, 17), BOB_H(5, 5), BOB_H(13, 5), 10, true);
+      cubicPts(q, BOB_H(13, 5), BOB_H(15, 5), BOB_H(17, 7), BOB_H(17, 9), 4, false);
+      cubicPts(q, BOB_H(17, 9), BOB_H(17, 7), BOB_H(19, 5), BOB_H(21, 5), 4, false);
+      cubicPts(q, BOB_H(21, 5), BOB_H(29, 5), BOB_H(32, 17), BOB_H(17, 28), 10, false);
+#undef BOB_H
       finish(q);
       break;
     }

@@ -527,14 +527,14 @@ describe('PortalControl diagnostics', () => {
 describe('PortalControl recent crashes', () => {
   it('lists each crash: exception, process, frame and when', async () => {
     control.crashes = [
-      { at: new Date(Date.now() - 5 * 60_000).toISOString(), process: 'ui', exception: 'IllegalStateException', frame: 'fun.openbob.box.BoxController.dispatch:240' },
+      { at: new Date(Date.now() - 5 * 60_000).toISOString(), process: 'ui', exception: 'IllegalStateException', frame: 'org.openbob.box.BoxController.dispatch:240' },
       { at: new Date(Date.now() - 2 * 3_600_000).toISOString(), process: 'control', exception: 'SocketTimeoutException', frame: '' },
     ];
     render(<PortalControl device={DEVICE} />);
     const list = await screen.findByRole('list', { name: 'Recent crashes' });
     const items = within(list).getAllByRole('listitem').map((item) => item.textContent);
     expect(items).toHaveLength(2);
-    expect(items[0]).toMatch(/IllegalStateException.*Bob · fun\.openbob\.box\.BoxController\.dispatch:240.*5 minutes ago/);
+    expect(items[0]).toMatch(/IllegalStateException.*Bob · org\.openbob\.box\.BoxController\.dispatch:240.*5 minutes ago/);
     expect(items[1]).toMatch(/SocketTimeoutException.*Control service · No frame in Bob's code.*2 hours ago/);
     expect(screen.getByText(/Native crashes aren't visible to apps on Android 10/)).toBeTruthy();
   });

@@ -12,7 +12,7 @@ import type { Db } from '../../src/platform/db/db.ts';
 
 const USER = '00000000-0000-4000-8000-000000000001';
 const DEVICE = '00000000-0000-4000-8000-0000000000b1';
-const TOKEN = `olxd_${'g'.repeat(43)}`;
+const TOKEN = `bobd_${'g'.repeat(43)}`;
 
 /** The account's saved game settings row; null means it never saved any (the defaults). */
 let saved: { enabled: boolean; allowedGames: string[] } | null = null;

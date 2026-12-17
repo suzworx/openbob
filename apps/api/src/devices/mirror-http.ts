@@ -1,6 +1,6 @@
 /**
  * POST /v2/device/mirror/frame: a Bob box uploads the newest frame of its live mirror (row 15.2), as raw
- * `image/jpeg` bytes of at most MIRROR_FRAME_MAX_BYTES, authenticated by its `olxd_` bearer (the token its device
+ * `image/jpeg` bytes of at most MIRROR_FRAME_MAX_BYTES, authenticated by its `bobd_` bearer (the token its device
  * socket uses). The picture is kept in memory only, one per box, newest wins (devices/mirror-store.ts), and the
  * owner's GET /api/devices/:id/mirror/frame serves it to the web and phone; the box's own camera preview is blacked
  * out on the box, never here. A frame is never journaled, stored on disk or logged: only a refused upload leaves a

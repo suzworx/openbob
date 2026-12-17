@@ -256,7 +256,7 @@ describe('pairing API (contracts/pairing-and-devices-api.md D-01..D-10, D-12..D-
     const paired = socket.sent[0] as PairedPush;
     expect(paired.deviceId).toBe(body.device_id);
     expect(paired.name).toBe('Kitchen');
-    expect(paired.deviceToken).toMatch(/^olxd_[A-Za-z0-9_-]{43}$/);
+    expect(paired.deviceToken).toMatch(/^bobd_[A-Za-z0-9_-]{43}$/);
   });
 
   it('D-13: approve of an already-decided pairing answers 404 identical to unknown', async () => {

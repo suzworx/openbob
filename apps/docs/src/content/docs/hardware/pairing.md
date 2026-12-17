@@ -44,10 +44,10 @@ sequenceDiagram
     Note over D,W: you read the code off the device screen
     W->>S: POST /api/pair/lookup { user_code }
     W->>S: POST /api/pair/approve { pairing_id, name }
-    S->>DB: mint an olxd_ device token, insert the device row
+    S->>DB: mint an bobd_ device token, insert the device row
     S-->>D: paired { device_id, device_token, name }
     D->>D: save the token in flash (NVS), reconnect
-    D->>S: reconnect with Bearer olxd_… → welcome
+    D->>S: reconnect with Bearer bobd_… → welcome
 ```
 
 - A pairing code expires after 10 minutes. `pair_request` is rate-limited (5 per minute by default,

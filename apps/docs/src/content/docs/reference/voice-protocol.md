@@ -9,7 +9,7 @@ change the source and run `npm run docs:gen` from the repository root.
 :::
 
 The endpoint is `/v2/cardputer` on the API port (7444 by default). For the model behind these messages (the
-envelope, the binary `OLX2` audio frame, capabilities and the session lifecycle) read
+envelope, the binary `BOB2` audio frame, capabilities and the session lifecycle) read
 [The device protocol](/concepts/voice-protocol/). The schemas are the contract: when this page and the code
 disagree, regenerate it.
 
@@ -743,7 +743,7 @@ Example (from `apps/cardputer/test/fixtures/wire/paired.json`):
   "id": "paired_0123456789abcdef0123",
   "payload": {
     "device_id": "11111111-1111-4111-8111-111111111111",
-    "device_token": "olxd_<43 characters>",
+    "device_token": "bobd_<43 characters>",
     "name": "Kitchen Card"
   }
 }
@@ -758,7 +758,7 @@ export const PairedDtoSchema = EnvelopeSchema.extend({
   seq: z.undefined().optional(),
   payload: z.object({
     device_id: z.string().uuid(),
-    device_token: z.string().regex(/^olxd_[A-Za-z0-9_-]{43}$/),
+    device_token: z.string().regex(/^bobd_[A-Za-z0-9_-]{43}$/),
     name: z.string().min(1).max(40),
   }).strict(),
 });

@@ -25,14 +25,14 @@ description: "The words OpenBob's code and docs use, in one place."
 
 **Journal.** The server's structured log of `v2.*` events: JSON lines on stdout and in `data/v2-journal.log`.
 
-**OLX2.** The binary audio frame on the device WebSocket: a 20-byte header (magic `OLX2`) plus a payload.
+**BOB2.** The binary audio frame on the device WebSocket: a 20-byte header (magic `BOB2`) plus a payload.
 
 **Occurrence.** One instance of a recurring event or reminder. An edited instance is stored as an exception.
 
 **Outbox.** A transactional queue: a row is enqueued in the same transaction as the change it reports, and a
 worker delivers it.
 
-**Pairing.** Linking a device to an account with a short code; it mints the device's `olxd_` token.
+**Pairing.** Linking a device to an account with a short code; it mints the device's `bobd_` token.
 
 **Port.** An interface for a swappable seam (speech, the agent), with adapters chosen once at the composition
 root (ADR 0002).

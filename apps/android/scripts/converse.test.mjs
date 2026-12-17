@@ -347,24 +347,24 @@ describe('arguments and lines', () => {
 
   test("--inject hands the clip to a debug build's driver, and says so when no driver took it", () => {
     expect(injectArgs('bob-hear.wav')).toEqual(['shell', 'am', 'broadcast', '--include-stopped-packages', '--receiver-foreground', '-a',
-      'fun.openbob.box.DEBUG_DRIVE', '-n', 'fun.openbob.box/.DebugDriver', '--es', 'hear', 'bob-hear.wav']);
-    const answer = (code, data) => `Broadcasting: Intent { act=fun.openbob.box.DEBUG_DRIVE }\r\nBroadcast completed: result=${code}${data ? `, data="${data}"` : ''}\r\n`;
+      'org.openbob.box.DEBUG_DRIVE', '-n', 'org.openbob.box/.DebugDriver', '--es', 'hear', 'bob-hear.wav']);
+    const answer = (code, data) => `Broadcasting: Intent { act=org.openbob.box.DEBUG_DRIVE }\r\nBroadcast completed: result=${code}${data ? `, data="${data}"` : ''}\r\n`;
     expect(() => injected(answer(1, 'ok'))).not.toThrow();
     expect(() => injected(answer(0))).toThrow(/no debug build answered/);
     expect(() => injected(answer(2, 'the clip is not a 16 kHz mono PCM16 WAV'))).toThrow(/refused the clip: the clip is not a 16 kHz/);
     expect(() => injected('Error: device offline')).toThrow(/did not complete/);
   });
 
-  test('--package drives another build: the driver broadcast and run-as name it; fun.openbob.box by default', () => {
-    expect(parseArgs([]).pkg).toBe('fun.openbob.box');
-    expect(parseArgs(['--package', 'fun.openbob.box.local']).pkg).toBe('fun.openbob.box.local');
+  test('--package drives another build: the driver broadcast and run-as name it; org.openbob.box by default', () => {
+    expect(parseArgs([]).pkg).toBe('org.openbob.box');
+    expect(parseArgs(['--package', 'org.openbob.box.local']).pkg).toBe('org.openbob.box.local');
     expect(() => parseArgs(['--package', 'not a package'])).toThrow(/--package must be an Android package id/);
     expect(() => parseArgs(['--package'])).toThrow(/unknown option --package/);
-    expect(injectArgs('bob-hear.wav', 'fun.openbob.box.local')).toEqual(['shell', 'am', 'broadcast', '--include-stopped-packages',
-      '--receiver-foreground', '-a', 'fun.openbob.box.DEBUG_DRIVE', '-n', 'fun.openbob.box.local/fun.openbob.box.DebugDriver', '--es', 'hear',
+    expect(injectArgs('bob-hear.wav', 'org.openbob.box.local')).toEqual(['shell', 'am', 'broadcast', '--include-stopped-packages',
+      '--receiver-foreground', '-a', 'org.openbob.box.DEBUG_DRIVE', '-n', 'org.openbob.box.local/org.openbob.box.DebugDriver', '--es', 'hear',
       'bob-hear.wav']);
-    expect(copyIn()).toEqual(['shell', 'run-as', 'fun.openbob.box', 'cp', '/data/local/tmp/bob-hear.wav', 'files/bob-hear.wav']);
-    expect(copyIn('fun.openbob.box.local')[2]).toBe('fun.openbob.box.local');
+    expect(copyIn()).toEqual(['shell', 'run-as', 'org.openbob.box', 'cp', '/data/local/tmp/bob-hear.wav', 'files/bob-hear.wav']);
+    expect(copyIn('org.openbob.box.local')[2]).toBe('org.openbob.box.local');
   });
 
   test('--shots takes a directory (off by default) and refuses an empty path', () => {
@@ -444,7 +444,7 @@ describe('dry run', () => {
     expect(run.stderr).toBe('');
     expect(run.status).toBe(0);
     expect(run.stdout).toContain("$ adb shell 'echo $EPOCHREALTIME'");
-    expect(run.stdout).toContain('$ adb shell pm list packages -U fun.openbob.box ');
+    expect(run.stdout).toContain('$ adb shell pm list packages -U org.openbob.box ');
     expect(run.stdout).toContain('$ adb logcat -T 1 -v epoch -v uid -s BobBox');
     expect(run.stdout).toContain('line 1 (38 chars): speak at volume 25, then wait for -> Ready (45 s at most), then 1 s');
     expect(run.stdout).toContain('line 3 (53 chars)');
@@ -465,7 +465,7 @@ describe('dry run', () => {
     expect(run.status).toBe(0);
     expect(run.stdout).toContain('line 1 (11 chars): render a 16 kHz clip at volume 60, play it into Bob\'s mic, then wait for Bob to stop speaking');
     expect(run.stdout).toContain('$ adb push <clip> /data/local/tmp/bob-hear.wav');
-    expect(run.stdout).toContain('$ adb shell run-as fun.openbob.box cp /data/local/tmp/bob-hear.wav files/bob-hear.wav');
+    expect(run.stdout).toContain('$ adb shell run-as org.openbob.box cp /data/local/tmp/bob-hear.wav files/bob-hear.wav');
     expect(run.stdout).toContain('--es hear bob-hear.wav');
     expect(run.stdout).not.toContain('speak at volume');
   });

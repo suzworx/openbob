@@ -1,4 +1,4 @@
-// /v2/device/control over a real WebSocket on the real local Postgres: the box's olxd_ bearer is checked
+// /v2/device/control over a real WebSocket on the real local Postgres: the box's bobd_ bearer is checked
 // BEFORE the upgrade completes (401 otherwise), a second socket for the same box replaces the first (4001),
 // and a command sent through the registry reaches the box and resolves with its ack.
 import { createHash, randomBytes } from 'node:crypto';
@@ -16,7 +16,7 @@ import { setJournalSink } from '../../src/platform/logger.ts';
 import { adminDatabaseUrl, withAdmin } from '../support/pg-template.ts';
 import { addAccount, asDb, closeTestDb, createTestDb, type TestDb } from '../support/test-db.ts';
 
-const newToken = (): string => `olxd_${randomBytes(32).toString('base64url')}`;
+const newToken = (): string => `bobd_${randomBytes(32).toString('base64url')}`;
 const STATUS = {
   v: 1, type: 'status', id: 'st_1', payload: {
     app_version: '0.1.0', version_code: 1, bob_in_front: true, screen_on: true, volume: 4,
@@ -99,7 +99,7 @@ describe('control socket upgrade', () => {
 
   it('refuses the upgrade with 401 for a missing, malformed, unknown or revoked token, before any socket opens', async () => {
     expect(await connect(null)).toBe(401);
-    expect(await connect('Bearer olxd_short')).toBe(401);
+    expect(await connect('Bearer bobd_short')).toBe(401);
     expect(await connect(`Bearer ${newToken()}`)).toBe(401);
     expect(await connect(token)).toBe(401);
     await admin('update bob.devices set revoked_at = now() where id = $1::uuid', [deviceId]);

@@ -1,6 +1,6 @@
 // The inbound frame cap on the device WebSockets (platform/http/ws-frame-limit.ts): a frame over 16 KiB closes the
 // socket 1009 before it is buffered, while every size the wire may legitimately carry still reaches its handler —
-// a real hello, the real 44-target ui_catalog the Android box sends, and the largest legal OLX2 audio frame.
+// a real hello, the real 44-target ui_catalog the Android box sends, and the largest legal BOB2 audio frame.
 // The socket is unpaired (no token, no store): the assertions are about the ws layer, not the session's answers.
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -19,11 +19,11 @@ const HELLO = JSON.stringify({
   payload: { format_id: 2, fw_version: '0.2.0', model: 'android', caps: ['device_control', 'os_settings', 'ui', 'selfie', 'scene', 'express', 'turn_timing'] },
 });
 
-/** A valid OLX2 uplink frame of `payloadBytes` (the parser's ceiling is AUDIO_PAYLOAD_LIMIT_BYTES). */
+/** A valid BOB2 uplink frame of `payloadBytes` (the parser's ceiling is AUDIO_PAYLOAD_LIMIT_BYTES). */
 function audioFrame(payloadBytes: number): Buffer {
   const payload = Buffer.alloc(payloadBytes);
   const frame = Buffer.alloc(AUDIO_HEADER_BYTES + payload.length);
-  frame.write('OLX2', 0, 'ascii');
+  frame.write('BOB2', 0, 'ascii');
   frame.writeUInt8(V2_VERSION, 4);
   frame.writeUInt8(1, 5);
   frame.writeUInt8(1, 6);
@@ -111,7 +111,7 @@ describe('the inbound frame cap on the device socket', () => {
     await expect(closed).resolves.toBe(1000);
   });
 
-  it('takes a real hello, the box\'s real ui_catalog and the largest OLX2 audio frame', async () => {
+  it('takes a real hello, the box\'s real ui_catalog and the largest BOB2 audio frame', async () => {
     const catalog = uiCatalogText(boxCatalog());
     expect(Buffer.byteLength(catalog)).toBeGreaterThan(4 * 1024);
     const { socket, next, closed } = await connect();

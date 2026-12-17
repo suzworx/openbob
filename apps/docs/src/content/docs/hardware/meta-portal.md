@@ -13,7 +13,7 @@ boards use, so the server treats it like any other device. Its source is in `app
 **In development.** The app is used every day on a Portal Go, but:
 
 - There is no published APK and no store listing. You build it from source and install it with `adb`.
-- The application id is `fun.openbob.box` (`fun.openbob.box.local` for the local test build). Portals already in use
+- The application id is `org.openbob.box` (`org.openbob.box.local` for the local test build). Portals already in use
   run a private build under a different id. This build installs beside that build and does not replace it.
 - The "Hey Bob" wake model and the second-stage Vosk model are not in the repository. Without them, the build wakes on
   "Alexa" and has no second-stage check (see [Wake word](#wake-word)).
@@ -94,7 +94,7 @@ For a plain install, without the checks or the backup:
 
 ```bash
 adb install -r apps/android/app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n fun.openbob.box/.MainActivity
+adb shell am start -n org.openbob.box/.MainActivity
 ```
 
 ## Pair
@@ -104,7 +104,7 @@ as for the [other devices](/hardware/pairing/). The box stores its own device to
 `portal:install` keeps that token.
 
 To test against a local server without touching your installed Bob, use the local test build. It installs
-`fun.openbob.box.local` and reaches your PC through `adb reverse`:
+`org.openbob.box.local` and reaches your PC through `adb reverse`:
 
 ```bash
 npm run portal:local --workspace @bob/android -- up     # local API, adb reverse, build, install and start

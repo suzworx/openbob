@@ -104,7 +104,7 @@ class Network {
   // Best effort diagnostics never occupy a busy control queue or retry.
   void sendDiagnostic(const char* body, size_t length);
 
-  // Tries to send a binary OLX2 frame, waiting at most ~5 ms for the network
+  // Tries to send a binary BOB2 frame, waiting at most ~5 ms for the network
   // task to let go of the client, and only when the TCP send buffer has room
   // (the socket is writable), so the write itself does not wait for ACKs. Control messages queued before it are sent
   // first, so a turn_start always precedes the turn's first audio_up. False:

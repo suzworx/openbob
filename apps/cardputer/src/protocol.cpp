@@ -1125,7 +1125,7 @@ const char* announceActionName(AnnounceAction action) {
   return "dismissed";
 }
 
-bool parseOlx2Header(const uint8_t* payload, size_t length, Olx2Header* out) {
+bool parseBob2Header(const uint8_t* payload, size_t length, Bob2Header* out) {
   if (!out) return false;
   if (length < config::kHeaderBytes) return false;
   if (payload[0] != config::kFrameMagic[0] ||

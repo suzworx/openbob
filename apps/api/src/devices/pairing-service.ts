@@ -252,7 +252,7 @@ export function unregisterWaiting(pairingId: string, send?: WaitingSocket['send'
 }
 
 function generateDeviceToken(): string {
-  return `olxd_${randomBytes(32).toString('base64url')}`;
+  return `bobd_${randomBytes(32).toString('base64url')}`;
 }
 
 /**

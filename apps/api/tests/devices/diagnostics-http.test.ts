@@ -11,12 +11,12 @@ import { setJournalSink } from '../../src/platform/logger.ts';
 import { adminDatabaseUrl, withAdmin } from '../support/pg-template.ts';
 import { addAccount, asDb, closeTestDb, createTestDb, type TestDb } from '../support/test-db.ts';
 
-const newToken = (): string => `olxd_${randomBytes(32).toString('base64url')}`;
+const newToken = (): string => `bobd_${randomBytes(32).toString('base64url')}`;
 const STATUS = {
   app_version: '0.1.0', version_code: 1, bob_in_front: true, screen_on: true, volume: 4,
   battery: { percent: 100, charging: true }, permissions: { mic: 'granted', camera: 'denied' }, wifi: { rssi_dbm: -55, level: 3 },
 };
-const CRASH = { at: '2026-11-26T22:31:43.000Z', process: 'ui', exception: 'IllegalStateException', frame: 'fun.openbob.box.BoxController.dispatch:240' };
+const CRASH = { at: '2026-11-26T22:31:43.000Z', process: 'ui', exception: 'IllegalStateException', frame: 'org.openbob.box.BoxController.dispatch:240' };
 const BUNDLE = {
   created_at: '2026-11-26T22:31:43.000Z', app_version: '0.1.0', version_code: 1, status: STATUS, crashes: [CRASH],
   logs: ['11-26 22:31:43.316 I BobBox: control connected'],
@@ -105,7 +105,7 @@ describe('diagnostics upload route', () => {
   });
 
   it('redacts the log lines again before keeping them', async () => {
-    const logs = ['auth olxd_AbC123 ok', 'Authorization: Bearer abc', 'GET https://api.example.com/v2/x', 'from owner@example.com'];
+    const logs = ['auth bobd_AbC123 ok', 'Authorization: Bearer abc', 'GET https://api.example.com/v2/x', 'from owner@example.com'];
     expect((await post(json({ ...BUNDLE, logs }))).status).toBe(201);
     expect((stored() as { logs: string[] }).logs).toEqual(['auth [redacted] ok', 'Authorization: [redacted]', 'GET [redacted]', 'from [redacted]']);
   });
@@ -132,7 +132,7 @@ describe('diagnostics upload route', () => {
     const before = await post(json({ ...BUNDLE, logs: ['kept'] }));
     expect(before.status).toBe(201);
     expect((await post(json(BUNDLE), { token: null })).status).toBe(401);
-    expect((await post(json(BUNDLE), { token: 'olxd_short' })).status).toBe(401);
+    expect((await post(json(BUNDLE), { token: 'bobd_short' })).status).toBe(401);
     expect((await post('not json', { token: newToken(), type: 'text/plain' })).status).toBe(401);
     expect((await post(padded(DIAGNOSTICS_MAX_BYTES + 1), { token: newToken() })).status).toBe(401);
     await admin('update bob.devices set revoked_at = now() where id = $1::uuid', [devices.box.id]);

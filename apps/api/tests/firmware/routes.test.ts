@@ -13,7 +13,7 @@ import { makeImage, makeKey, makeManifest, signManifest } from './fixture.ts';
 
 const key = makeKey('k1');
 const image = makeImage(7, 2048);
-const token = `olxd_${randomBytes(32).toString('base64url')}`;
+const token = `bobd_${randomBytes(32).toString('base64url')}`;
 
 describe('firmware download route', () => {
   let pg: TestDb;
@@ -119,7 +119,7 @@ describe('firmware download route', () => {
 
   it('answers 401 without a valid, active device', async () => {
     expect((await get('cardputer/1.2.0.bin', {}, null)).status).toBe(401);
-    expect((await get('cardputer/1.2.0.bin', {}, `olxd_${randomBytes(32).toString('base64url')}`)).status).toBe(401);
+    expect((await get('cardputer/1.2.0.bin', {}, `bobd_${randomBytes(32).toString('base64url')}`)).status).toBe(401);
     expect((await get('cardputer/1.2.0.bin', {}, 'not-a-device-token')).status).toBe(401);
     await setDevice('revoked_at = now()');
     expect((await get('cardputer/1.2.0.bin?from=1.0.0')).status).toBe(401);

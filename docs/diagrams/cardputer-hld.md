@@ -1,10 +1,10 @@
 # `@bob/cardputer` — ESP32 firmware
 
 PlatformIO firmware for the M5Stack Cardputer (`apps/cardputer`). Modules:
-`state.h` (main loop / state machine), `protocol.h` (control JSON + OLX2
+`state.h` (main loop / state machine), `protocol.h` (control JSON + BOB2
 parse), `audio_capture.h` (mic + uplink framing), `audio_playback.h`
 (downlink PCM/MP3), `network.h` (Wi-Fi/WebSocket), `device_token.h` (NVS
-`olxd_` token). Constants in `config.h`; shared types in `types.h`.
+`bobd_` token). Constants in `config.h`; shared types in `types.h`.
 
 ## Main loop and state machine
 
@@ -36,7 +36,7 @@ handling, keyboard, and pairing housekeeping each iteration.
 ```mermaid
 flowchart LR
     Mic["microphone 16 kHz mono"] --> Capture["AudioCapture.captureFrame"]
-    Capture -->|"160 PCM16 samples = 10 ms"| Frame["build OLX2 frame<br/>20-byte header + 320 B payload"]
+    Capture -->|"160 PCM16 samples = 10 ms"| Frame["build BOB2 frame<br/>20-byte header + 320 B payload"]
     Frame -->|"SendFrameCallback"| Net["network.sendBinary"]
     Net -->|"ws:// /v2/cardputer"| Server["server handleBinary → parseAudioUp"]
     Capture -->|"resetSequence / nextSequence"| Seq["sequence counter"]
@@ -45,14 +45,14 @@ flowchart LR
 `capturePcm_[160]` (10 ms) and `audioFrame_[340]` (header + samples). The
 uplink sequence resets at `turn_start`.
 
-## OLX2 frame codec
+## BOB2 frame codec
 
 The 20-byte header, byte layout from `config.h` / `schemas.ts`:
 
 ```mermaid
 flowchart LR
-    F["OLX2 binary frame"] --> H["20-byte header"] --> P["payload<br/>≤ 4096 B (PCM 320 B / MP3 1024 B)"]
-    H -->|"0-3"| Magic["magic 'OLX2'"]
+    F["BOB2 binary frame"] --> H["20-byte header"] --> P["payload<br/>≤ 4096 B (PCM 320 B / MP3 1024 B)"]
+    H -->|"0-3"| Magic["magic 'BOB2'"]
     H -->|"4"| Ver["version = 1"]
     H -->|"5"| Kind["kind 1=audio_up 2=audio_down"]
     H -->|"6"| Fmt["format 1=PCM16 2=MP3"]
@@ -63,7 +63,7 @@ flowchart LR
 ```
 
 Server builds downlink frames with `serializeAudioFrame`; the device parses
-them with `parseOlx2Header` and feeds `AudioPlayback.pushDownlink`.
+them with `parseBob2Header` and feeds `AudioPlayback.pushDownlink`.
 
 ## Downlink playback
 
@@ -91,11 +91,11 @@ flowchart LR
     Net["network"] -->|"hello"| Welcome["welcome (device + active_conversation)"]
     Net -->|"pairing_required {unknown|revoked}"| Erase["eraseDeviceToken (NVS)"]
     Net -->|"pair_code"| Pair["PairingInfo (RAM only, claim per boot)"]
-    Pair -->|"approved on web"| Paired["paired {olxd_ token}<br/>saveDeviceToken then reconnect"]
+    Pair -->|"approved on web"| Paired["paired {bobd_ token}<br/>saveDeviceToken then reconnect"]
     Net -->|"active_conversation push"| Hold["held during playback (R10)<br/>applied at playback_end"]
 ```
 
-The NVS `olxd_` token is erased **only** on `pairing_required {unknown|revoked}`
+The NVS `bobd_` token is erased **only** on `pairing_required {unknown|revoked}`
 — never on close code 4003, a 401 upgrade rejection, reboot, or `pair_expired`.
 
 The active conversation id is opaque to the firmware. Since #565 it may be a General conversation

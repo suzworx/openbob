@@ -1,7 +1,7 @@
 Applications Graphics Acceleration Info:
 Uptime: 1511190 Realtime: 1511190
 
-** Graphics info for pid 6702 [fun.openbob.box] **
+** Graphics info for pid 6702 [org.openbob.box] **
 
 Stats since: 1508017675800ns
 Total frames rendered: 95
@@ -46,8 +46,8 @@ Layout Cache Info:
   Hit ratio: 575/601 (0.956739)
 Profile data in ms:
 
-	fun.openbob.box/fun.openbob.box.MainActivity/android.view.ViewRootImpl@27e1585 (visibility=0)
-Window: fun.openbob.box/fun.openbob.box.MainActivity
+	org.openbob.box/org.openbob.box.MainActivity/android.view.ViewRootImpl@27e1585 (visibility=0)
+Window: org.openbob.box/org.openbob.box.MainActivity
 Stats since: 1508017664900ns
 Total frames rendered: 95
 Janky frames: 1 (1.05%)
@@ -166,7 +166,7 @@ Flags,IntendedVsync,Vsync,OldestInputEvent,NewestInputEvent,HandleInputStart,Ani
 
 View hierarchy:
 
-  fun.openbob.box/fun.openbob.box.MainActivity/android.view.ViewRootImpl@27e1585
+  org.openbob.box/org.openbob.box.MainActivity/android.view.ViewRootImpl@27e1585
   7 views, 9.30 kB of display lists
 
 

@@ -10,7 +10,7 @@
  *   reserved `unknown` label in production, so cardinality cannot grow with
  *   data.
  * - No identifier is ever a label value: a uuid, an email, a token prefix
- *   (olxd_, sk-, sb_) or a URL is rejected exactly like an off-list value.
+ *   (bobd_, sk-, sb_) or a URL is rejected exactly like an off-list value.
  * - snapshot() is numbers only — counters, and duration aggregates
  *   { count, total_ms }. Never a sample, never a last-value string.
  *
@@ -108,7 +108,7 @@ const DEFAULT_METRICS: readonly MetricDefinition[] = [
 ];
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TOKEN_PREFIXES = ['olxd_', 'sk-', 'sb_'] as const;
+const TOKEN_PREFIXES = ['bobd_', 'sk-', 'sb_'] as const;
 
 /** True when a value looks like an identifier that must never be a label. */
 function isIdentifierLike(value: string): boolean {

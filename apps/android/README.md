@@ -71,7 +71,7 @@ npm run portal:install --workspace @bob/android -- --release                    
 `--release` is the release-like install that frame measurements need: `assembleRelease` through `scripts/gradlew.mjs`,
 built unsigned (`BOB_ANDROID_KEYSTORE` is dropped for it), signed with this machine's debug key
 (`~/.android/debug.keystore` and the SDK's `apksigner`) into `app/build/outputs/apk/release/app-release-debugkey.apk`,
-then steps 1 to 3 below with `adb shell cmd package compile -m speed-profile -f fun.openbob.box` before Bob restarts, so
+then steps 1 to 3 below with `adb shell cmd package compile -m speed-profile -f org.openbob.box` before Bob restarts, so
 the Baseline Profile applies. A release build is not debuggable, so a Bob signed by another machine's key is refused,
 never uninstalled. `--dry-run` prints the build, the signing and the adb commands.
 
@@ -79,13 +79,13 @@ never uninstalled. `--dry-run` prints the build, the signing and the adb command
    `--allow-fallback`.
 2. `adb install -r`. Only on `INSTALL_FAILED_UPDATE_INCOMPATIBLE` (Bob there was signed by another machine's debug key,
    which only an uninstall gets past) it backs up Bob's settings, pairing and device token included, with
-   `adb exec-out run-as fun.openbob.box cat shared_prefs/bob-box.xml` to `data/portal/backup/<serial>-bob-box.xml`
+   `adb exec-out run-as org.openbob.box cat shared_prefs/bob-box.xml` to `data/portal/backup/<serial>-bob-box.xml`
    (git-ignored, never printed). It stops before uninstalling when that comes back empty or Bob is not debuggable.
-   Then `adb uninstall fun.openbob.box`, `adb install`, the settings back through `adb exec-in run-as`, `chmod 660`, and
+   Then `adb uninstall org.openbob.box`, `adb install`, the settings back through `adb exec-in run-as`, `chmod 660`, and
    the mic grant back. If anything fails after the uninstall, the error names the backup and the command to put it
    back. An uninstall also switches off Bob's HOME alias: a provisioned Portal needs `portal:provision` again, and the
    script says so. `xyz.heybob.android` is never touched.
-3. Always: the overlay grant crash relaunch needs (`appops set fun.openbob.box SYSTEM_ALERT_WINDOW allow`), then Bob
+3. Always: the overlay grant crash relaunch needs (`appops set org.openbob.box SYSTEM_ALERT_WINDOW allow`), then Bob
    restarted: `am force-stop` and a HOME start when his HOME alias is on (provisioned), else `am start` of MainActivity.
 
 ## Bob OS (the shell around Bob)
@@ -258,7 +258,7 @@ emulator unless `--any`. Out: `data/portal/qa/os-<scenario>-<yyyymmdd-hhmmss>/` 
 found as `portal:converse` finds it: `$ADB`, else WinGet's platform-tools, else `ANDROID_HOME`'s, else `PATH`'s.
 
 - **The driver.** Debug builds carry `DebugDriver` (`app/src/debug`), an `am broadcast` receiver (action
-  `fun.openbob.box.DEBUG_DRIVE`) guarded by `android.permission.DUMP` like `DebugKnobs`: only adb's shell holds it. One
+  `org.openbob.box.DEBUG_DRIVE`) guarded by `android.permission.DUMP` like `DebugKnobs`: only adb's shell holds it. One
   extra per broadcast: `--es msg '<json>'` a server message, as if the socket brought it; `--es event <name>` one of tap,
   wake, speech_end, no_speech, playback_drained, brighten, socket_open, socket_closed; `--es os <command>` a Bob OS
   move, as a tap makes it: `go <target> [value]` with a catalog target (`go app:timers`, `go home`, `go recents`,
@@ -281,7 +281,7 @@ found as `portal:converse` finds it: `$ADB`, else WinGet's platform-tools, else 
 - **A run** waits until Bob takes input, runs the steps, and writes each shot (`adb exec-out screencap -p`), `bob.log`
   (`logcat -s BobBox:* AndroidRuntime:E` from the run's start) and `index.md` (the steps, each shot inline). `--record`
   films the steps (`screenrecord` at 4 Mbit/s, stopped with SIGINT, pulled as `screen.mp4`). `frames` resets
-  `dumpsys gfxinfo fun.openbob.box`, reads its framestats at least once a second (it keeps 120 frames) and writes
+  `dumpsys gfxinfo org.openbob.box`, reads its framestats at least once a second (it keeps 120 frames) and writes
   `frames.json`: FrameCompleted - IntendedVsync per frame (flagged frames apart) as count, p50/p90/p95/p99, max, over
   16.7 and over 33 ms, the typical wait for a buffer (`dequeueP50`), and the dump's janky and slow-UI-thread/draw
   counts. PASS is p95 <= 16.7 ms and none over 33 ms. On the emulator a high dequeue with no slow UI thread or draw
@@ -333,13 +333,13 @@ are inputs of `testDebugUnitTest`, so a change to one alone reruns it.
 ### Testing on the Portal against a local server (`portal:local`)
 
 Server work that production does not have yet is proven on the real Portal against this checkout's server on the PC
-(decision D35), through a second, separate Bob: the local test build. The household's Bob (`fun.openbob.box`), his
+(decision D35), through a second, separate Bob: the local test build. The household's Bob (`org.openbob.box`), his
 pairing, settings, HOME alias and grants are never touched.
 
 ```bash
 npm run portal:local --workspace @bob/android -- up      # the local API, adb reverse, build + install + start Bob (local)
 npm run portal:local --workspace @bob/android -- pair    # pairs him with dev@bob.local through the local server (once)
-npm run portal:shots --workspace @bob/android -- run os-guest --package fun.openbob.box.local --live
+npm run portal:shots --workspace @bob/android -- run os-guest --package org.openbob.box.local --live
 npm run portal:local --workspace @bob/android -- down    # Bob (local) stopped, HOME in front, the reverse removed
 ```
 
@@ -347,7 +347,7 @@ Each takes `--serial <id>` (the Portal on USB and on Wi-Fi are two serials: name
 neither a Portal Go nor an emulator unless `--any`.
 
 - **The local build** is `assembleDebug -PbobLocal=true` (`up` builds it, unless `--no-build`), written to
-  `app/build-local` so its APK never stands where `install:device` and `portal:install` look. It is `fun.openbob.box.local`,
+  `app/build-local` so its APK never stands where `install:device` and `portal:install` look. It is `org.openbob.box.local`,
   labelled "Bob (local)", on `ws://127.0.0.1:7444/v2/cardputer` (`-PbobServer` still overrides), with cleartext allowed
   to `127.0.0.1` and `localhost` only (`src/debug/res/xml/network_local.xml`; an ordinary debug build keeps cleartext to
   any dev server, and a release build sets no network config, so Android forbids cleartext: `ManifestTest`). None of
@@ -356,7 +356,7 @@ neither a Portal Go nor an emulator unless `--any`.
   run's sums, so a scenario can answer them with his link on.
 - **`up`** checks that `http://127.0.0.1:7444/health` answers (else starts `npm run dev:offline` in the background,
   its output in `data/portal/local-api.log`, and waits up to 3 minutes), runs `adb reverse tcp:7444 tcp:7444`, checks
-  the APK is `fun.openbob.box.local` (aapt2), installs it with `-r` (his pairing survives), grants his mic and starts him
+  the APK is `org.openbob.box.local` (aapt2), installs it with `-r` (his pairing survives), grants his mic and starts him
   in front. The household's Bob stays installed and HOME behind him.
 - **`pair`** reads the code Bob (local) shows through his debug driver (`--ez pair_code true`, adb's shell only; never
   printed or written), signs `dev@bob.local` in on the local Supabase only (a fresh admin code, verified; the token
@@ -364,7 +364,7 @@ neither a Portal Go nor an emulator unless `--any`.
   waits for his `device_state` with Bob OS's keys (`mic_off=… guest=…`): the server's welcome took `os_settings`. A Bob
   already paired shows no code, and `pair` just checks that line. Or pair by hand: the dev web's `/pair`
   (`http://localhost:5173/pair`, signed in with the code `dev:offline` prints) with the code on his screen.
-- **`portal:shots --package fun.openbob.box.local`** drives the local build (his own activity and driver; his log lines
+- **`portal:shots --package org.openbob.box.local`** drives the local build (his own activity and driver; his log lines
   only, by his app's uid, since both Bobs log as `BobBox`). **`--live`** keeps his link on: the server's own messages
   reach him, the scenario's `msg` steps are skipped (and listed so), and the steps start only once his log says Ready
   after the restart (the server's welcome). A spoken turn on the local server spends the real AI Gateway key in `.env`.
@@ -530,9 +530,9 @@ uncompressed, native libraries 14 MB). None fits 50 MB. The local stack takes th
 Bob opens by himself after every power-on or restart (`BOOT_COMPLETED`), after an app update (`MY_PACKAGE_REPLACED`),
 and a few seconds after a crash (`BobApp` asks for a relaunch ~3 s out; the alarm is inexact, so Android may defer it,
 most on an idle or battery-restricted device). Pairing survives all of them: the device token, pairing claim
-and settings live in the app's private storage, which only uninstalling or `adb shell pm clear fun.openbob.box` erases.
+and settings live in the app's private storage, which only uninstalling or `adb shell pm clear org.openbob.box` erases.
 Android 10 lets an app come to the front from the background only with "display over other apps", granted by
-`npm run portal:install` and `install:device` (`adb shell appops set fun.openbob.box SYSTEM_ALERT_WINDOW allow`; it
+`npm run portal:install` and `install:device` (`adb shell appops set org.openbob.box SYSTEM_ALERT_WINDOW allow`; it
 survives reboots).
 Measured on a Portal Go 2026-11-25: after `adb reboot` Bob was in front ~25 s after boot and Ready, paired, 7 s later;
 after `adb shell am crash` he was back and Ready in ~7 s. ADB stayed enabled across the reboot on this unit.
@@ -584,16 +584,16 @@ snapshot (`--snapshot <file>`, also accepted by restore) or a restore first. The
 gives, and only to a build whose manifest asks for it. It comes first, so an older Bob stops provision before anything
 changes, with one line saying to run `portal:install` with a current build first. Bob also keeps his own accessibility
 service (D24, decision O8/O26) enabled: on every app start he appends
-`fun.openbob.box/fun.openbob.box.access.BobAccessibilityService` to secure `enabled_accessibility_services` and sets
+`org.openbob.box/org.openbob.box.access.BobAccessibilityService` to secure `enabled_accessibility_services` and sets
 `accessibility_enabled` to 1, preserving every existing entry (Meta's `TouchEventAccessibilityService` stays). The
 service reads the foreground package/class and the call audio mode, and window content only through row 27.1's installer
 clicker (Android's own installer, `android:id/button1`, only inside the boot-bound 20 s after Bob committed a signed
 update); it never reads text or keys, and performs Home, Back or Recents only when Bob is asked (the control channel's
 nav targets and the Back to Bob button). Next it asks Bob to enable the alias
-(`am broadcast -n fun.openbob.box/.HomeAliasReceiver -a fun.openbob.box.action.SET_HOME --ez enabled true`: Android 10's
-shell may enable or disable only whole packages, so `pm enable fun.openbob.box/.HomeAlias` is refused; the receiver
+(`am broadcast -n org.openbob.box/.HomeAliasReceiver -a org.openbob.box.action.SET_HOME --ez enabled true`: Android 10's
+shell may enable or disable only whole packages, so `pm enable org.openbob.box/.HomeAlias` is refused; the receiver
 needs `android.permission.DUMP`, which only the shell holds), checks the HOME list (`cmd package query-activities`)
-shows it, runs `cmd package set-home-activity fun.openbob.box/.HomeAlias`, sets `screensaver_enabled 0` (Meta's
+shows it, runs `cmd package set-home-activity org.openbob.box/.HomeAlias`, sets `screensaver_enabled 0` (Meta's
 screensaver would otherwise cover Bob, who keeps the screen on himself) and `adb_allowed_connection_time 0` (where
 Android expires adb keys, it forgets this PC's after 7 days unused and the Portal asks to allow debugging again; 0
 never does; OpenPortal applies the same; not yet confirmed on the Portal's Android 10 build). `--disable-meta-apps`
@@ -616,16 +616,16 @@ always stays), `pm default-state --user 0` for exactly the packages provision di
 when one fails or a snapshot entry is bad, says which, and keeps the snapshot until all succeed. Nothing is ever uninstalled. `--serial <id>` (or `ANDROID_SERIAL`) picks the
 device.
 
-Provision also re-grants Bob "display over other apps" (`appops set fun.openbob.box SYSTEM_ALERT_WINDOW allow`, which a
+Provision also re-grants Bob "display over other apps" (`appops set org.openbob.box SYSTEM_ALERT_WINDOW allow`, which a
 reinstall without `portal:install` loses and crash relaunch needs); restore leaves it, as it is Bob's own grant. For
 overnight updates (row 27.1) it gives Bob the two things Android refuses or defers without: "allow this app to install
-unknown apps" as an app-op (`appops set fun.openbob.box REQUEST_INSTALL_PACKAGES allow`; a runtime `pm grant` cannot give
-it) and a DeviceIdle whitelist entry (`dumpsys deviceidle whitelist +fun.openbob.box`) so Doze does not hold his work
+unknown apps" as an app-op (`appops set org.openbob.box REQUEST_INSTALL_PACKAGES allow`; a runtime `pm grant` cannot give
+it) and a DeviceIdle whitelist entry (`dumpsys deviceidle whitelist +org.openbob.box`) so Doze does not hold his work
 until morning. Unlike the overlay grant, restore takes both back (`REQUEST_INSTALL_PACKAGES default`, the whitelist
 entry removed), because both have a stock state. `--dry-run` prints every one of these commands and changes nothing.
 Once Bob is HOME there is only ever one Bob, in the home task: provision ends by force-stopping him and starting HOME
 (so a Bob started earlier in an ordinary task does not live on), boot, update and crash relaunches open him through the
-HOME intent, and any other launch (the app icon, `am start -n fun.openbob.box/.MainActivity`) is forwarded to HOME
+HOME intent, and any other launch (the app icon, `am start -n org.openbob.box/.MainActivity`) is forwarded to HOME
 (`forwarded to home` in the log).
 The way out: **Settings** (its tile on the home, or its pin in the dock, which is there mid-turn too), then **Portal
 settings**. It opens Meta's Settings (Debug > ADB), falling back to its launcher entry, then any system Settings, and
@@ -640,8 +640,8 @@ put the screensaver back over him. An ordinary install, or one without the grant
 ## Control channel (the companion app manages the box)
 
 The owner checks on and manages the box from the companion app, through the server, without adb.
-`control/ControlService.kt` is a foreground service in its own process, `fun.openbob.box:control`, so a crash of Bob's
-screen (process `fun.openbob.box`) never takes it down. It opens no port: it holds one outbound WebSocket to the voice
+`control/ControlService.kt` is a foreground service in its own process, `org.openbob.box:control`, so a crash of Bob's
+screen (process `org.openbob.box`) never takes it down. It opens no port: it holds one outbound WebSocket to the voice
 socket's origin at `/v2/device/control` (`wss://api.heybob.xyz/v2/device/control`, or the `-PbobServer` host), with the
 same device token as Bearer and a ping every 20 s. A small low-importance notification says "Bob control: connected"
 or "Bob control: reconnecting". It never writes Bob's settings and changes no Meta setting.
@@ -669,7 +669,7 @@ or "Bob control: reconnecting". It never writes Bob's settings and changes no Me
 
 The service runs `logcat -v time -T <now>` from its own process. Bob never asks for `READ_LOGS` (`ManifestTest`), so
 Android gives him only his own UID's entries: both of Bob's processes, nothing of any other app. Each line is redacted
-first (`olxd_` tokens, `Bearer ...`, http(s)/ws(s) URLs and e-mail addresses become `[redacted]`), then cut to 512
+first (`bobd_` tokens, `Bearer ...`, http(s)/ws(s) URLs and e-mail addresses become `[redacted]`), then cut to 512
 characters, and lines go up in `log` frames of at most 4096 bytes (seq 0, 1, 2 ...; waiting lines at least every
 second). A stream ends once, with a `log` frame that has `done:true` and its reason: `stopped` (logs_stop), `time`
 (`max_seconds`, default 300), `bytes` (before a line would pass `max_bytes`, default 256 KiB of line text) or `error`
@@ -681,7 +681,7 @@ it is killed on stop, at a cap, when the socket closes, when the service ends an
 ### Crash records
 
 Both processes' uncaught-exception handlers (`BobApp`) write a small JSON record to `files/crashes/` (`at`, `process`
-ui or control, the exception's simple class name, Bob's first `fun.openbob.box` frame; never the message) and keep the
+ui or control, the exception's simple class name, Bob's first `org.openbob.box` frame; never the message) and keep the
 newest 10. The service sends `crashes` on every connect and when a new record appears (read with the 5 s status
 check). Native crashes never reach a handler and Android 10 does not report them to an app.
 
@@ -748,7 +748,7 @@ install under way is heard, so a late word from an attempt given up can neither 
 apps" off for Bob), the state is `failed` with `install_failed` and "Allow Bob to install apps in the Portal's
 settings", the prompt says the same, and Bob opens and changes no setting himself; `portal:provision` gives it for
 good, or the owner allows it once
-(Portal Settings, or `adb shell appops set fun.openbob.box REQUEST_INSTALL_PACKAGES allow`). Every change goes up as an
+(Portal Settings, or `adb shell appops set org.openbob.box REQUEST_INSTALL_PACKAGES allow`). Every change goes up as an
 `update` message, also on every connect.
 
 **Health after the install (row 27.1):** the new version starts a bounded window the moment it reports `installed`:
@@ -766,9 +766,9 @@ on Bob's screen `update prompt`, `update install blocked=`.
 With the Portal on USB and ADB allowed: `adb tcpip 5555`, unplug, `adb connect <portal-ip>:5555`; `adb usb` goes back
 to USB. Whether it survives a Portal reboot is to be measured on the Portal. The control channel never needs it.
 
-To stop it: `adb shell am force-stop fun.openbob.box` stops Bob and the service until Bob next opens or the box restarts
+To stop it: `adb shell am force-stop org.openbob.box` stops Bob and the service until Bob next opens or the box restarts
 (it comes back by design; uninstalling removes it). Killing only its process
-(`adb shell run-as fun.openbob.box kill -9 <pid>`, the pid from `adb shell pidof fun.openbob.box:control`, debug builds)
+(`adb shell run-as org.openbob.box kill -9 <pid>`, the pid from `adb shell pidof org.openbob.box:control`, debug builds)
 restarts it a few seconds later.
 
 Logs (`npm run logs`, never the token or URLs): `control connected`, `control closed code=<c>` (the close code, or the
@@ -790,7 +790,7 @@ them with `UPDATE_WIRE_FIXTURES=1 ./gradlew testDebugUnitTest` (then put back th
 
 | Path | What |
 | --- | --- |
-| `wire/Olx2.kt`, `wire/Messages.kt` | OLX2 frames and control messages (`apps/api/src/voice/protocol.ts`) |
+| `wire/Bob2.kt`, `wire/Messages.kt` | BOB2 frames and control messages (`apps/api/src/voice/protocol.ts`) |
 | `BoxMachine.kt` | pure state machine: (model, event) -> (model, effects) |
 | `BoxController.kt` | runs the effects: socket, mic, speaker, storage |
 | `audio/AudioIn.kt` | the one always-on 16 kHz mic stream (10 ms chunks) |
@@ -957,7 +957,7 @@ with the NDK, the firmware's exact settings and int8 quantisation) feeds the mod
   4/4 woke; "I bought a new bowl" x2 and "Hey Rob" x2 rejected by stage two; "The weather is nice today" and "Bob is here"
   never reach stage two. Stage one alone had woken "Hey Bob" 15/15 over three earlier runs.
 - Debug builds take tuning from adb only (a receiver guarded by `android.permission.DUMP`, which no other app holds):
-  `adb shell am broadcast -a fun.openbob.box.DEBUG_KNOBS -n fun.openbob.box/.DebugKnobs --ei wake_cutoff 251 --ei mic_source 1`
+  `adb shell am broadcast -a org.openbob.box.DEBUG_KNOBS -n org.openbob.box/.DebugKnobs --ei wake_cutoff 251 --ei mic_source 1`
   (`wake_cutoff 0` = the model's own), applied on the next launch.
 
 Build tools for the native part: `sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"`.

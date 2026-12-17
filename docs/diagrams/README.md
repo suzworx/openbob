@@ -10,7 +10,7 @@ no dependency.
 | [ai-hld.md](ai-hld.md) | `@bob/ai`: `ToolLoopAgent`, the AI Gateway provider, and the three tool groups (base, memory, productivity), including how they reach the agent per-turn via `createBobAgent`. |
 | [ui-hld.md](ui-hld.md) | `@bob/ui-v2`: the app shell, the routes, the auth gate, and the two input paths (text and voice). |
 | [data-model.md](data-model.md) | Storage refactor (#756): the current two-store message design, the planned unified conversation model with space-scoped memory and unchanged API contracts, and the migration phases. |
-| [cardputer-hld.md](cardputer-hld.md) | The Cardputer firmware: capture, the OLX2 frame codec, playback, the `state.h`/`types.h` state machine, and pairing/follow-me wiring. |
+| [cardputer-hld.md](cardputer-hld.md) | The Cardputer firmware: capture, the BOB2 frame codec, playback, the `state.h`/`types.h` state machine, and pairing/follow-me wiring. |
 | [workflows.md](workflows.md) | SEQUENCE diagrams for the flows that matter: device voice turn, web text turn, web voice turn, device pairing, cross-session memory, and sign-in. |
 
 ## Regenerating

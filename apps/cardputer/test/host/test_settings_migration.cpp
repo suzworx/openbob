@@ -16,7 +16,7 @@ using namespace bob;
 
 namespace {
 
-constexpr char kToken[] = "olxd_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+constexpr char kToken[] = "bobd_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
 MigrationSeed devSeed(const char* host, uint16_t port, bool tls) {
   return MigrationSeed{true, "HomeNet", "password1", host, port, tls};
@@ -193,7 +193,7 @@ TEST_CASE("migration runs once: a later pairing is not overwritten by the legacy
   hosttest::FakeKv kv;
   kv.putString(kTokenNamespace, kLegacyTokenKey, kToken);
   settingsMigrate(kv, devSeed("devbox", 7444, false));
-  const std::string fresh = "olxd_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+  const std::string fresh = "bobd_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
   tokenSave(kv, Profile::kDev, fresh.c_str());
   settingsMigrate(kv, devSeed("devbox", 7444, false));
   CHECK(kv.getString(kTokenNamespace, "tok_dev") == fresh);

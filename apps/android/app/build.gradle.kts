@@ -23,11 +23,11 @@ val local = (project.findProperty("bobLocal") as String?) == "true"
 if (local) layout.buildDirectory.set(layout.projectDirectory.dir("build-local"))
 
 android {
-    namespace = "fun.openbob.box"
+    namespace = "org.openbob.box"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = if (local) "fun.openbob.box.local" else "fun.openbob.box"
+        applicationId = if (local) "org.openbob.box.local" else "org.openbob.box"
         // Android 9: every Meta Portal, and most tablets still in a drawer.
         minSdk = 28
         targetSdk = 36
