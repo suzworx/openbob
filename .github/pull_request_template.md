@@ -61,6 +61,6 @@ Closes #
 ## Checklist
 
 - [ ] `npm run validate` passes
-- [ ] Firmware changed → HIL run passed on the device and `node scripts/device-attest.mjs` posted `local/device-hil`
+- [ ] Firmware changed → a full HIL run passed on a real device (`docs/cardputer/hil.md`)
 - [ ] New or changed journal events are documented in `docs/log-reference.md`
 - [ ] No secrets, keys, audio, transcripts, prompts or PII in code, logs or this PR

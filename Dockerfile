@@ -17,9 +17,7 @@
 # or any dev tool. Installed directly, so there is no `npm prune` pass and the runtime node_modules is a fraction of the full tree.
 #
 # Every workspace manifest is copied because the root lockfile references them
-# all; `npm ci` refuses a tree that disagrees with it. `npm ci` runs the root
-# `prepare` (scripts/install-hooks.mjs), which no-ops without a .git dir but
-# must exist for node to load.
+# all; `npm ci` refuses a tree that disagrees with it.
 FROM node:26-slim@sha256:193fe51b64e77981119c98c2002c9e32a70e2f006fb4d25068ce0558998917f0 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -28,7 +26,6 @@ COPY apps/ai/package.json       apps/ai/package.json
 COPY apps/ui-v2/package.json    apps/ui-v2/package.json
 COPY apps/cardputer/package.json apps/cardputer/package.json
 COPY apps/mobile/package.json   apps/mobile/package.json
-COPY scripts/install-hooks.mjs  scripts/install-hooks.mjs
 RUN --mount=type=cache,target=/root/.npm \
     npm ci --omit=dev --workspace @bob/api --workspace @bob/ai --no-audit --no-fund
 
@@ -47,7 +44,6 @@ COPY apps/ai/package.json       apps/ai/package.json
 COPY apps/ui-v2/package.json    apps/ui-v2/package.json
 COPY apps/cardputer/package.json apps/cardputer/package.json
 COPY apps/mobile/package.json   apps/mobile/package.json
-COPY scripts/install-hooks.mjs  scripts/install-hooks.mjs
 RUN --mount=type=cache,target=/root/.npm \
     npm ci --workspace @bob/ui-v2 --no-audit --no-fund
 # apps/ui-v2/tsconfig.json extends ../../tsconfig.base.json.
