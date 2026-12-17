@@ -3,7 +3,8 @@ title: Supported devices
 description: "Which boards run the OpenBob firmware, their support status, and the PlatformIO env to build for each."
 ---
 
-All device firmware lives in one PlatformIO project, `apps/cardputer`. The board-independent half (Bob's
+All ESP32 firmware lives in one PlatformIO project, `apps/cardputer`. The Meta Portal runs an Android app instead,
+in `apps/android`. The board-independent half (Bob's
 character, ring light and scenes) is the `libs/bob-device` library, shared by every board and the desktop
 simulator ([ADR 0004](/concepts/design-decisions/)). Every device speaks the same
 [device protocol](/concepts/voice-protocol/), so the server does not care which board it is talking to.
@@ -14,6 +15,7 @@ simulator ([ADR 0004](/concepts/design-decisions/)). Every device speaks the sam
 | --- | --- | --- | --- |
 | [M5Stack Cardputer](/hardware/cardputer/) (ESP32-S3) | **Supported** | `m5stack-cardputer-release` (customer), `m5stack-cardputer-v2-poc` (developer) | Push-to-talk with the GO button, full keyboard for setup and settings |
 | [Waveshare ESP32-S3-Touch-LCD-1.85C](/hardware/waveshare/) (V2, round touch display) | **In development** | `waveshare-s3-185c` | Animated Bob character and ring light. The env embeds a wake-word model that is not in the repository, so a fresh clone cannot build it unchanged |
+| [Meta Portal Go](/hardware/meta-portal/) (Android 10), or any Android 9+ tablet | **In development** | Gradle (`apps/android`) | The Bob box app ("Bob OS"): full-screen Bob, wake word, slideshow and touch controls. Built from source and installed with `adb`; no published APK |
 | Desktop simulator (`tools/bob-sim`) | **Developer tool** | CMake | Renders the round UI on a PC for visual checks; not a voice client |
 | Raspberry Pi | **Planned** | none | Named as a later target in ADR 0004; no code yet |
 

@@ -17,8 +17,12 @@ export default defineConfig({
     starlight({
       title: 'OpenBob',
       description: 'Documentation for OpenBob: an open-source voice and chat assistant you can run yourself.',
-      logo: { src: './src/assets/bob.svg' },
-      favicon: '/favicon.svg',
+      logo: { src: './src/assets/bob.webp' },
+      favicon: '/favicon.png',
+      head: [
+        { tag: 'link', attrs: { rel: 'icon', href: '/favicon.ico', sizes: '48x48' } },
+        { tag: 'link', attrs: { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' } },
+      ],
       social: [{ icon: 'github', label: 'GitHub', href: REPO_URL }],
       editLink: { baseUrl: `${REPO_URL}/edit/main/apps/docs/` },
       lastUpdated: false,
@@ -68,6 +72,7 @@ export default defineConfig({
             { label: 'Set up and pair', slug: 'hardware/pairing' },
             { label: 'M5Stack Cardputer', slug: 'hardware/cardputer' },
             { label: 'Waveshare round display', slug: 'hardware/waveshare' },
+            { label: 'Meta Portal (Bob box)', slug: 'hardware/meta-portal' },
             { label: 'Troubleshooting', slug: 'hardware/troubleshooting' },
           ],
         },

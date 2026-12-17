@@ -20,6 +20,7 @@ tool but never grants one.
 
 | Tool | What it lets Bob do |
 | --- | --- |
+| `act_on_bob_app` | Add, change or delete app records |
 | `propose_bob_app` | Propose bob app |
 | `revise_bob_app` | Revise bob app |
 | `list_bob_apps` | List bob apps |
@@ -59,6 +60,7 @@ tool but never grants one.
 | --- | --- |
 | `remember` | Remember |
 | `forget` | Forget |
+| `list_memories` | List memories |
 | `list_actions` | List actions |
 | `complete_action` | Complete action |
 
@@ -120,6 +122,10 @@ tool but never grants one.
 | `express` | Express |
 | `set_volume` | Set volume |
 | `set_mode` | Set mode |
+| `take_selfie` | Take a selfie |
+| `device_ui` | Use the Bob box screen |
+| `photo_folder` | Keep slideshow photo folders |
+| `show_picture` | Show a picture on the Bob box |
 
 ## Marketing
 
@@ -160,6 +166,7 @@ tool but never grants one.
 | `riddle_skip` | Riddle skip |
 | `simon_next` | Simon next |
 | `simon_caught` | Simon caught |
+| `game_state` | Game state |
 
 ## Not offered
 
