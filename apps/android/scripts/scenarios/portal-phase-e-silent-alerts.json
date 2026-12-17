@@ -1,0 +1,25 @@
+{
+  "about": "E-11.1-f Silent clause: the box is in Silent (set by hand before the run), DND off temporarily; an info reminder makes no nudge, urgent and baby still do, the banners show. DND on until MAX restored at the end; Silent is restored to hands-free after the run by hand.",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "os_settings": true } } },
+    { "os": "go meet:skip" },
+    { "wait": 900 },
+    { "note": "Temporary: DND off so Silent alone is what holds the info nudge; restored at the end." },
+    { "os": "go dnd off" },
+    { "wait": 800 },
+    { "shot": "silent-ready" },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_rem_5001", "kind": "reminder", "title": "Bins out tonight", "ring": false } } },
+    { "wait": 800 },
+    { "shot": "silent-info" },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_urg_5001", "kind": "urgent", "title": "Front door", "ring": false } } },
+    { "wait": 800 },
+    { "shot": "silent-urgent" },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_bab_5001", "kind": "baby", "title": "Baby stirring", "ring": false } } },
+    { "wait": 800 },
+    { "shot": "silent-baby" },
+    { "note": "The found DND on until MAX is restored." },
+    { "os": "go dnd on" },
+    { "wait": 700 },
+    { "shot": "silent-dnd-restored" }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "about": "E-9.1-h scenes, automatic: at a meal hour a running timer scores 0.8, so the box switches to Kitchen by itself and offers 'Back to normal'; the chip takes it back and the volume step is given back.",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "os_settings": true } } },
+    { "os": "go meet:skip" },
+    { "wait": 900 },
+    { "shot": "scene-auto-before" },
+    { "msg": { "type": "timers_state", "payload": { "timers": [ { "id": "tm_meal", "kind": "timer", "label": "Soup", "fires_in_ms": 600000 } ] } } },
+    { "wait": 1300 },
+    { "shot": "scene-auto-back" },
+    { "note": "The chip's one tap takes the box back to Talk." },
+    { "tap": [640, 84] },
+    { "wait": 1100 },
+    { "shot": "scene-back-normal" }
+  ]
+}

@@ -59,7 +59,7 @@ async function fakeControl(page: Page, deviceId: string, updateState: 'ready' | 
       status: STATUS,
       update: updateReport(updateState),
       crashes: [
-        { at: ago(12 * 60_000), process: 'ui', exception: 'IllegalStateException', frame: 'app.bob.box.BoxController.dispatch:240' },
+        { at: ago(12 * 60_000), process: 'ui', exception: 'IllegalStateException', frame: 'fun.openbob.box.BoxController.dispatch:240' },
         { at: ago(26 * 3_600_000), process: 'control', exception: 'SocketTimeoutException', frame: '' },
       ],
       diagnostics: { received_at: ago(5 * 60_000), bytes: 49_152 },

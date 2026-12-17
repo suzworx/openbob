@@ -1,0 +1,21 @@
+{"ts":"2026-11-27T01:22:00.100Z","event":"v2.hello","board":"cardputer"}
+not a journal line
+{"ts":"2026-11-27T01:22:05.350Z","event":"v2.turn_started","turn_id":"turn_t1","stage":"capturing"}
+{"ts":"2026-11-27T01:22:07.480Z","event":"v2.turn_end_of_turn","turn_id":"turn_t1","sent":true,"audio_ms":2100,"silence_ms":330,"n":1}
+{"ts":"2026-11-27T01:22:07.700Z","event":"v2.turn_stage_stt_completed","turn_id":"turn_t1","duration_ms":63}
+{"ts":"2026-11-27T01:22:08.846Z","event":"v2.turn_stage_agent_completed","turn_id":"turn_t1","duration_ms":1334,"prep_ms":667,"model_ms":667,"reply_chars":60,"tool_calls":0,"speculative":true}
+{"ts":"2026-11-27T01:22:10.155Z","event":"v2.turn_completed","turn_id":"turn_t1","first_token_ms":1046,"first_audio_ms":1654,"speculation":"used","saved_ms":223,"tool_calls":0}
+{"ts":"2026-11-27T01:22:30.880Z","event":"v2.turn_started","turn_id":"turn_t2","stage":"capturing"}
+{"ts":"2026-11-27T01:22:32.300Z","event":"v2.turn_end_of_turn","turn_id":"turn_t2","sent":false,"audio_ms":1500,"silence_ms":200,"n":1}
+{"ts":"2026-11-27T01:22:32.900Z","event":"v2.turn_end_of_turn","turn_id":"turn_t2","sent":true,"audio_ms":2100,"silence_ms":340,"n":2}
+{"ts":"2026-11-27T01:22:33.000Z","event":"v2.turn_stage_agent_completed","turn_id":"turn_t2","duration_ms":900,"prep_ms":500,"model_ms":400,"reply_chars":50,"tool_calls":0,"speculative":true}
+{"ts":"2026-11-27T01:22:33.100Z","event":"v2.turn_stage_stt_completed","turn_id":"turn_t2","duration_ms":65}
+{"ts":"2026-11-27T01:22:34.538Z","event":"v2.turn_stage_agent_completed","turn_id":"turn_t2","duration_ms":1584,"prep_ms":715,"model_ms":869,"reply_chars":75,"tool_calls":0}
+{"ts":"2026-11-27T01:22:35.636Z","event":"v2.turn_completed","turn_id":"turn_t2","first_token_ms":1224,"first_audio_ms":1805,"speculation":"discarded","speculation_reason":"mismatch","tool_calls":0}
+{"ts":"2026-11-27T01:22:56.161Z","event":"v2.turn_started","turn_id":"turn_t3","stage":"capturing"}
+{"ts":"2026-11-27T01:22:59.028Z","event":"v2.turn_end_of_turn","turn_id":"turn_t3","sent":true,"audio_ms":3300,"silence_ms":340,"n":1}
+{"ts":"2026-11-27T01:22:59.224Z","event":"v2.turn_stage_stt_completed","turn_id":"turn_t3","duration_ms":65}
+{"ts":"2026-11-27T01:23:00.471Z","event":"v2.turn_stage_agent_completed","turn_id":"turn_t3","duration_ms":1443,"prep_ms":601,"model_ms":842,"reply_chars":86,"tool_calls":1}
+{"ts":"2026-11-27T01:23:01.479Z","event":"v2.turn_completed","turn_id":"turn_t3","first_token_ms":1041,"first_audio_ms":1803,"speculation":"used","saved_ms":196,"tool_calls":1}
+{"ts":"2026-11-27T01:40:00.000Z","event":"v2.turn_started","turn_id":"turn_other","stage":"capturing"}
+{"ts":"2026-11-27T01:40:03.000Z","event":"v2.turn_completed","turn_id":"turn_other","first_audio_ms":999,"tool_calls":0}

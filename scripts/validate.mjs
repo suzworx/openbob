@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
 import { visualSourcesChanged } from '../tools/visual-gate/flash-guard.mjs';
+import { java, withSdk } from '../apps/android/scripts/gradlew.mjs';
 
 /*
  * validate.mjs — full pre-PR gate for the Bob monorepo.
@@ -13,14 +14,15 @@ import { visualSourcesChanged } from '../tools/visual-gate/flash-guard.mjs';
  * strict typecheck across workspaces, the @bob/api Vitest suite, and the
  * Cardputer firmware step -- compile, host unit tests, memory budget, and the
  * Waveshare visual flash gate when round-UI sources changed --
- * (skipped with --skip-firmware). The web half also
+ * (skipped with --skip-firmware), and the Android JVM unit tests plus the Bob
+ * screen tests through the Gradle wrapper (skipped with --skip-android). The web half also
  * runs deno check + deno test of the Supabase edge functions (skipped when deno
  * is not on PATH).
  *
  * --only=web|server runs one half, so CI can run the halves as parallel jobs:
  * `web` is everything that needs no database (scans, typecheck, ai + ui-v2
  * tests, the scripts tests); `server` is the Postgres-backed api suite.
- * A partial run never compiles firmware.
+ * A partial run never compiles firmware and never runs Gradle.
  *
  * Exit behavior: all steps run; failures are collected and printed, then the
  * script exits 1 if any step failed, 0 otherwise.
@@ -44,7 +46,32 @@ if (only !== null && only !== 'web' && only !== 'server') {
 }
 const runWeb = only !== 'server';
 const runServer = only !== 'web';
-const skipFirmware = only !== null || process.argv.includes('--skip-firmware');
+
+/** The device steps a run with `argv` takes: a partial (--only) run takes neither. */
+export function deviceSteps(argv) {
+  const partial = argv.some((arg) => arg.startsWith('--only='));
+  return { firmware: !partial && !argv.includes('--skip-firmware'), android: !partial && !argv.includes('--skip-android') };
+}
+
+const ANDROID_STEP = 'android unit tests';
+const ANDROID_TASKS = ['testDebugUnitTest', 'bobScreensTest'];
+
+/** Why the Android step cannot run in `env` (no JDK, no SDK), or null when it can. `probe` and `exists` are for tests. */
+export function androidPrereqError(env, {
+  probe = (cmd) => spawnSync(cmd, ['-version'], { stdio: 'ignore' }).status === 0,
+  exists = existsSync,
+} = {}) {
+  if (!probe(java(env))) return 'no JDK: set JAVA_HOME to a JDK (or put java on PATH), or pass --skip-android';
+  const sdkEnv = withSdk(env);
+  const sdk = sdkEnv.ANDROID_HOME || sdkEnv.ANDROID_SDK_ROOT;
+  if (!exists(resolve(ROOT, 'apps/android/local.properties')) && !(sdk && exists(sdk))) {
+    return `no Android SDK${sdk ? ` at ${sdk}` : ''}: set ANDROID_HOME to the SDK, or pass --skip-android`;
+  }
+  return null;
+}
+
+const { firmware: runFirmware, android: runAndroid } = deviceSteps(process.argv);
+const skipFirmware = !runFirmware;
 const py = (process.env.BOB_PY ?? (process.platform === 'win32' ? 'py -3.11' : 'python3')).split(' ');
 
 // Credential-shaped content the staged-diff scan rejects. Kept as plain
@@ -102,6 +129,11 @@ const isDirectRun = Boolean(process.argv[1]) &&
 if (isDirectRun) {
   const steps = [];
   const failed = [];
+  // Check the Android prerequisites up front so a missing JDK or SDK shows before the long steps;
+  // the step itself still records the failure at its place below.
+  const androidPrereq = runAndroid ? androidPrereqError(process.env) : null;
+  if (androidPrereq) console.warn(`
+WARN: ${ANDROID_STEP} will fail: ${androidPrereq}`);
 
   // Run a labeled npm command from the repo root with inherited stdio; record
   // the step and fail the run when the command exits non-zero. On Windows the
@@ -203,6 +235,18 @@ if (isDirectRun) {
     } else if (visual.length > 0) {
       run('visual gate unit tests', py[0], [...py.slice(1), '-I', resolve(ROOT, 'tools/visual-gate/diff_test.py')], { shell: false });
       run(`visual flash gate (${visual.length} round-UI file(s) changed)`, 'node', [resolve(ROOT, 'tools/visual-gate/gate.mjs'), '--require']);
+    }
+  }
+
+  // The Android box app: JVM unit tests and the Bob screen tests, through the same wrapper `npm test` in apps/android uses.
+  if (runAndroid) {
+    if (androidPrereq) {
+      steps.push(ANDROID_STEP);
+      failed.push(`${ANDROID_STEP}: ${androidPrereq}`);
+      console.error(`
+FAIL: ${ANDROID_STEP}: ${androidPrereq}`);
+    } else {
+      run(ANDROID_STEP, 'node', [resolve(ROOT, 'apps/android/scripts/gradlew.mjs'), ...ANDROID_TASKS], { shell: false });
     }
   }
 

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AndroidReleaseError, androidReleasesFromEnv } from '../../src/firmware/android-releases.ts';
 
 const SUPABASE = 'http://supabase.test';
-const LAN = 'http://192.168.1.20:54321';
+const LAN = 'http://192.0.2.20:54321';
 const KEY = 'test-only-service-key';
 const RELEASE = { version_code: 4, version_name: '0.2.0', size: 1234, sha256: 'a'.repeat(64), path: '4/bob-box-0.2.0.apk', notes: 'Bob got faster.' };
 

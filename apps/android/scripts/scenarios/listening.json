@@ -1,0 +1,10 @@
+{
+  "about": "Listening: \"Hey Bob\" was heard (the wake chime plays) and Bob listens for the words.",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true } } },
+    { "wait": 1500 },
+    { "event": "wake" },
+    { "wait": 1200 },
+    { "shot": "listening" }
+  ]
+}

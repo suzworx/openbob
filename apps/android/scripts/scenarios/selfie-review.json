@@ -1,0 +1,13 @@
+{
+  "about": "E-10-g selfie-review, mock-blocked: the selfie reaches ASKING but the AVD has no front camera (hw.camera.front=none), so it ends with Bob's kind 'camera is feeling shy' line before REVIEW. Keep/Retake and the offline send need a camera and a server, so the row stays queued.",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "os_settings": true } } },
+    { "os": "go meet:skip" },
+    { "wait": 900 },
+    { "msg": { "type": "selfie", "payload": { "selfie_id": "selfie_0123456789abcdef0123", "countdown_s": 3, "preview_s": 5 } } },
+    { "wait": 600 },
+    { "shot": "selfie-asking" },
+    { "wait": 5000 },
+    { "shot": "selfie-blocked-no-front-camera" }
+  ]
+}

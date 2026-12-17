@@ -1,0 +1,29 @@
+{
+  "about": "E-11.1-e alerts, night: with night forced on, an info reminder and a timer ring make no nudge (the timer makes none anyway), while urgent and baby always do; their banners show and info waits under the night's calm.",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "os_settings": true } } },
+    { "os": "go meet:skip" },
+    { "wait": 800 },
+    { "os": "go night on" },
+    { "wait": 1500 },
+    { "shot": "night-calm" },
+    { "note": "Info at night: no nudge; its banner waits under the calm." },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_rem_1001", "kind": "reminder", "title": "Bins out tonight", "ring": false } } },
+    { "wait": 1000 },
+    { "shot": "night-info" },
+    { "note": "A timer at night rings (the ring is wanted) but makes no nudge of its own." },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_tmr_1001", "kind": "timer", "title": "Pasta", "ring": true } } },
+    { "wait": 1200 },
+    { "shot": "night-timer" },
+    { "event": "tap" },
+    { "wait": 800 },
+    { "note": "Urgent is allowed to sound at night: one firm two-note call, red banner." },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_urg_1001", "kind": "urgent", "title": "Front door", "ring": false } } },
+    { "wait": 900 },
+    { "shot": "night-urgent" },
+    { "note": "Baby is allowed to sound at night: three gentle notes, lavender card." },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_bab_1001", "kind": "baby", "title": "Baby stirring", "ring": false } } },
+    { "wait": 900 },
+    { "shot": "night-baby" }
+  ]
+}

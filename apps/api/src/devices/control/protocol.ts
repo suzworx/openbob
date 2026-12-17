@@ -54,7 +54,7 @@ export type ControlStatusPayload = z.infer<typeof ControlStatusPayloadSchema>;
 export const LOG_LINE_MAX = 512;
 const LogLineSchema = z.string().max(LOG_LINE_MAX);
 
-/** One crash record: the throwable's simple class name (never its message) and its first app.bob.box frame. */
+/** One crash record: the throwable's simple class name (never its message) and its first fun.openbob.box frame. */
 const ControlCrashSchema = z
   .object({ at: z.iso.datetime(), process: z.enum(['ui', 'control']), exception: z.string().max(80), frame: z.string().max(160) })
   .strict();

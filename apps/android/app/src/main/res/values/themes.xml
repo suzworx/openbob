@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ink from design/bob/tokens.json, so the first frame is already Bob's colour. -->
+    <color name="ink">#173E57</color>
+    <style name="Theme.BobBox" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:statusBarColor">@color/ink</item>
+        <item name="android:navigationBarColor">@color/ink</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+</resources>

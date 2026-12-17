@@ -31,7 +31,7 @@ const STATUS = {
   },
 };
 
-const CRASH = { at: '2026-11-26T22:31:43.000Z', process: 'ui', exception: 'IllegalStateException', frame: 'app.bob.box.BoxController.dispatch:240' };
+const CRASH = { at: '2026-11-26T22:31:43.000Z', process: 'ui', exception: 'IllegalStateException', frame: 'fun.openbob.box.BoxController.dispatch:240' };
 const UPDATE = { state: 'ready', current_version_code: 3, target_version_code: 4, target_version_name: '0.2.0', progress: 100, error: null };
 const BUNDLE = {
   created_at: '2026-11-26T22:31:43.000Z', app_version: '0.1.0', version_code: 1, status: STATUS.payload, crashes: [CRASH], logs: ['hello'],

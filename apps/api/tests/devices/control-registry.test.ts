@@ -302,7 +302,7 @@ describe('snapshot', () => {
   });
 });
 
-const CRASH = { at: '2026-11-26T22:31:43.000Z', process: 'ui', exception: 'IllegalStateException', frame: 'app.bob.box.BoxController.dispatch:240' };
+const CRASH = { at: '2026-11-26T22:31:43.000Z', process: 'ui', exception: 'IllegalStateException', frame: 'fun.openbob.box.BoxController.dispatch:240' };
 const UPDATE = { state: 'ready', current_version_code: 3, target_version_code: 4, target_version_name: '0.2.0', progress: 100, error: null };
 const crashes = (items: unknown[]): Buffer => frame({ v: 1, type: 'crashes', id: 'cr_1', payload: { items } });
 const update = (payload: Record<string, unknown>): Buffer => frame({ v: 1, type: 'update', id: 'up_1', payload });

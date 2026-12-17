@@ -1,0 +1,28 @@
+--------- beginning of main
+         1795742525.231  4473  4561 I BobBox  : wake word heard verified=true took_ms=133
+         1795742525.233  4473  4473 I BobBox  : state Ready -> Listening
+         1795742525.247  4473  4473 I BobBox  : night calm off
+--------- beginning of system
+         1795742527.531  4473  4473 I BobBox  : turn capture ended by=EndOfTurn frames=27 peak=0.1701
+         1795742527.531  4473  4473 I BobBox  : state Listening -> Thinking
+         1795742528.334  4473  4566 I BobBox  : wake peak=255
+         1795742529.534  4473  4473 I BobBox  : state Thinking -> Speaking
+         1795742534.296  4473  4473 I BobBox  : state Speaking -> Reply
+         1795742542.649  4473  4473 I BobBox  : state Reply -> Ready
+         1795742550.757  4473  4561 I BobBox  : wake word heard verified=true took_ms=123
+         1795742550.759  4473  4473 I BobBox  : state Ready -> Listening
+         1795742552.954  4473  4473 I BobBox  : turn capture ended by=EndOfTurn frames=25 peak=0.2108
+         1795742552.955  4473  4473 I BobBox  : state Listening -> Thinking
+         1795742553.373  4473  4566 I BobBox  : wake peak=255
+         1795742555.137  4473  4473 I BobBox  : state Thinking -> Speaking
+         1795742559.442  4473  4473 I BobBox  : state Speaking -> Reply
+         1795742567.456  4473  4473 I BobBox  : state Reply -> Ready
+         1795742576.039  4473  4561 I BobBox  : wake word heard verified=true took_ms=125
+         1795742576.041  4473  4473 I BobBox  : state Ready -> Listening
+         1795742578.394  4473  4566 I BobBox  : wake peak=255
+         1795742579.026  4473  4473 I BobBox  : turn capture ended by=EndOfTurn frames=33 peak=0.1625
+         1795742579.026  4473  4473 I BobBox  : state Listening -> Thinking
+         1795742581.149  4473  4473 I BobBox  : state Thinking -> Speaking
+         1795742586.795  4473  4473 I BobBox  : state Speaking -> Reply
+         1795742594.824  4473  4473 I BobBox  : state Reply -> Ready
+         1795742654.978  4473  4473 I BobBox  : night calm on

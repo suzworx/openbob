@@ -926,7 +926,7 @@ clean end of a stopped reply.
 
 ### Bob box (Android) - `adb logcat -s BobBox`
 
-The Portal app (`apps/android`, `app.bob.box`) logs counts and states only, never a picture, its id, its caption,
+The Portal app (`apps/android`, `fun.openbob.box`) logs counts and states only, never a picture, its id, its caption,
 its source or a URL. A shown picture writes `picture_fetch_ms=<ms> picture_decode_ms=<ms> bytes=<n> cache=<hit|miss>` when
 its bytes arrive (`ui/os/apps/GalleryRepo.kt`), then `picture_shown ms=<ms>` on the first frame after the `picture`
 message (`BoxController.kt`); a failed fetch writes `picture_failed`. Plan 42.1 Lever A added the fetch/decode split and

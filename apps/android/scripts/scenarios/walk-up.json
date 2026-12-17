@@ -1,0 +1,24 @@
+{
+  "about": "E-3.3-d walk-up: the room starts dark (the AVD light sensor 0) and night is held off so the slideshow can enter; then the light jumps 0 -> 100 while a finger lands on the show (the light signal 0.6 plus the touch 1.0 cross WalkUp's 1.0 threshold). The edge glows in the info tone and Bob glances up, with no sound at all; 21 s later the glow is gone. The sensor jump is issued between the 'wait 4000' step and the tap (see the evidence run log).",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "os_settings": true } } },
+    { "wait": 1200 },
+    { "os": "go meet:skip" },
+    { "wait": 800 },
+    { "note": "A dark room is night by the light sensor; day is held so the slideshow can enter (no forced night, nothing else)." },
+    { "os": "go night off" },
+    { "wait": 600 },
+    { "wait": 60000 },
+    { "wait": 60000 },
+    { "wait": 2000 },
+    { "shot": "ambient-before" },
+    { "note": "Start: the light is 0. The run sets the emulator light to 100 as soon as this step prints, then the finger lands." },
+    { "wait": 4000 },
+    { "tap": [640, 400] },
+    { "wait": 1200 },
+    { "shot": "walk-up-glow" },
+    { "note": "WalkUp.GLOW_MS 20 s later the edge's light is dark again." },
+    { "wait": 21000 },
+    { "shot": "walk-up-gone" }
+  ]
+}

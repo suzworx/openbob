@@ -32,7 +32,7 @@ function excerptOf(sourcePath: string, line: number, excerpt: string, excerptSha
 
 /** Local code and documentation evidence: repository path to SHA-256 of its raw bytes. */
 export const localFileSha256 = {
-  'AGENTS.md': '8cb4c9b1477f37f44a1b0f86224b390f350c4ef26b96c50586b802c8a9b1ef18',
+  'AGENTS.md': '2b25cd2b3d0d9f24449bb6c00ba45d177fee1738cb9f5668fa8acd991614a89b',
   'apps/ai/src/productivity-tools.ts': 'a04260c85a54d11fe8d00278f1649c8090b8ae6f2cde74cf9c5d22c9c185317f',
   'apps/api/src/tasks/agent-callbacks.ts': '0db9bc20d4101c3f97c0659b07c3803073adcf6444e56cf0fb3f4599a46b0fba',
   'apps/ai/src/voice-tools.ts': 'ca66ca56c48b60b74f0fe7cddec384c52f935bdf10055883b370863f23465c7b',

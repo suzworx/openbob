@@ -1,0 +1,112 @@
+{
+  "about": "Rows 4.1 and 4.2: an unpin and its Undo banner (plan section 4). A grown-up's long-press on the Timers tile asks the sum (7 x 4 in a driven run: 2, 8), Timers leaves the dock and the banner says so for six seconds with Undo (948, 136); Undo puts it back where it was. A second unpin is let go: after six seconds the banner is gone and Timers stays off; a last long-press pins it again.",
+  "steps": [
+    {
+      "msg": {
+        "type": "welcome",
+        "payload": {
+          "assistant_name": true,
+          "device": {
+            "name": "Bob"
+          }
+        }
+      }
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "shot": "home"
+    },
+    {
+      "note": "A long-press on Timers: the sum, then the unpin and its banner."
+    },
+    {
+      "swipe": [
+        732,
+        176,
+        732,
+        176,
+        900
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "unpin-asks"
+    },
+    {
+      "tap": [
+        640,
+        377
+      ]
+    },
+    {
+      "wait": 300
+    },
+    {
+      "tap": [
+        640,
+        545
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "undo-banner"
+    },
+    {
+      "tap": [
+        952,
+        108
+      ]
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "shot": "undone"
+    },
+    {
+      "note": "Unpinned again (still unlocked: no sum), and let go."
+    },
+    {
+      "swipe": [
+        732,
+        176,
+        732,
+        176,
+        900
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "undo-again"
+    },
+    {
+      "wait": 7000
+    },
+    {
+      "shot": "undo-gone"
+    },
+    {
+      "swipe": [
+        732,
+        176,
+        732,
+        176,
+        900
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "pinned-again"
+    }
+  ]
+}
