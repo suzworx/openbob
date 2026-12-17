@@ -1,4 +1,4 @@
-# Conversational loop: follow-up turns, endpointing and barge-in (research for #392)
+# Conversational loop: follow-up turns, endpointing and barge-in
 
 Status: research and recommendation, 2026-09-24. No code was changed. Every nontrivial claim links a
 source. Items marked **(unverified)** could not be confirmed from a primary source.
