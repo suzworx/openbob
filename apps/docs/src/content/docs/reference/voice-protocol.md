@@ -32,6 +32,8 @@ disagree, regenerate it.
 | `DOWNLINK_FRAME_BYTES` | `320` | 10 ms PCM16 at 16 kHz mono. |
 | `DOWNLINK_MP3_CHUNK_BYTES` | `1024` | Compressed downlink chunk size. |
 | `MAX_DOWNLINK_MP3_BYTES` | `3 * 1024 * 1024` | ~30 s of MP3 at 128 kbps mono, or minutes at lower bitrates. |
+| `UI_CATALOG_LIMIT_BYTES` | `6 * 1024` |  |
+| `UI_RESULT_LINE_MAX` | `120` |  |
 | `SCENE_NAMES` | `[ 'timer_set', 'timer_done', 'alarm', 'weather_sun', 'weather_cloud', 'weather_rain', 'weather_snow', 'music', 'task_added', 'note_added', 'reminder', 'calendar', 'search', 'message_sent', 'success', 'failed', ]` |  |
 | `SCENE_LABEL_MAX` | `24` |  |
 
@@ -133,6 +135,15 @@ const WelcomeDtoSchema = z.object({
     assistant_name: z.literal(true).optional(),
     // Only to a device that advertised cap 'turn_timing'; it then may send turn_timing.
     turn_timing: z.literal(true).optional(),
+    // Only to a device that advertised cap 'ui'; it then may send ui_catalog.
+    ui: z.literal(true).optional(),
+    // Only to a device that advertised cap 'os_settings'; it then may send the Bob OS device_state keys.
+    os_settings: z.literal(true).optional(),
+    // Only to a device that advertised cap 'typed_turn'; it then may send turn_start.text.
+    typed_turn: z.literal(true).optional(),
+    // Only to a device that advertised cap 'picture_ask'; it then may send picture_ask. Absent for an older box, which
+    // never sends the control (its strict payload would refuse it).
+    picture_ask: z.literal(true).optional(),
     device: DeviceRefSchema.nullable().optional(),
     active_conversation: ActiveConversationRefSchema.nullable().optional(),
     active_space: SpaceRefSchema.nullable().optional(),
@@ -328,6 +339,12 @@ const TurnStartDtoSchema = EnvelopeSchema.extend({
     conversation_id: OpaqueIdSchema.optional(),
     // A bounded presentation preference, only after welcome acknowledges it.
     assistant_name: z.enum(['bob']).optional(),
+    // A typed turn, only after welcome acknowledges typed_turn: the words a tap on the box speaks for the person
+    // ("Let's play Animal Riddles"). They stand in for the transcript (turn_end follows with no audio); never journaled.
+    text: z.string().trim().min(1).max(TYPED_TEXT_MAX).regex(/^[^\u0000-\u001f\u007f]+$/).optional(),
+    // A Games tile's game or preset id (list_games), only beside `text`: the turn's one model call must start exactly
+    // it (start_game). An id the server does not know is ignored and the words alone start the turn (plan 42.9).
+    game: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/).optional(),
   }).strict(),
 });
 ```
@@ -1546,6 +1563,180 @@ export const OtaProgressDtoSchema = EnvelopeSchema.extend({
     to: FirmwareVersionSchema,
     reason: OtaReasonSchema.optional().catch(undefined),
   }).strip(),
+});
+```
+
+</details>
+
+## Other messages
+
+### `game`
+
+**Server → device** · schema `GameDtoSchema` in `apps/api/src/voice/protocol.ts`
+
+No shared wire fixture exists for this message yet; see the schema below.
+
+<details><summary>Zod schema</summary>
+
+```ts
+export const GameDtoSchema = z.object({
+  v: z.literal(V2_VERSION), type: z.literal('game'), id: OpaqueIdSchema,
+  payload: GamePayloadSchema,
+});
+```
+
+</details>
+
+### `pair_resumed`
+
+**Server → device** · schema `PairResumedDtoSchema` in `apps/api/src/voice/protocol.ts`
+
+No shared wire fixture exists for this message yet; see the schema below.
+
+<details><summary>Zod schema</summary>
+
+```ts
+export const PairResumedDtoSchema = EnvelopeSchema.extend({
+  type: z.literal('pair_resumed'),
+  turn_ref: z.undefined().optional(),
+  seq: z.undefined().optional(),
+  payload: z.object({ pairing_id: z.string().uuid(), expires_at: z.string().datetime() }).strict(),
+});
+```
+
+</details>
+
+### `picture`
+
+**Server → device** · schema `PictureDtoSchema` in `apps/api/src/voice/protocol.ts`
+
+No shared wire fixture exists for this message yet; see the schema below.
+
+<details><summary>Zod schema</summary>
+
+```ts
+const PictureDtoSchema = z.object({
+  v: z.literal(V2_VERSION), type: z.literal('picture'), id: OpaqueIdSchema,
+  payload: z.object({
+    picture_id: z.string().uuid(),
+    caption: codePoints(CAPTION_MAX),
+    source: codePoints(SOURCE_MAX),
+    seconds: z.number().int().min(1).max(30),
+    layout: z.enum(['full', 'clue']),
+  }).strict(),
+});
+```
+
+</details>
+
+### `picture_ask`
+
+**Device → server** · schema `PictureAskDtoSchema` in `apps/api/src/voice/protocol.ts`
+
+No shared wire fixture exists for this message yet; see the schema below.
+
+<details><summary>Zod schema</summary>
+
+```ts
+const PictureAskDtoSchema = EnvelopeSchema.extend({
+  type: z.literal('picture_ask'),
+  turn_ref: OpaqueIdSchema,
+  seq: z.undefined().optional(),
+  payload: z.object({ query: z.string().min(1).max(PICTURE_ASK_QUERY_MAX) }).strict(),
+});
+```
+
+</details>
+
+### `selfie`
+
+**Server → device** · schema `SelfieDtoSchema` in `apps/api/src/voice/protocol.ts`
+
+No shared wire fixture exists for this message yet; see the schema below.
+
+<details><summary>Zod schema</summary>
+
+```ts
+export const SelfieDtoSchema = z.object({
+  v: z.literal(V2_VERSION), type: z.literal('selfie'), id: OpaqueIdSchema,
+  payload: z.object({
+    selfie_id: z.string().regex(/^selfie_[0-9a-f]{20}$/),
+    countdown_s: z.number().int().min(1).max(10),
+    preview_s: z.number().int().min(1).max(10),
+  }).strict(),
+});
+```
+
+</details>
+
+### `transcript`
+
+**Server → device** · schema `TranscriptDtoSchema` in `apps/api/src/voice/protocol.ts`
+
+No shared wire fixture exists for this message yet; see the schema below.
+
+<details><summary>Zod schema</summary>
+
+```ts
+const TranscriptDtoSchema = z.object({
+  v: z.literal(V2_VERSION), type: z.literal('transcript'), id: OpaqueIdSchema, turn_ref: OpaqueIdSchema,
+  payload: z.object({ text: z.string().max(TRANSCRIPT_TEXT_MAX), final: z.boolean() }).strict(),
+});
+```
+
+</details>
+
+### `ui`
+
+**Server → device** · schema `UiDtoSchema` in `apps/api/src/voice/protocol.ts`
+
+No shared wire fixture exists for this message yet; see the schema below.
+
+<details><summary>Zod schema</summary>
+
+```ts
+const UiDtoSchema = z.object({
+  v: z.literal(V2_VERSION), type: z.literal('ui'), id: OpaqueIdSchema,
+  payload: z.object({ target: UiTargetIdSchema, value: UiValueSchema.optional(), confirm: z.boolean().optional() }).strict(),
+});
+```
+
+</details>
+
+### `ui_catalog`
+
+**Device → server** · schema `UiCatalogDtoSchema` in `apps/api/src/voice/protocol.ts`
+
+No shared wire fixture exists for this message yet; see the schema below.
+
+<details><summary>Zod schema</summary>
+
+```ts
+const UiCatalogDtoSchema = EnvelopeSchema.extend({
+  type: z.literal('ui_catalog'),
+  turn_ref: z.undefined().optional(),
+  seq: z.undefined().optional(),
+  payload: z.object({ targets: z.array(UiTargetSchema).max(64) }).strict()
+    .refine((payload) => new Set(payload.targets.map((target) => target.id)).size === payload.targets.length, { message: 'target ids are unique' }),
+});
+```
+
+</details>
+
+### `ui_result`
+
+**Device → server** · schema `UiResultDtoSchema` in `apps/api/src/voice/protocol.ts`
+
+No shared wire fixture exists for this message yet; see the schema below.
+
+<details><summary>Zod schema</summary>
+
+```ts
+const UiResultDtoSchema = EnvelopeSchema.extend({
+  type: z.literal('ui_result'),
+  turn_ref: z.undefined().optional(),
+  seq: z.undefined().optional(),
+  payload: z.object({ target: UiTargetIdSchema, ok: z.boolean(), line: uiText(UI_RESULT_LINE_MAX).optional() }).strict(),
 });
 ```
 

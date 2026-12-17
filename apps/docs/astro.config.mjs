@@ -72,6 +72,7 @@ export default defineConfig({
             { label: 'Set up and pair', slug: 'hardware/pairing' },
             { label: 'M5Stack Cardputer', slug: 'hardware/cardputer' },
             { label: 'Waveshare round display', slug: 'hardware/waveshare' },
+            { label: 'Meta Portal (Bob box)', slug: 'hardware/meta-portal' },
             { label: 'Troubleshooting', slug: 'hardware/troubleshooting' },
           ],
         },
