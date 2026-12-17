@@ -12,13 +12,12 @@ import { firmwareHashAt } from './hil/firmware-hash.mjs';
  * `node scripts/hil/run.mjs` writes data/hil-pass.json when every scenario ran
  * on a real Cardputer over the USB cable and none failed. After pushing,
  * `node scripts/device-attest.mjs` posts it as the `local/device-hil` commit
- * status on HEAD; the firmware-hil workflow then accepts a PR that changes
- * firmware only when that status names the PR head's firmware hash.
+ * status on HEAD, so a reviewer can see the PR head's firmware hash passed.
  *
  * The record is keyed by the FIRMWARE hash (scripts/hil/firmware-hash.mjs),
  * not the tree: a docs or server edit after the run keeps the pass, while any
  * byte of firmware source, header, library or platformio.ini invalidates it.
- * This mirrors scripts/validate-attest.mjs; the pure helpers are exported for
+ * The pure helpers are exported for
  * the scripts suite and the CLI body runs only when this is the entry point.
  */
 
@@ -94,7 +93,7 @@ export function statusArgs(repo, sha, record) {
   ];
 }
 
-export function readPassRecord(root = ROOT) {
+function readPassRecord(root = ROOT) {
   try {
     return JSON.parse(readFileSync(resolve(root, PASS_RECORD), 'utf8'));
   } catch {
@@ -116,7 +115,7 @@ if (isDirectRun) {
     console.error(`attest:device: ${decision.reason}.\nRun \`node scripts/hil/run.mjs\` with the Cardputer on the cable, then re-run this.`);
     process.exit(1);
   }
-  const repo = process.env.BOB_REPO ?? 'suzworx/Bob';
+  const repo = process.env.BOB_REPO ?? 'suzworx/openbob';
   const known = spawnSync('gh', ['api', `repos/${repo}/commits/${sha}`, '--jq', '.sha'], { cwd: ROOT, encoding: 'utf8' });
   if (known.status !== 0) {
     console.error(`attest:device: GitHub does not have ${sha.slice(0, 12)} yet. Push the branch, then re-run.`);

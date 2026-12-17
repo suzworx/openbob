@@ -26,7 +26,7 @@ const evidence = {
   },
   'bob.character': {
     statement: 'Bob is adorable, minimal and fun; errors look apologetic, never alarming.',
-    sources: [localSource('.claude/skills/bob-character/SKILL.md')],
+    sources: [localSource('AGENTS.md')],
   },
   'bob.positioning': {
     statement: 'Public copy presents Bob as a playful AI companion on phone and device, for play, chat and plans.',

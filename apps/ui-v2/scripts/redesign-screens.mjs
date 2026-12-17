@@ -7,7 +7,7 @@
  *
  *   gutter   the page's first heading sits a non-zero distance from the main
  *            region's left edge, and the same distance on every page at that
- *            width (the positive gate in apps/ui-v2/CLAUDE.md)
+ *            width (the positive gate in apps/ui-v2/AGENTS.md)
  *   composer on the phone chat, the composer is in the bottom third of the
  *            viewport and fully on screen
  *   rail     at 1440, Today, Calendar, Memory and Devices are visible in the

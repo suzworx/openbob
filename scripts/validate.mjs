@@ -1,9 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 
-import { isCleanTree, PASS_RECORD } from './validate-attest.mjs';
 import { visualSourcesChanged } from '../tools/visual-gate/flash-guard.mjs';
 
 /*
@@ -21,9 +20,7 @@ import { visualSourcesChanged } from '../tools/visual-gate/flash-guard.mjs';
  * --only=web|server runs one half, so CI can run the halves as parallel jobs:
  * `web` is everything that needs no database (scans, typecheck, ai + ui-v2
  * tests, the scripts tests); `server` is the Postgres-backed api suite.
- * A partial run
- * never compiles firmware and never records an attestation — only the full
- * gate can vouch for a tree.
+ * A partial run never compiles firmware.
  *
  * Exit behavior: all steps run; failures are collected and printed, then the
  * script exits 1 if any step failed, 0 otherwise.
@@ -166,9 +163,7 @@ if (isDirectRun) {
     run('doc paths', 'node', [resolve(ROOT, 'scripts/check-doc-paths.mjs')]);
     run('ui catalog', 'node', [resolve(ROOT, 'scripts/ui-catalog/check.mjs')]);
     run('marketing pack integrity', npm, ['run', 'check:marketing-pack']);
-    run('skill front matter', 'node', [resolve(ROOT, 'scripts/check-skills.mjs')]);
     run('ios design consistency', 'node', [resolve(ROOT, 'scripts/check-ios-design.mjs')]);
-    run('domain agents manifest', 'node', [resolve(ROOT, 'scripts/check-agents.mjs')]);
     run('code quality (complexity, typing, size, cycles)', 'node', [resolve(ROOT, 'scripts/check-quality.mjs')]);
     run('typecheck', npm, ['run', 'typecheck']);
     run('unit tests (ai)', npm, ['test', '--workspace', '@bob/ai']);
@@ -216,28 +211,5 @@ if (isDirectRun) {
   if (failed.length > 0) {
     console.error(`Failed steps:\n  - ${failed.join('\n  - ')}`);
     process.exit(1);
-  }
-
-  // Record the pass against the tree hash (content, not commit) so `npm run
-  // attest` can tell GitHub this content already passed here and CI can skip
-  // the suite it would otherwise repeat on a paid runner. CI's validate job
-  // runs this same gate with --skip-firmware (the firmware job compiles), so a
-  // --skip-firmware pass still covers everything that job would do. data/ is
-  // gitignored, so the record never leaves the machine that earned it.
-  // Only a clean working tree can be attested: HEAD's tree is then exactly the
-  // content this run tested, and exactly what a push publishes. So the order is
-  // commit, validate, push, attest.
-  const porcelain = spawnSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' });
-  const tree = spawnSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: ROOT, encoding: 'utf8' });
-  if (only !== null) {
-    console.log(`Partial run (--only=${only}), so this pass was not recorded.`);
-  } else if (!isCleanTree(porcelain.stdout)) {
-    console.log('Uncommitted changes, so this pass was not recorded. Commit, re-run validate, push, then `npm run attest`.');
-  } else if (tree.status === 0 && tree.stdout.trim()) {
-    const file = resolve(ROOT, PASS_RECORD);
-    mkdirSync(dirname(file), { recursive: true });
-    const record = { tree: tree.stdout.trim(), at: new Date().toISOString(), firmware: !skipFirmware };
-    writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
-    console.log('Recorded the pass. After pushing, run `npm run attest` so CI can skip this suite.');
   }
 }

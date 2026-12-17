@@ -3,8 +3,7 @@
 The source recipe is `apps/cardputer/scripts/earcons_wave.py`. PlatformIO and the
 host runner generate immutable unsigned 8-bit, 4 kHz PCM into ignored build
 folders; no recording, generated audio asset or private wake weight is committed.
-The browser proof is `docs/cardputer/device-ux-prototype.html`. For this task the
-user's exact proof file is D:/pc-worx/Bob/docs/cardputer/device-ux-prototype.html.
+The browser proof is `docs/cardputer/device-ux-prototype.html`.
 Its 16 procedural buttons must stay sample-identical to the source recipe.
 
 The analytical reference is [Shamrock 132's CC 0 Airbus A 320 interphone recording](https://freesound.org/people/Shamrock 132/sounds/245851/): dominant notes near 587 and 494 Hz,

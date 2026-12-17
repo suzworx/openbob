@@ -90,7 +90,7 @@ describe('ingestFromGithub', () => {
   });
 
   it('reads its settings from the environment, with defaults', () => {
-    expect(firmwareGithubConfig({})).toMatchObject({ repo: 'suzworx/Bob', token: undefined, maxBytes: 4 * 1024 * 1024, timeoutMs: 30_000 });
+    expect(firmwareGithubConfig({})).toMatchObject({ repo: 'suzworx/openbob', token: undefined, maxBytes: 4 * 1024 * 1024, timeoutMs: 30_000 });
     expect(firmwareGithubConfig({ BOB_FW_GITHUB_REPO: 'a/b', BOB_FW_GITHUB_TOKEN: 't' })).toMatchObject({ repo: 'a/b', token: 't' });
     expect(() => firmwareGithubConfig({ BOB_FW_GITHUB_REPO: 'nope' })).toThrow('owner/name');
   });
