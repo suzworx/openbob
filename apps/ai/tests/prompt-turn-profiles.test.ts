@@ -98,9 +98,9 @@ export function profileOf(build: () => unknown): { tools: string[]; instructions
   };
 }
 
-/** The production bytes (HONEST rule on), re-recorded when the single Bob brand dropped the per-turn name line. */
-const INSTRUCTIONS = '5cd57d574526991e';
-
+/** The production bytes (HONEST rule on), re-recorded when the single Bob brand dropped the per-turn name line
+ *  and again for the tightened base rules. */
+const INSTRUCTIONS = 'c59c511f12838c7f';
 const PRIVATE_DELEGATES = ['apps_agent', 'productivity_agent', 'marketing_agent', 'health_agent'];
 const PRIVATE_TOOLS = ['currentDateTime', 'set_timer', 'list_tasks', 'create_task', 'search_gmail', 'remember', 'forget', 'set_volume', 'device_status', ...PRIVATE_DELEGATES];
 const GROUP_TOOLS = ['currentDateTime', 'list_tasks', 'create_task', 'list_space_members'];
@@ -109,20 +109,19 @@ const row = (context: string, tools: string[]): ReturnType<typeof profileOf> => 
 });
 /** Row 30 (stop-only turns) re-recorded the voice context rows; instructions unchanged. */
 const EXPECTED: Record<string, ReturnType<typeof profileOf>> = {
-  device: row('000b154a3357af13', PRIVATE_TOOLS),
-  device_degraded: row('95348c6211730ab2', []),
+  device: row('33c811ef523db6c8', PRIVATE_TOOLS),
+  device_degraded: row('d7ffaa2f5981fb7a', []),
   unpaired: row('95fd5798adfb5a43', ['currentDateTime']),
   chat: row('a315972ebd63e732', PRIVATE_TOOLS),
   chat_degraded: row('db787357c0a143ce', []),
-  web_voice: row('a2803cfc0e3b816c', PRIVATE_TOOLS),
-  web_voice_degraded: row('95348c6211730ab2', []),
+  web_voice: row('27e524bb165fa79b', PRIVATE_TOOLS),
+  web_voice_degraded: row('d7ffaa2f5981fb7a', []),
   bound_app: row('962d2ad67d901c29', ['currentDateTime', 'apps_agent']),
-  bound_app_voice: row('92acfc45d2f73f33', ['currentDateTime', 'apps_agent']),
+  bound_app_voice: row('8a01657889b3ea97', ['currentDateTime', 'apps_agent']),
   group: row('ad3b7a975eb88656', GROUP_TOOLS),
   shared_app_run: row('0180aba5de542d77', [...GROUP_TOOLS, 'marketing_agent']),
   shared_app_refine: row('ad3b7a975eb88656', [...GROUP_TOOLS, 'apps_agent']),
   shared_generic_app_refine: row('ad3b7a975eb88656', [...GROUP_TOOLS, 'apps_agent']),
-
 };
 
 beforeEach(() => {

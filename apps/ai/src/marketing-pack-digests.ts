@@ -32,19 +32,19 @@ function excerptOf(sourcePath: string, line: number, excerpt: string, excerptSha
 
 /** Local code and documentation evidence: repository path to SHA-256 of its raw bytes. */
 export const localFileSha256 = {
-  'AGENTS.md': 'cff0c6e33a0f53f234831c2823f76cc99b93154cad18e1edd52960b7c502ccba',
-  '.claude/skills/bob-character/SKILL.md': 'b768cfe6bfcf73e76fa77005eb41908d780f29ce89e0a85747f3ed2daab3d817',
+  'AGENTS.md': '9fa7baab8f3a1e859fe803da7cec3e033bcc7b558a978779ce10d6d6b6976a0f',
+  '.claude/skills/bob-character/SKILL.md': '58f2474bad1c9a1eb9539bffbfaf772b8b18480d471337010591c6023e32bc6d',
   'apps/ai/src/productivity-tools.ts': 'a04260c85a54d11fe8d00278f1649c8090b8ae6f2cde74cf9c5d22c9c185317f',
   'apps/api/src/tasks/agent-callbacks.ts': '0db9bc20d4101c3f97c0659b07c3803073adcf6444e56cf0fb3f4599a46b0fba',
   'apps/ai/src/voice-tools.ts': 'ca66ca56c48b60b74f0fe7cddec384c52f935bdf10055883b370863f23465c7b',
-  'apps/api/src/voice/tool-providers.ts': '1344d1c614eb63f28272baf0e0542886b25978204cda9ce2624379fd7676106b',
-  'apps/ai/src/games/registry.ts': '914a9efdc0cc57a7459cfdcae160d6ebe40ed6c891f5847ea9f8890b1db1f293',
-  'apps/ai/src/memory-tools.ts': '6275e3398b83cce7dd2f6086f8181889bc11a5db65ebaa142fcbb1949fd4c58f',
+  'apps/api/src/voice/tool-providers.ts': '32ebe47a921856e2f0fd9779385152c4ab8a0caf1fb95eaabcef367bf4f88aa7',
+  'apps/ai/src/games/registry.ts': 'eb12ce76c028f5c6f0461bd6806915f02230ebaed181b79f7af78da7395af8df',
+  'apps/ai/src/memory-tools.ts': '511b3470e03446325bfd4acff2eee1bf255df17f87205319c2c506f8d3c398b3',
   'apps/api/src/voice/voice-tools.ts': 'c185e1d6c39a4fe99dfb2854c9d0313525a7ae6c725a598495803efd7dcd3bd6',
   'apps/api/src/memory/extract.ts': 'df47883bfe12ee0a6d05df4acd6ae273dcd66949fcb9a3d023809b269519232a',
   'apps/api/src/workflows/workflow-web-chat-turn.ts': '36327f41c89946af16a209e5c937a037a18dec7892596d76a0e75719173194c1',
-  'apps/api/src/voice/turn/context.ts': 'c3e4a9ddf7747c6d31ba54bd916950d2aee4d616eaf550f695cb72b79454c59c',
-  'apps/api/src/voice/turn/generate.ts': 'b353df716e4545975eb4a6dc8e5034dcf97206c19711abbcdf0d856591d58ce6',
+  'apps/api/src/voice/turn/context.ts': 'd6db607bc118fac0f5e9912182b654b61ce75c42c89fca9ed48eee28ef3d03d0',
+  'apps/api/src/voice/turn/generate.ts': '506819f3e189be7243cd9695c7f3418d570c8f88bccffc5ddb82ce9bf326dfa3',
   'apps/api/src/conversations/scope.ts': '26f12d857657f2a7e9e8b8330a1b88f92cedbe6984a83373e22f2f952a222feb',
 
 } as const;
