@@ -92,7 +92,7 @@ import { guardGameReply, newGameTurnState, resolveGameScope, GUARD_FALLBACK_SAY 
 import { isGameTurnInStore } from '../../src/memory/extract.ts';
 import { setJournalSink } from '../../src/platform/logger.ts';
 import { addAccount, asDb, closeTestDb, createTestDb, type TestDb } from '../support/test-db.ts';
-import { BOB_AGENT_INSTRUCTIONS, registeredGames } from '@bob/ai';
+import { BOB_AGENT_INSTRUCTIONS, getPreset, registeredGames } from '@bob/ai';
 import { ENGINE_TOOL_NAMES, gameErrOf, type GameDefinition, registerGame, unregisterGame, type GameMeta } from '@bob/ai/testing';
 
 import { createAppDeps } from '../../src/app-deps.ts';
@@ -186,7 +186,8 @@ describe('scope on the device surface (turn.ts)', () => {
     const opts = state.agentOpts[0]!;
     expect(offered(opts)).toEqual(ACTIVE_KEYS);
     expect(opts.memoryTools).toBeUndefined();
-    expect(opts.memoryContext).toBeUndefined();
+    // No memory block: the per-turn context is the game's preset instructions alone (plan 42.7).
+    expect(opts.memoryContext).toBe(getPreset('animal_riddles')!.instructions);
     for (const key of FORBIDDEN) expect(offered(opts)).not.toContain(key);
   });
 
@@ -216,8 +217,10 @@ describe('scope on the device surface (turn.ts)', () => {
 });
 
 describe('no game available (correction c1)', () => {
-  it('an empty registry adds no game key and leaves the tool set identical, in order, on both surfaces', async () => {
+  it('an empty game registry, with no reducer-less preset allowed, adds no game key and leaves the tool set identical, in order, on both surfaces', async () => {
     const a = await account('none');
+    // A built-in reducer-less preset that is allowed counts as playable (plan 42.9), so only reducer games are allowed.
+    await upsertGameSettings(db, a.userId, { allowedGames: ['animal_riddles', 'simon_says', 'family_quiz', 'twenty_questions', 'silly_stories'] });
     const toolKeys = (opts: Record<string, unknown>): string[][] =>
       [opts.capabilityTools, opts.memoryTools, opts.lateTools].map((group) => Object.keys((group ?? {}) as Record<string, unknown>));
     appDeps.memoryWorker = worker;
@@ -244,6 +247,15 @@ describe('no game available (correction c1)', () => {
       }
     }
   });
+
+  it('an allow list holding only reducer-less presets still offers start_game and list_games', async () => {
+    const a = await account('none');
+    await upsertGameSettings(db, a.userId, { allowedGames: ['slideshow'] });
+    const scope = await resolveGameScope(db, a.userId, { conversationId: a.conversationId, deviceId: null, timeZone: 'UTC' });
+    expect(scope.mode).toBe('none');
+    expect(Object.keys(scope.tools).sort()).toEqual(['list_games', 'start_game']);
+    expect(await call(scope.tools, 'start_game', { game: 'slideshow' })).toMatchObject({ ok: true });
+  });
 });
 
 describe('scope on the web surface (web-chat.ts)', () => {
@@ -263,6 +275,31 @@ describe('scope on the web surface (web-chat.ts)', () => {
     await webTurn(a.userId, a.conversationId, 'msg-none-1');
     expect(offered(state.agentOpts[0]!).filter((key) => (ENGINE_TOOL_NAMES as readonly string[]).includes(key))).toEqual(['list_games', 'start_game']);
     expect(worker.enqueue).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a Games tile (opts.start, plan 42.9)', () => {
+  const tile = (a: { userId: string; conversationId: string }, start?: string) =>
+    resolveGameScope(db, a.userId, { conversationId: a.conversationId, deviceId: null, timeZone: 'UTC', ...(start === undefined ? {} : { start }) });
+
+  it("start: 'stories' forces start_game with that id, whatever game the model passes", async () => {
+    const a = await account('none');
+    const scope = await tile(a, 'stories');
+    expect(scope.oneStep?.context).toContain('call start_game with game "stories"');
+    expect(scope.oneStep?.prepareStep?.({ stepNumber: 0 } as never)).toEqual({ toolChoice: { type: 'tool', toolName: 'start_game' }, activeTools: ['start_game'] });
+    expect(await call(scope.tools, 'start_game', { game: 'animal_riddles' })).toMatchObject({ ok: true });
+    expect(await currentGame(db, a.userId, a.conversationId, Date.now())).toMatchObject({ game: null, presetId: 'stories', status: 'active' });
+  });
+
+  it("start: 'nope' leaves the scope as a turn with no tile", async () => {
+    const a = await account('none');
+    const plain = await tile(a);
+    const scope = await tile(a, 'nope');
+    expect(scope.oneStep?.context ?? null).toBeNull();
+    expect(scope.mode).toBe(plain.mode);
+    expect(Object.keys(scope.tools).sort()).toEqual(Object.keys(plain.tools).sort());
+    expect(scope.turn.preview).toEqual(plain.turn.preview);
+    expect(await currentGame(db, a.userId, a.conversationId, Date.now())).toBeNull();
   });
 });
 

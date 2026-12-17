@@ -23,6 +23,8 @@ export interface DeviceGameTurn {
   gameTurn: GameTurnState | null;
   gameActive: boolean;
   close: (tools: Record<string, Tool>) => Record<string, Tool>;
+  /** The Pictionary word still in play once the turn's tools ran (turn/speech-guard.ts); undefined: no such game. */
+  secret: (() => string | null | Promise<string | null>) | undefined;
 }
 
 /** Reads the game from the turn's capabilities; an ACTIVE game prewarms the speech of its preview lines. The tool set
@@ -33,7 +35,7 @@ export function deviceGameTurn(
   const gameTurn = capabilities.game?.turn ?? null;
   const gameActive = capabilities.game?.mode === 'active';
   if (gameActive && gameTurn !== null) prewarmSpeech(deps, session, turnRef, Object.values(gameTurn.preview), signal);
-  return { gameTurn, gameActive, close: closeOnceGameOpens(capabilities.game) };
+  return { gameTurn, gameActive, close: closeOnceGameOpens(capabilities.game), secret: capabilities.game?.secret };
 }
 
 /** Decided before the model runs; a game tool that opens a game mid-turn flips gameTurn.gameTurn, and the rest is then held. */

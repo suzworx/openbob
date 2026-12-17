@@ -2,7 +2,7 @@
  * Barrel for @bob/ai: re-exports agents, tools, schemas, and config.
  * Consumed by apps/api, which imports this raw TypeScript source.
  */
-export { bobAgent, chatModel, gateway, assistantTools, logAgentConfig, type CreateBobAgentOptions } from './agents.ts';
+export { bobAgent, chatModel, gateway, warmGateway, assistantTools, logAgentConfig, type CreateBobAgentOptions } from './agents.ts';
 export {
   currentDateTimeTool,
   synthesizeSpeech,
@@ -27,7 +27,9 @@ export {
   DEVICE_MODES,
   EXPRESS_EMOTIONS,
   EXPRESS_MAX_SECONDS,
+  riskFor,
   speakVolume,
+  type UiRisk,
   type DeviceCallbacks,
   type DeviceToolMode,
   type DeviceToolOutput,
@@ -114,6 +116,7 @@ export {
   type ForgetCallbackResult,
   type ForgetInput,
   type ListActionsInput,
+  type ListMemoriesCallbackResult,
   type MemoryToolCallbacks,
   type RememberCallbackResult,
   type RememberInput,
@@ -153,16 +156,23 @@ export {
 export {
   GameRefusedError,
   GameStaleError,
+  allowedPresets,
+  listGameEntries,
+  type GameListEntry,
   createEngineTools,
+  gameEndedNote,
   guardOffScript,
   offScriptGameReply,
   type EngineCallbacks,
   type EngineRefusal,
   type OpenGame,
 } from './games/engine-tools.ts';
+export { createGameStateTool, getPreset, guessMatches, presetIds, presetStopWhen, type GameStateCallbacks } from './games/presets/index.ts';
 export {
   allowedGames,
   getGame,
+  lowerBand,
+  presetAllowed,
   registeredGames,
 } from './games/registry.ts';
 export {
@@ -201,5 +211,6 @@ export {
 } from './stub-agent.ts';
 export { deriveIntent, TOOL_INTENT, type TurnIntent } from './intents.ts';
 export { createRoutineSummary } from './routine-summary.ts';
+export { vetPicture, PICTURE_VET_MODEL_ID, type PictureVetInput, type PictureVetResult } from './picture-vet.ts';
 export { bobMarketingPack } from './marketing-pack.ts';
 export { marketingPhaseSkills, marketingPhases, type MarketingPhase } from './marketing-skills.ts';

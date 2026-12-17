@@ -121,13 +121,13 @@ it('admits a valid private generic app through the real web handler to Apps read
   const options = factory.mock.calls.at(-1)?.[0];
   expect(options?.mode).toBe('bound_app');
   // The bound scope, as the built agent offers it: only the Apps delegate over the open app, and a chat-window reply.
-  expect(Object.keys(factory.mock.results.at(-1)?.value.tools ?? {})).toEqual(['currentDateTime', 'apps_agent']);
+  expect(Object.keys(factory.mock.results.at(-1)?.value.tools ?? {})).toEqual(['currentDateTime', 'act_on_bob_app', 'apps_agent']);
   expect(modelPrompts()).toContain('This reply is read in a chat window.');
   expect(options?.memoryTools).toEqual({});
   expect(options?.lateTools).toEqual({});
   expect(options?.memoryContext).toBeUndefined();
   expect(Object.keys(options?.capabilityTools ?? {})).toEqual(expect.arrayContaining(['read_bob_app', 'revise_bob_app']));
-  expect(Object.keys(options?.capabilityTools ?? {}).every((name) => ['read_bob_app', 'revise_bob_app', 'save_app_idea', 'currentDateTime'].includes(name))).toBe(true);
+  expect(Object.keys(options?.capabilityTools ?? {}).every((name) => ['read_bob_app', 'revise_bob_app', 'save_app_idea', 'act_on_bob_app', 'currentDateTime'].includes(name))).toBe(true);
   for (const name of ['create_campaign', 'propose_marketing_config', 'list_bob_apps', 'propose_bob_app']) {
     expect(Object.keys(options?.capabilityTools ?? {})).not.toContain(name);
   }

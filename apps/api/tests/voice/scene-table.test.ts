@@ -1,5 +1,7 @@
 // The tool -> scene table: chosen by tool name and result, never by phrase.
 import { describe, expect, it } from 'vitest';
+import { normalizeTimerLabel } from '../../src/timers/store.ts';
+import { timersStateDto } from '../../src/voice/protocol.ts';
 import { SCENE_NAMES, SCENE_BY_TOOL, sceneForToolResult } from '../../src/voice/scene-table.ts';
 
 const ok = { ok: true, message: 'done' };
@@ -16,6 +18,16 @@ describe('sceneForToolResult', () => {
     const long = 'x'.repeat(40);
     expect(sceneForToolResult('set_timer', { duration: 60, label: long }, ok)?.label).toHaveLength(24);
     expect(sceneForToolResult('set_timer', { duration: 60 }, ok)).not.toHaveProperty('label');
+  });
+
+  it('names the timer as the store saves it, so the device matches the card to the running timer', () => {
+    // The store saves "the pasta timer" as "pasta" and timers_state carries that; the scene must agree.
+    expect(sceneForToolResult('set_timer', { duration: 600, label: 'the pasta timer' }, ok)?.label).toBe('pasta');
+    expect(sceneForToolResult('set_timer', { duration: 60, label: 'the timer' }, ok)).not.toHaveProperty('label');
+    for (const label of ['Tea timer', '  my   egg  timer ', `${'x'.repeat(30)} timer`]) {
+      const [chip] = timersStateDto([{ id: 't1', kind: 'timer', label: normalizeTimerLabel(label), remainingMs: 60_000 }]).payload.timers;
+      expect(sceneForToolResult('set_timer', { duration: 60, label }, ok)?.label).toBe(chip?.label);
+    }
   });
 
   it('never splits an emoji when clipping the label', () => {

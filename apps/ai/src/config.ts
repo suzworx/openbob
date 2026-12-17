@@ -3,8 +3,8 @@
  * exports the Gateway and system-test configuration used by the agents.
  */
 import dotenv from 'dotenv';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -39,6 +39,33 @@ function resolveRepoRootEnvPath(): string {
   }
 }
 
+/**
+ * A git worktree has no root .env (it is git-ignored, so never copied). When `envPath` is missing
+ * and its folder is a worktree (`.git` is a file reading `gitdir: <main>/.git/worktrees/<name>`),
+ * returns the main checkout's root .env instead. A present .env always wins; no shelling out.
+ */
+export function resolveDotenvPath(envPath: string): string {
+  if (existsSync(envPath)) return envPath;
+  try {
+    const gitFile = readFileSync(join(dirname(envPath), '.git'), 'utf8');
+    const pointer = /^gitdir:\s*(.+)$/m.exec(gitFile)?.[1]?.trim();
+    if (!pointer) return envPath;
+    // git 2.48+ worktree.useRelativePaths writes a gitdir relative to the worktree folder.
+    const gitdir = resolve(dirname(envPath), pointer);
+    let commonDir = resolve(gitdir, '..', '..');
+    try {
+      commonDir = resolve(gitdir, readFileSync(join(gitdir, 'commondir'), 'utf8').trim());
+    } catch {
+      // Older layouts have no commondir file; <main>/.git/worktrees/<name> implies <main>/.git.
+    }
+    const mainEnv = join(dirname(commonDir), '.env');
+    return existsSync(mainEnv) ? mainEnv : envPath;
+  } catch {
+    // No .git file here (a plain checkout or not a repo): keep the given path.
+    return envPath;
+  }
+}
+
 /** A developer .env changes unit-test behaviour, so it never loads under vitest unless BOB_TEST_DOTENV=1. */
 export function shouldLoadDotenv(env: NodeJS.ProcessEnv = process.env): boolean {
   if (!env.VITEST) return true;
@@ -46,7 +73,11 @@ export function shouldLoadDotenv(env: NodeJS.ProcessEnv = process.env): boolean 
 }
 
 if (shouldLoadDotenv()) {
-  dotenv.config({ path: resolveRepoRootEnvPath() });
+  const rootEnvPath = resolveRepoRootEnvPath();
+  const envPath = resolveDotenvPath(rootEnvPath);
+  // stderr, and only for the worktree fallback, so JSON-line scripts on stdout stay clean.
+  if (envPath !== rootEnvPath) console.error(`bob config: loaded .env from ${envPath}`);
+  dotenv.config({ path: envPath });
   dotenv.config();
 }
 

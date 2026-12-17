@@ -55,9 +55,11 @@ Details and the move library live in `docs/waveshare/bob-motion-design.md` (BOB-
 
 ## Look
 
-- Palette: ink `#173E57` (ground), paper `#FFFDF6`, yellow `#F0C75E`, sky `#BBDDF0`, grass `#72965B`,
-  coral `#F07A6A` (love/blush/kind errors). Nothing else without a reason.
-- Font: **Nunito** (owner-confirmed), antialiased; SemiBold 15/18, ExtraBold 24/40. Sentence case.
+- Palette: ink `#173E57` (the round device's ground), paper `#FFFDF6`, yellow `#F0C75E`, sky `#BBDDF0`, grass `#72965B`,
+  coral `#F07A6A` (love/blush/kind errors). Nothing else without a reason. The Bob box (Portal) sits on a deeper ink
+  with glass layers: its ground, glass, type and sounds are in the `bob-design-system` skill (`design/bob/system/`).
+- Font on the round device: **Nunito** (owner-confirmed), antialiased; SemiBold 15/18, ExtraBold 24/40. Sentence case.
+  The box uses Sora and Geist Mono: follow `bob-design-system`, not this line.
 - Minimal: Bob is the hero; at most **one** short line of text in normal states; status = small icons;
   details live behind a tap on Bob.
 

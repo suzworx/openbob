@@ -50,7 +50,7 @@ openspec/
 # settings.local.json stays per-machine.
 !.claude/hooks/
 !.claude/settings.json
-# The domain-agent manifest that .claude/agents/bob-<domain>.md are generated from.
+# The domain-agent manifest that .claude/agents/<area>-<thing>.md are generated from.
 !.claude/domains.json
 
 # Other agent runtimes' local state.
@@ -77,3 +77,6 @@ __pycache__/
 apps/cardputer/lib/bob_art/rig/*.rgb565a8
 tools/bob-sim/.visor-check/
 apps/cardputer/host_test.done
+
+# Kotlin compiler daemon session files (D-shots-3 review)
+apps/android/.kotlin/

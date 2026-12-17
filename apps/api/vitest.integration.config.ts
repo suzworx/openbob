@@ -14,6 +14,8 @@ const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export default defineConfig({
   test: {
     root: rootDir,
+    // closeTestDb leaves each per-test database to this main-process sweep.
+    globalSetup: ['apps/api/tests/support/test-db-sweep.ts'],
     include: ['apps/api/tests/integration/**/*.integration.ts'],
     exclude: ['**/node_modules/**', '**/dist/**'],
     // The AI stub env must be set before any import of @bob/ai (#735).

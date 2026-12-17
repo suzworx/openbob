@@ -101,7 +101,7 @@
       "apps/api/src/conversations/http.ts": 2,
       "apps/api/src/conversations/invocations-store.ts": 4,
       "apps/api/src/devices/pairing-service.ts": 2,
-      "apps/api/src/memory/callbacks.ts": 4,
+      "apps/api/src/memory/callbacks.ts": 3,
       "apps/api/src/memory/extract.ts": 1,
       "apps/api/src/memory/store.ts": 2,
       "apps/api/src/notes/store.ts": 6,

@@ -422,6 +422,23 @@ function useDebounced(value: string, delay: number): string {
 
 // The page renders in a fixed-height slot of the shell, so Layout fills it and
 // LayoutContent (scrollable by default) scrolls the content itself.
+// The memory plus every older version that led to it (its supersede chain),
+// which the server deletes together.
+function withOlderVersions(memories: Memory[], memory: Memory): Set<string> {
+  const ids = new Set([memory.id]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const candidate of memories) {
+      if (candidate.superseded_by !== null && ids.has(candidate.superseded_by) && !ids.has(candidate.id)) {
+        ids.add(candidate.id);
+        grew = true;
+      }
+    }
+  }
+  return ids;
+}
+
 export function MemoryPage(): ReactElement {
   const toast = useToast();
   const [search, setSearch] = useState('');
@@ -477,18 +494,20 @@ export function MemoryPage(): ReactElement {
       }
     });
 
-  // Optimistic: the row goes at once and comes back to its place on failure.
+  // Optimistic: the row and its older versions go at once and come back to
+  // their places on failure.
   const remove = (memory: Memory): Promise<void> =>
     track(async () => {
-      const index = memories.findIndex((candidate) => candidate.id === memory.id);
-      setMemories((prev) => prev.filter((candidate) => candidate.id !== memory.id));
+      const ids = withOlderVersions(memories, memory);
+      const removed = memories.flatMap((candidate, index) => (ids.has(candidate.id) ? [{ candidate, index }] : []));
+      setMemories((prev) => prev.filter((candidate) => !ids.has(candidate.id)));
       try {
         await deleteMemory(memory.id);
         toast({ body: 'Memory deleted', isAutoHide: true });
       } catch {
         setMemories((prev) => {
           const next = [...prev];
-          next.splice(Math.min(Math.max(index, 0), next.length), 0, memory);
+          for (const { candidate, index } of removed) next.splice(Math.min(index, next.length), 0, candidate);
           return next;
         });
         toast({ body: DELETE_ERROR, isAutoHide: true });
@@ -616,7 +635,11 @@ export function MemoryPage(): ReactElement {
           if (!open) setPendingDelete(null);
         }}
         title={pendingDelete !== null ? `Delete ${quoted(pendingDelete)}?` : 'Delete memory?'}
-        description={`${NAME} will forget this. This can't be undone.`}
+        description={
+          pendingDelete !== null && withOlderVersions(memories, pendingDelete).size > 1
+            ? `${NAME} will forget this and its earlier versions. This can't be undone.`
+            : `${NAME} will forget this. This can't be undone.`
+        }
         actionLabel="Delete"
         onAction={() => {
           const target = pendingDelete;

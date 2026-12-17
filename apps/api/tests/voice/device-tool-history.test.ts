@@ -144,14 +144,15 @@ describe('device history replays tool calls (D1)', () => {
     expect(JSON.stringify(history)).not.toContain('"text":""');
   });
 
-  it('a file part in a tool reply is replayed as its placeholder, never its payload', async () => {
+  it('a file part in a tool reply never reaches the model: no placeholder, no payload; the text stays', async () => {
     const conversation = await createConversation(db, owner, 'File');
     const first = await firstTurn();
     const file = { type: 'file', mediaType: 'image/png', url: 'data:image/png;base64,QUJD' };
     await appendMessage(db, owner, conversation.id, { role: 'assistant', parts: [...first.parts, { type: 'step-start' }, file, { type: 'text', text: DONE }] });
     const history = await loadCardputerHistory(db, owner, conversation.id);
     expect(history.map((message) => message.role)).toEqual(['assistant', 'tool', 'assistant']);
-    expect(JSON.stringify(history.at(-1))).toContain('[file: image/png]');
+    expect(JSON.stringify(history.at(-1))).toContain(DONE);
+    expect(JSON.stringify(history)).not.toContain('[file:');
     expect(JSON.stringify(history)).not.toContain('base64');
   });
 

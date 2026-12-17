@@ -67,6 +67,7 @@ tree=$(git rev-parse HEAD^{tree})
 if ! grep -q "\"tree\": \"$tree\"" data/validate-pass.json 2>/dev/null; then
   if [ "$BOB_HOOK_STRICT" = "1" ]; then
     echo "pre-push: no recorded pass for this content; running the gate."
+    # Strict mode is opt-in and runs the full gate, so this includes the ~2 min Android Gradle step.
     npm run validate -- --skip-firmware || { echo "pre-push: validate failed; push aborted."; exit 1; }
   else
     echo "pre-push: no local validate PASS for this content; CI will run the full suite."

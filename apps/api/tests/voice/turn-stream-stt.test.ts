@@ -4,6 +4,7 @@
  * The stream opens at turn_start, every accepted audio_up payload is pushed,
  * and turn_end takes its final transcript or falls back to the batch STT.
  */
+import { readFileSync } from 'node:fs';
 import type { WebSocket } from 'ws';
 import type { TranscriptStream } from '@bob/ai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +18,7 @@ import { TurnCancelledError } from '../../src/voice/turn/abort.ts';
 import { transcribeTurn } from '../../src/voice/turn/transcribe.ts';
 import {
   STREAM_STT_FINAL_DEADLINE_MS, abortSttStream, finishSttStream, openSttStream, pushSttStream, serverEndedTurn,
-  watchSttHypothesis, type EndOfTurnEvent,
+  watchSttHypothesis, watchSttPartials, type EndOfTurnEvent,
 } from '../../src/voice/turn/stream-stt.ts';
 import { selectSpeech, speechConfigFromEnv, speechTurnFns } from '../../src/voice/speech-adapters.ts';
 import type { SpeechPort } from '../../src/voice/speech-port.ts';
@@ -311,9 +312,32 @@ describe('watchSttHypothesis: the words so far start the memory recall', () => {
   });
 });
 
-/** One 10 ms uplink frame of `fill` bytes, numbered `sequence`. */
-function uplinkFrame(sequence: number, fill: number): Buffer {
-  const frame = Buffer.alloc(AUDIO_HEADER_BYTES + 320, fill);
+describe('watchSttPartials: every changed hypothesis while the person speaks', () => {
+  it('feeds each changed hypothesis only, and is dropped by a new stream or the finish', async () => {
+    const session = createSession();
+    const stream = fakeStream();
+    openSttStream(session, () => stream);
+    const onPartial = vi.fn();
+    watchSttPartials(session, onPartial);
+    stream.hypothesis = 'show me';
+    pushSttStream(session, new Uint8Array(320));
+    stream.hypothesis = 'show me';
+    pushSttStream(session, new Uint8Array(320));
+    stream.hypothesis = 'show me a red panda';
+    pushSttStream(session, new Uint8Array(320));
+    expect(onPartial.mock.calls).toEqual([['show me'], ['show me a red panda']]);
+
+    await finishSttStream(session);
+    const afterFinish = fakeStream({ hypothesis: 'show me a pangolin' });
+    openSttStream(session, () => afterFinish);
+    pushSttStream(session, new Uint8Array(320));
+    expect(onPartial).toHaveBeenCalledTimes(2);
+  });
+});
+
+/** One uplink frame carrying `pcm`, numbered `sequence`. */
+function pcmFrame(sequence: number, pcm: Buffer): Buffer {
+  const frame = Buffer.alloc(AUDIO_HEADER_BYTES + pcm.length);
   frame.write('OLX2', 0, 'ascii');
   frame.writeUInt8(V2_VERSION, 4);
   frame.writeUInt8(1, 5);
@@ -321,9 +345,40 @@ function uplinkFrame(sequence: number, fill: number): Buffer {
   frame.writeUInt8(1, 7);
   frame.writeUInt32BE(1, 8);
   frame.writeUInt32BE(sequence, 12);
-  frame.writeUInt32BE(320, 16);
+  frame.writeUInt32BE(pcm.length, 16);
+  pcm.copy(frame, AUDIO_HEADER_BYTES);
   return frame;
 }
+
+/** One 10 ms uplink frame of `fill` bytes, numbered `sequence`. */
+function uplinkFrame(sequence: number, fill: number): Buffer {
+  return pcmFrame(sequence, Buffer.alloc(320, fill));
+}
+
+/** The Portal's quiet: five incommensurate tones at 315 LSB RMS in all, a steady stand-in for its AGC'd noise floor. */
+const PORTAL_QUIET_TONES: Array<[number, number]> = [[211, 0.3], [523, 1.7], [1031, 2.9], [2213, 4.1], [3779, 5.3]];
+const PORTAL_QUIET_RMS = 315;
+
+/** One 100 ms Portal uplink frame (3200 bytes): a 300 Hz voice at `amp` over the Portal's quiet. */
+function portalFrame(sequence: number, amp: number): Buffer {
+  const pcm = Buffer.alloc(3200);
+  const quietScale = PORTAL_QUIET_RMS * Math.sqrt(2 / PORTAL_QUIET_TONES.length);
+  for (let i = 0; i < 1600; i += 1) {
+    const t = (sequence * 1600 + i) / 16_000;
+    const quiet = PORTAL_QUIET_TONES.reduce((sum, [hz, phase]) => sum + Math.sin(2 * Math.PI * hz * t + phase), 0);
+    pcm.writeInt16LE(Math.round(quiet * quietScale + amp * Math.sin(2 * Math.PI * 300 * t)), i * 2);
+  }
+  return pcmFrame(sequence, pcm);
+}
+
+/** The caps a device's real hello advertises, read from its wire fixture. */
+function helloCaps(path: string): string[] {
+  return (JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8')) as { payload: { caps: string[] } }).payload.caps;
+}
+/** The Portal Go Bob box's hello (apps/android's wire fixture). */
+const PORTAL_CAPS = helloCaps('../../../android/app/src/test/resources/wire/hello.json');
+/** An ESP32 board's hello, the Cardputer's and the Waveshare's (the firmware's emitted fixture). */
+const ESP32_CAPS = helloCaps('../../../cardputer/test/fixtures/wire/emitted/hello_versioned.json');
 
 /** A 10 ms uplink frame of a 300 Hz sine at `amp` (0 = silence): the voice the detector hears. */
 function sineFrame(sequence: number, amp: number): Buffer {
@@ -363,6 +418,11 @@ describe('end of turn on the device session (PR3-EOT)', () => {
     p.stream.hypothesis = hypothesis;
     for (let i = 0; i < ms / 10; i += 1) handleBinary(p.deps, p.ws, p.session, sineFrame(p.session.nextUplinkSeq, amp));
   }
+  /** `ms` of the Portal's audio, in its 100 ms frames: the voice at `amp` over its 315 LSB quiet, with a finished request. */
+  function speakPortal(p: Paired, ms: number, amp: number): void {
+    p.stream.hypothesis = 'turn the lights on.';
+    for (let i = 0; i < ms / 100; i += 1) handleBinary(p.deps, p.ws, p.session, portalFrame(p.session.nextUplinkSeq, amp));
+  }
   const endOfTurnSent = (p: Paired) => p.socket.send.mock.calls.map(([raw]) => String(raw)).filter((raw) => raw.includes('"end_of_turn"'));
 
   it('sends one end_of_turn with the turn_ref to a socket that advertised the cap, and journals no text', async () => {
@@ -373,8 +433,29 @@ describe('end of turn on the device session (PR3-EOT)', () => {
     expect(endOfTurnSent(p)).toHaveLength(1);
     const [sent = ''] = endOfTurnSent(p);
     expect(JSON.parse(sent)).toMatchObject({ type: 'end_of_turn', turn_ref: 'turn_eot_0001' });
-    expect(journalLines.find((line) => line.event === 'v2.turn_end_of_turn')).toMatchObject({ turn_id: 'turn_eot_0001', sent: true, n: 1 });
+    expect(journalLines.find((line) => line.event === 'v2.turn_end_of_turn')).toMatchObject({ turn_id: 'turn_eot_0001', sent: true, n: 1, rule: 'fixed' });
     expect(JSON.stringify(journalLines)).not.toContain('lights');
+  });
+
+  it('sends end_of_turn on a Portal turn: 100 ms frames whose quiet sits at 315 LSB, not near zero', async () => {
+    const p = pairedTurn(PORTAL_CAPS, []);
+    await handleControl(p.deps, p.ws, p.session, turnStart('turn_eot_0008'), vi.fn());
+    // AGC lifts the Portal's speech near 5000 LSB RMS; 7000 is the sine amplitude for that.
+    speakPortal(p, 1000, 7000);
+    expect(endOfTurnSent(p)).toHaveLength(0);
+    speakPortal(p, 600, 0);
+    expect(endOfTurnSent(p)).toHaveLength(1);
+    expect(journalLines.find((line) => line.event === 'v2.turn_end_of_turn')).toMatchObject({ turn_id: 'turn_eot_0008', sent: true, n: 1, rule: 'noise' });
+  });
+
+  it('only the Portal takes the noise rule: the same audio never ends an ESP32 board\'s turn, whose quiet is over the fixed floor', async () => {
+    const p = pairedTurn(ESP32_CAPS, []);
+    await handleControl(p.deps, p.ws, p.session, turnStart('turn_eot_0009'), vi.fn());
+    speakPortal(p, 1000, 7000);
+    speakPortal(p, 600, 0);
+    // The device's own endpointer closes capture, as it did before the noise rule.
+    expect(endOfTurnSent(p)).toHaveLength(0);
+    expect(journalLines.filter((line) => line.event === 'v2.turn_end_of_turn')).toHaveLength(0);
   });
 
   it('sends nothing to a socket without the cap, and the journal says sent:false', async () => {
@@ -432,6 +513,83 @@ describe('end of turn on the device session (PR3-EOT)', () => {
       turn_id: 'turn_eot_0007', stage: 'hook', error: 'Error',
     });
     expect(JSON.stringify(journalLines)).not.toContain('lights');
+  });
+
+  const turnEndOf = (p: Paired, turnRef: string): ClientControlDto =>
+    ({ v: V2_VERSION, type: 'turn_end', id: 'test_ctrl_000005', payload: {}, turn_ref: turnRef, seq: p.session.nextUplinkSeq - 1 }) as unknown as ClientControlDto;
+
+  it('turn_end hands onEndOfTurn closed with the stream\'s latest hypothesis before the pipeline runs; nothing is sent or journaled for it', async () => {
+    const events: Array<[EndOfTurnEvent, string]> = [];
+    const p = pairedTurn(['end_of_turn'], events);
+    await handleControl(p.deps, p.ws, p.session, turnStart('turn_eot_0010'), vi.fn());
+    // No terminal punctuation: the server never ends this turn, the device's own endpointer does.
+    speak(p, 500, 3000, 'turn the lights');
+    speak(p, 300, 0, 'turn the lights');
+    expect(events).toEqual([]);
+    // A partial that landed after the last frame: the speculative reply starts on it.
+    p.stream.hypothesis = 'turn the lights on';
+    const seenByPipeline: Array<[EndOfTurnEvent, string]> = [];
+    const onTurnEnd = vi.fn(() => { seenByPipeline.push(...events); });
+    await handleControl(p.deps, p.ws, p.session, turnEndOf(p, 'turn_eot_0010'), onTurnEnd);
+    expect(onTurnEnd).toHaveBeenCalledTimes(1);
+    expect(seenByPipeline).toEqual([['closed', 'turn the lights on']]);
+    expect(endOfTurnSent(p)).toHaveLength(0);
+    expect(journalLines.filter((line) => line.event === 'v2.turn_end_of_turn')).toHaveLength(0);
+    expect(JSON.stringify(journalLines)).not.toContain('lights');
+  });
+
+  /**
+   * The Portal's follow-up turn (apps/android BoxMachine.startTurn from the window): cancel for the reply's turn at
+   * ready, then the same turn_start as any turn. The server's end of turn runs on it as on a wake-word turn (production
+   * 2026-11-30: turn ..8421, a follow-up, was ended by the server at 2.4 s; ..a95e's stream was open and fed all its audio).
+   */
+  it('a follow-up turn (cancel at ready, then turn_start) gets its stream and its end_of_turn like any Portal turn', async () => {
+    const p = pairedTurn(PORTAL_CAPS, []);
+    await handleControl(p.deps, p.ws, p.session, cancel(), vi.fn());
+    await handleControl(p.deps, p.ws, p.session, turnStart('turn_eot_0012'), vi.fn());
+    speakPortal(p, 1000, 7000);
+    speakPortal(p, 600, 0);
+    expect(p.stream.pushed).toHaveLength(16);
+    expect(endOfTurnSent(p)).toHaveLength(1);
+  });
+
+  /**
+   * A watched turn the device closed with no end of ours says why at turn_end, in numbers only: whether the words read as
+   * finished, and the longest silence it heard after speech. Production turn ..a95e (a Portal follow-up) ran 11.4 s with no
+   * end and no line saying which rule held it open.
+   */
+  it('a turn the device closed before any end of ours journals v2.turn_end_of_turn_missed, numbers only', async () => {
+    const p = pairedTurn(PORTAL_CAPS, []);
+    await handleControl(p.deps, p.ws, p.session, turnStart('turn_eot_0013'), vi.fn());
+    p.stream.hypothesis = 'turn the lights';
+    for (let i = 0; i < 10; i += 1) handleBinary(p.deps, p.ws, p.session, portalFrame(p.session.nextUplinkSeq, 7000));
+    for (let i = 0; i < 20; i += 1) handleBinary(p.deps, p.ws, p.session, portalFrame(p.session.nextUplinkSeq, 0));
+    await handleControl(p.deps, p.ws, p.session, turnEndOf(p, 'turn_eot_0013'), vi.fn());
+    expect(endOfTurnSent(p)).toHaveLength(0);
+    const missed = journalLines.find((line) => line.event === 'v2.turn_end_of_turn_missed');
+    expect(missed).toMatchObject({ turn_id: 'turn_eot_0013', audio_ms: 3000, finished: false });
+    expect(missed?.silence_max_ms).toBeGreaterThanOrEqual(1500);
+    expect(JSON.stringify(journalLines)).not.toContain('lights');
+  });
+
+  it('a turn the server ended journals no miss at turn_end', async () => {
+    const p = pairedTurn(PORTAL_CAPS, []);
+    await handleControl(p.deps, p.ws, p.session, turnStart('turn_eot_0014'), vi.fn());
+    speakPortal(p, 1000, 7000);
+    speakPortal(p, 600, 0);
+    await handleControl(p.deps, p.ws, p.session, turnEndOf(p, 'turn_eot_0014'), vi.fn());
+    expect(journalLines.filter((line) => line.event === 'v2.turn_end_of_turn_missed')).toHaveLength(0);
+  });
+
+  it('a turn the server already ended hears closed after its end, at turn_end', async () => {
+    const events: Array<[EndOfTurnEvent, string]> = [];
+    const p = pairedTurn(['end_of_turn'], events);
+    await handleControl(p.deps, p.ws, p.session, turnStart('turn_eot_0011'), vi.fn());
+    speak(p, 500, 3000, 'turn the lights on.');
+    speak(p, 300, 0, 'turn the lights on.');
+    await handleControl(p.deps, p.ws, p.session, turnEndOf(p, 'turn_eot_0011'), vi.fn());
+    expect(events).toEqual([['end', 'turn the lights on.'], ['closed', 'turn the lights on.']]);
+    expect(endOfTurnSent(p)).toHaveLength(1);
   });
 
   it('serverEndedTurn is true only where this server sent end_of_turn', async () => {

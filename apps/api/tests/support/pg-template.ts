@@ -4,8 +4,9 @@
 // stack. Per vitest process the harness builds ONE template database
 // (`bob_tmpl_<hash of migration filenames+contents>`) with every migration
 // applied, then every test file gets its own `CREATE DATABASE ... TEMPLATE`
-// copy, so migrations run once instead of per test file. The copy is dropped
-// on teardown; leftovers from a killed run are dropped on startup.
+// copy, so migrations run once instead of per test file. Teardown only closes
+// the copy's connections; vitest's main process drops it once its worker has
+// exited (sweepTestDatabases, test-db-sweep.ts), off every test's clock.
 //
 // The template is built from THIS checkout's supabase/migrations, never from
 // the live schema. The live database is shared by every worktree on the
@@ -27,8 +28,8 @@
 //    finished template. The build happens under `<name>_build` and is renamed
 //    into place atomically; a `_build` found under the lock is a dead builder's
 //    half-build and is dropped. A failed build drops its own staging database.
-//  - Per-test databases are named `bob_test_<pid>_<rand>`. Startup cleanup
-//    drops only those whose process is gone, so one run never drops a database
+//  - Per-test databases are named `bob_test_<pid>_<rand>`. The sweep drops
+//    only those whose process is gone, so one run never drops a database
 //    another live run is using.
 //
 // A migration-step test needs the history stopped BEFORE the file it
@@ -159,7 +160,7 @@ export function migrationHash(dir: string = MIGRATIONS_DIR): string {
   return h.digest('hex').slice(0, 16);
 }
 
-function templateName(): string {
+export function templateName(): string {
   return `bob_tmpl_${migrationHash()}`;
 }
 
@@ -187,6 +188,10 @@ function dbUrlFor(dbUrl: string, database: string): string {
 /** The advisory-lock class for template builds; the second key is the
  *  template name's hashtext, so different templates build independently. */
 const TEMPLATE_LOCK_CLASS = 0x4f4c58;
+/** The advisory-lock class a run holds SHARED on its template while it uses it
+ *  (holdTemplateInUse); distinct from the build class so it never blocks a
+ *  build. The second key is the template name's hashtext. */
+const IN_USE_LOCK_CLASS = 0x4f4c59;
 /** The advisory-lock key that serializes the bob_server password set. */
 const PASSWORD_LOCK = 0x5041535343;
 
@@ -221,23 +226,118 @@ function processAlive(pid: number): boolean {
   }
 }
 
-/** Drops leftover per-test databases a killed run leaked. Only databases whose
- *  owning pid is gone are forced; an unrecognised name is dropped only when
- *  nothing is connected. The old cleanup force-dropped EVERY `bob_test_%`,
- *  which killed the databases of whatever other run was mid-suite. */
-async function dropLeftoverTestDbs(admin: postgres.Sql): Promise<void> {
-  const rows = await admin.unsafe<Array<{ datname: string }>>(
-    `select datname from pg_database where datname like 'bob\\_test\\_%'`,
-  );
-  for (const { datname } of rows) {
-    const pid = Number(datname.match(/^bob_test_(\d+)_[0-9a-f]+$/)?.[1]);
-    if (Number.isInteger(pid) && processAlive(pid)) continue;
-    try {
-      await admin.unsafe(`drop database if exists "${datname}"${Number.isInteger(pid) ? ' with (force)' : ''}`);
-    } catch {
-      // In use by a run we cannot identify, or already dropped by a peer.
+/** A HIL run database's age in ms from the run id in its name
+ *  (`bob_hil_YYYYMMDD_HHMMSS_xxxx`, scripts/hil/rig.mjs), or NaN. The run id
+ *  is the HIL machine's local time, and the sweep runs on that same machine. */
+function hilAgeMs(name: string, now: number): number {
+  const m = name.match(/^bob_hil_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})_/);
+  if (!m) return Number.NaN;
+  const [y, mo, d, h, mi, s] = m.slice(1).map(Number) as [number, number, number, number, number, number];
+  return now - new Date(y, mo - 1, d, h, mi, s).getTime();
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A database the sweep may drop: `force` only when no live process can hold
+ *  it; `lock` is the advisory lock that must be free first: a template's
+ *  `build` lock (publishTemplate) or its `in-use` lock (holdTemplateInUse). */
+export type StaleDatabase = { name: string; force: boolean; lock?: { kind: 'build' | 'in-use'; name: string } };
+
+/** The scratch databases a sweep may drop, and how. A per-test (or
+ *  pg-template.test.ts `bob_tmplspec_`) name whose owning pid is gone is
+ *  forced (its process holds no connection); an unrecognised one is dropped
+ *  only when nothing is connected; a live process's database is kept. Given
+ *  `current`, any other `bob_tmpl_*` (another checkout's migrations) is
+ *  dropped unforced only while no run holds its in-use lock, and an abandoned
+ *  `<template>_build` forced only while that template's build lock is free
+ *  (dropStale takes the lock). A HIL database goes once its run id is
+ *  over a day old. `postgres`, the current template and anything outside these
+ *  prefixes are never returned. The old cleanup force-dropped EVERY
+ *  `bob_test_%`, which killed the databases of whatever other run was
+ *  mid-suite. */
+export function staleTestDatabases(
+  names: readonly string[],
+  alive: (pid: number) => boolean = processAlive,
+  { current, now = Date.now() }: { current?: string; now?: number } = {},
+): StaleDatabase[] {
+  return names.flatMap((name): StaleDatabase[] => {
+    if (name.startsWith('bob_test_') || name.startsWith('bob_tmplspec_')) {
+      const pid = Number(name.match(/^bob_(?:test|tmplspec)_(\d+)_[0-9a-f]+(?:_build)?$/)?.[1]);
+      if (Number.isInteger(pid) && alive(pid)) return [];
+      return [{ name, force: Number.isInteger(pid) }];
     }
+    if (name.startsWith('bob_hil_')) return hilAgeMs(name, now) > DAY_MS ? [{ name, force: false }] : [];
+    if (current === undefined || !name.startsWith('bob_tmpl_') || name === current) return [];
+    // A dead builder's half-build holds nobody's data: force it once its lock is free.
+    if (name.endsWith('_build')) return [{ name, force: true, lock: { kind: 'build', name: name.slice(0, -'_build'.length) } }];
+    return [{ name, force: false, lock: { kind: 'in-use', name } }];
+  });
+}
+
+/** Holds a shared in-use lock on `template` on its own connection until the
+ *  returned release runs, so another checkout's sweep (dropStale) leaves it
+ *  alone. test-db-sweep.ts holds it for the whole vitest run. */
+export async function holdTemplateInUse(template: string, dbUrl: string = DEFAULT_ADMIN_URL): Promise<() => Promise<void>> {
+  // Never recycled: postgres.js would otherwise close it after max_lifetime
+  // (30-60 min) and the session lock would lapse mid-run.
+  const sql = postgres(adminUrl(dbUrl), { max: 1, max_lifetime: null, idle_timeout: 0 });
+  try {
+    await sql.unsafe('select pg_advisory_lock_shared($1, hashtext($2))', [IN_USE_LOCK_CLASS, template]);
+  } catch (error) {
+    await sql.end();
+    throw error;
   }
+  return () => sql.end();
+}
+
+/** Drops one stale database unless its advisory lock is taken, and says
+ *  whether it did. Never throws: a database in use or already gone is kept. */
+export async function dropStale(admin: postgres.Sql, db: StaleDatabase): Promise<boolean> {
+  const lock = db.lock && [db.lock.kind === 'build' ? TEMPLATE_LOCK_CLASS : IN_USE_LOCK_CLASS, db.lock.name];
+  try {
+    if (lock) {
+      const [row] = await admin.unsafe<Array<{ ok: boolean }>>('select pg_try_advisory_lock($1, hashtext($2)) as ok', lock);
+      if (!row?.ok) return false;
+    }
+    try {
+      await admin.unsafe(`drop database if exists "${db.name}"${db.force ? ' with (force)' : ''}`);
+      return true;
+    } finally {
+      if (lock) await admin.unsafe('select pg_advisory_unlock($1, hashtext($2))', lock).catch(() => undefined);
+    }
+  } catch {
+    // In use by a run we cannot identify, or already dropped by a peer.
+    return false;
+  }
+}
+
+/**
+ * Drops stale scratch databases (staleTestDatabases), `parallel` at a time,
+ * until none is left or `stop()` says so (checked before each drop), and
+ * returns how many it dropped. Given `current` (this checkout's template,
+ * computed once by the caller), a foreign template goes only while no run
+ * holds its in-use lock, and a `_build` only while its build lock is free
+ * (dropStale). Runs in vitest's main process
+ * (test-db-sweep.ts), never inside a test: each DROP DATABASE forces an
+ * immediate checkpoint of the whole cluster, which fsyncs every clone the
+ * parallel workers created since the last one. A full parallel run measured
+ * 10 s at p50 and 82 s at worst per drop, which is what timed out the afterAll
+ * hooks (60 s) and tests (30 s) that used to drop their own database.
+ */
+export async function sweepTestDatabases(
+  stop: () => boolean = () => false,
+  { dbUrl = DEFAULT_ADMIN_URL, parallel = 4, current }: { dbUrl?: string; parallel?: number; current?: string } = {},
+): Promise<number> {
+  const rows = await withAdmin(dbUrl, (admin) =>
+    admin.unsafe<Array<{ datname: string }>>(`select datname from pg_database where datname like 'bob\\_%'`));
+  const queue = staleTestDatabases(rows.map((row) => row.datname), processAlive, { current });
+  let dropped = 0;
+  await Promise.all(Array.from({ length: Math.min(parallel, queue.length) }, () => withAdmin(dbUrl, async (admin) => {
+    for (let next = queue.shift(); next && !stop(); next = queue.shift()) {
+      if (await dropStale(admin, next)) dropped += 1;
+    }
+  })));
+  return dropped;
 }
 
 /** True when the template database already exists (reuse, don't rebuild). */
@@ -500,8 +600,8 @@ async function templateExistsFast(name: string): Promise<{ exists: boolean; env:
 
 /** Ensures this checkout's template exists, building it at most once across
  *  every process on the machine (`publishTemplate`). A worker that finds it
- *  already published takes the fast path with no CLI spawn and no lock. Each
- *  process also sweeps per-test databases leaked by dead runs, once. */
+ *  already published takes the fast path with no CLI spawn and no lock. It
+ *  drops nothing: per-test databases are the main process's sweep's to drop. */
 let templatePromise: Promise<string> | null = null;
 export async function ensureTemplate(): Promise<string> {
   if (!templatePromise) {
@@ -512,7 +612,6 @@ export async function ensureTemplate(): Promise<string> {
       if (!fast.exists) {
         await publishTemplate(env.DB_URL!, name, populateFromMigrations);
       }
-      await withAdmin(env.DB_URL!, (admin) => dropLeftoverTestDbs(admin)).catch(() => undefined);
       return name;
     })();
   }
@@ -523,14 +622,23 @@ export async function ensureTemplate(): Promise<string> {
 
 /** Creates a database from the template (a unique per-test name by default;
  *  a HIL run passes its own, scripts/hil/hil-db.ts) and returns its
- *  bob_server URL. The caller must drop it with `releaseDatabase`; a leaked
- *  per-test database is dropped by the next run's startup cleanup. */
+ *  bob_server URL. A caller outside vitest drops it with `releaseDatabase`;
+ *  a per-test name is otherwise dropped by the sweep once its process exits. */
 export async function acquireDatabase(database: string = testDatabaseName()): Promise<{ database: string; url: string }> {
-  const template = await ensureTemplate();
   const env = await stackEnv();
-  await withAdmin(env.DB_URL!, (admin) =>
-    admin.unsafe(`create database "${database}" template "${template}"`),
-  );
+  const clone = async (): Promise<void> => {
+    const template = await ensureTemplate();
+    await withAdmin(env.DB_URL!, (admin) => admin.unsafe(`create database "${database}" template "${template}"`));
+  };
+  try {
+    await clone();
+  } catch (error) {
+    // 3D000: the template is gone (another checkout's sweep dropped it as not
+    // its own), so forget it and rebuild once.
+    if ((error as { code?: string }).code !== '3D000') throw error;
+    templatePromise = null;
+    await clone();
+  }
   return { database, url: serverUrl(env.DB_URL!, database, await serverPassword()) };
 }
 
@@ -542,7 +650,7 @@ export async function releaseDatabase(database: string): Promise<void> {
   );
 }
 
-/** A fresh per-test database name. The pid is how dropLeftoverTestDbs tells a
+/** A fresh per-test database name. The pid is how staleTestDatabases tells a
  *  dead run's database from a live one, so every per-test database (template
  *  copy or migrated from empty) uses this one pattern. */
 function testDatabaseName(): string {
@@ -564,7 +672,7 @@ export interface TestTx {
   exec(sql: string): Promise<void>;
 }
 
-/** A per-test database: queries, a transaction, and close (which drops it). */
+/** A per-test database: queries, a transaction, and close (which ends its connections). */
 export interface TestDb extends TestTx {
   transaction<T>(fn: (tx: TestTx) => Promise<T>): Promise<T>;
   close(): Promise<void>;
@@ -584,7 +692,7 @@ function session(sql: postgres.Sql | postgres.TransactionSql): TestTx {
   };
 }
 
-/** A TestDb over one per-test database; close() also drops the database. */
+/** A TestDb over one per-test database; close() ends its connections and the sweep drops it. */
 export class PgTestDb implements TestDb {
   private readonly sql: postgres.Sql;
   private readonly root: TestTx;
@@ -609,11 +717,13 @@ export class PgTestDb implements TestDb {
     return this.sql.begin(async (tx) => fn(session(tx))) as Promise<T>;
   }
 
+  /** Ends every connection. The database itself is left for the sweep
+   *  (sweepTestDatabases), which drops it once this process has exited:
+   *  dropping it here put a cluster-wide checkpoint on the caller's clock. */
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
     await this.sql.end().catch(() => undefined);
-    await releaseDatabase(this.databaseName).catch(() => undefined);
   }
 }
 
@@ -652,8 +762,8 @@ export interface MigratedDbOptions {
  * current role is `postgres` (bypassrls, the owner of everything the history
  * created), so the migration under test creates objects with the owner
  * production gives them; its session user is the superuser, so `set role`
- * reaches any role and `reset role` comes back to postgres. close() drops the
- * database.
+ * reaches any role and `reset role` comes back to postgres. close() ends the
+ * session; the sweep drops the database.
  */
 export async function createMigratedDb(options: MigratedDbOptions = {}): Promise<TestDb> {
   const env = await stackEnv();

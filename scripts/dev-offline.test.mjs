@@ -68,6 +68,8 @@ describe('buildEnvOverrides', () => {
     API_URL: 'http://127.0.0.1:54321',
     PUBLISHABLE_KEY: 'sb_publishable_local',
     ANON_KEY: 'anon-should-not-win',
+    SECRET_KEY: 'sb_secret_local',
+    SERVICE_ROLE_KEY: 'service-role-should-not-win',
     DB_URL: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres',
   };
 
@@ -76,6 +78,7 @@ describe('buildEnvOverrides', () => {
     expect(env).toEqual({
       SUPABASE_URL: 'http://127.0.0.1:54321',
       SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_local',
+      SUPABASE_SECRET_KEY: 'sb_secret_local',
       BOB_DATABASE_URL: 'postgresql://bob_server:pw@127.0.0.1:54322/postgres',
       BOB_PUBLIC_SUPABASE_URL: 'http://192.168.1.7:54321',
       BOB_PAIRING_URL: 'http://192.168.1.7:5173/pair',
@@ -92,6 +95,14 @@ describe('buildEnvOverrides', () => {
     const { PUBLISHABLE_KEY: _drop, ...withoutPub } = statusEnv;
     const env = buildEnvOverrides(withoutPub, { password: 'pw', lanIp: '127.0.0.1', stubAi: false });
     expect(env.SUPABASE_PUBLISHABLE_KEY).toBe('anon-should-not-win');
+  });
+
+  it('gives the API the LOCAL secret key, else the local service role key, over any root .env key', () => {
+    // The Bob box release route reads the local android-releases bucket with it and signs the APK URL on the
+    // LAN address (BOB_PUBLIC_SUPABASE_URL), so a box on the same network can download it.
+    const { SECRET_KEY: _drop, ...withoutSecret } = statusEnv;
+    expect(buildEnvOverrides(withoutSecret, { password: 'pw', lanIp: '192.168.1.7', stubAi: false }))
+      .toMatchObject({ SUPABASE_SECRET_KEY: 'service-role-should-not-win', BOB_PUBLIC_SUPABASE_URL: 'http://192.168.1.7:54321' });
   });
 
   it('exports BOB_DEV_PASSWORD so processes under dev:all can sign in with it', () => {

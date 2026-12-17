@@ -70,6 +70,7 @@ Supabase project, the environment, migrations and the device settings;
 ## Tests and checks
 
 | Command | What it runs |
+
 | --- | --- |
 | `npm run typecheck` | Strict TypeScript across the workspaces (`npm test` is an alias) |
 | `npm run test:unit` | The API Vitest suite (needs the local Supabase stack) |
@@ -98,3 +99,4 @@ Please report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 ## License
 
 [MIT](LICENSE)
+

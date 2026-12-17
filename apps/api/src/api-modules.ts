@@ -44,6 +44,7 @@ import { createExportRouter } from './account/export-http.ts';
 import { createMemoriesRouter } from './memory/http.ts';
 import { createNotificationsRouter } from './notifications/http.ts';
 import { createPushRouter } from './notifications/push-http.ts';
+import { createGameSettingsRouter } from './voice/game-settings-http.ts';
 import { createPublicationRouter } from './spaces/publication-http.ts';
 import { createGroupChatsRouter } from './spaces/group-chat-http.ts';
 import { createSpacesRouter } from './spaces/http.ts';
@@ -53,6 +54,7 @@ import { telemetryRoute } from './platform/observability/telemetry.ts';
 import { createThreadsRouter } from './spaces/threads-http.ts';
 import { webSpeech, webVoice } from './voice/http.ts';
 import { timerSchedulerModule } from './workflows/workflow-timer-ring.ts';
+import { startPicturePrewarm } from './devices/pictures/prewarm.ts';
 import { outboxModule } from './outbox-module.ts';
 import { routineModule } from './routine-module.ts';
 import { createRoutineRouter, createInsightsRouter } from './routines/http.ts';
@@ -237,6 +239,8 @@ export const apiModules: readonly ApiModule[] = [
   routes('publication', (app, deps) => { app.use('/api', createPublicationRouter({ getDb: deps.getDb })); }),
   // 014 notifications (S14-INBOX-API): the durable inbox and per-type preferences.
   routes('notifications', (app, deps) => { app.use('/api', createNotificationsRouter({ getDb: deps.getDb })); }),
+  // I-42.9-e: the account's parental game settings (the only writer of games_allowed_games).
+  routes('game-settings', (app, deps) => { app.use('/api', createGameSettingsRouter({ getDb: deps.getDb, requireActiveSession: requireActiveSession(deps.getDb) })); }),
   routes('push', (app, deps) => { app.use('/api', createPushRouter({ getDb: deps.getDb })); }),
   // G6 (issue #143) self-service account deletion, then #514 the account export
   // download. Both run requireActiveSession inside their routers.
@@ -271,6 +275,14 @@ export const apiModules: readonly ApiModule[] = [
     app.use('/api/operator', requireScope(OPERATOR_SCOPE, allowed), requireActiveSession(deps.getDb), createOperatorMetricsRouter({ getDb: deps.getDb }));
   }),
   timerSchedulerModule,
+  // Plan 42.1 A2: warm the picture hosts' DNS/TLS/HTTP at boot and at most every 5 min (counts/ms only).
+  {
+    name: 'picture-prewarm',
+    start: async () => {
+      const stop = startPicturePrewarm();
+      return async () => { stop(); };
+    },
+  },
   routineModule,
   // Reminder fanout + outbox drain (email): production runs only this process.
   outboxModule,

@@ -158,7 +158,6 @@ import {
   getConversation,
   getConversationSummary,
   loadRecentHistory,
-  selectVersion,
   type ConversationDetail,
 } from '../../src/conversations/store.ts';
 import { getActive, setActive } from '../../src/conversations/active.ts';
@@ -169,6 +168,7 @@ import {
   asDb,
   closeTestDb,
   createTestDb,
+  selectStoredVersion,
   withUserRaw,
   addAccount,
   type TestDb,
@@ -1262,11 +1262,12 @@ describe('bounded history read (#415)', () => {
     options: { regenerate?: boolean; dropReply?: boolean },
   ): Array<{ id: string; role: string; parts: unknown[] }> {
     const messages = options.dropReply ? detail.messages.slice(0, -1) : detail.messages;
-    const history = boundHistoryAttachments(trimHistory(messages.map((message) => ({
-      id: message.id,
-      role: message.role,
-      parts: (message.versions.find((version) => version.selected) ?? message.versions[0])?.parts ?? [],
-    })), MAX_HISTORY_MESSAGES, 0));
+    const history = boundHistoryAttachments(trimHistory(messages.map((message) => {
+      const parts = (message.versions.find((version) => version.selected) ?? message.versions[0])?.parts ?? [];
+      // A photo Bob posted (an assistant file part) is never the model's.
+      const shown = message.role === 'assistant' ? parts.filter((part) => (part as { type?: unknown }).type !== 'file') : parts;
+      return { id: message.id, role: message.role, parts: shown };
+    }), MAX_HISTORY_MESSAGES, 0));
     if (options.regenerate) while (history.at(-1)?.role === 'assistant') history.pop();
     return history;
   }
@@ -1336,12 +1337,36 @@ describe('bounded history read (#415)', () => {
     });
   }
 
+  it("never replays a photo Bob posted; the reader's own image still replays", async () => {
+    const conversation = await createConversation(db, userId, 'selfie');
+    const catUrl = 'data:image/jpeg;base64,Y2F0LWJ5dGVz';
+    const selfieUrl = 'data:image/jpeg;base64,c2VsZmllLWJ5dGVz';
+    const cat = { type: 'file', mediaType: 'image/jpeg', url: catUrl, filename: 'cat.jpg' };
+    await appendMessage(db, userId, conversation.id, { role: 'user', parts: [{ type: 'text', text: 'is this my cat' }, cat] });
+    await appendMessage(db, userId, conversation.id, {
+      role: 'assistant',
+      origin: 'device',
+      parts: [{ type: 'text', text: "Here's our selfie!" }, { type: 'file', mediaType: 'image/jpeg', url: selfieUrl, filename: 'bob-selfie.jpg' }],
+    });
+    await turn({ id: conversation.id, message: userMessage('u-selfie', 'nice photo') });
+
+    expect(state.agentUiMessages.map((message) => [message.role, message.parts])).toEqual([
+      ['user', [{ type: 'text', text: 'is this my cat' }, cat]],
+      ['assistant', [{ type: 'text', text: "Here's our selfie!" }]],
+      ['user', [{ type: 'text', text: 'nice photo' }]],
+    ]);
+    // ...and what the provider was handed carries no trace of the selfie.
+    expect(JSON.stringify(state.lastUiMessages)).not.toContain('c2VsZmllLWJ5dGVz');
+    expect(JSON.stringify(state.lastUiMessages)).not.toContain('bob-selfie');
+    expect(JSON.stringify(state.lastUiMessages)).toContain('Y2F0LWJ5dGVz');
+  });
+
   it('keeps a mid-history regenerated message on its selected (non-first) version', async () => {
     const id = await seeded(40);
     const answer = `${id}_m39`;
     await addReplyVersion(db, userId, id, [{ type: 'text', text: 'v1' }]);
     await addReplyVersion(db, userId, id, [{ type: 'text', text: 'v2' }]);
-    await selectVersion(db, userId, answer, 1);
+    await selectStoredVersion(pg, userId, answer, 1);
     await seedTurns(id, [['user', 'later'], ['assistant', 'later answer']]);
     await turn({ id, message: userMessage('u-415-mid', 'and now') });
     const expected = fullReadUiMessages((await getConversation(db, userId, id))!, { dropReply: true });
@@ -1352,7 +1377,7 @@ describe('bounded history read (#415)', () => {
   it('regenerate shows the agent the same history, trailing assistant dropped', async () => {
     const id = await seeded(42);
     await addReplyVersion(db, userId, id, [{ type: 'text', text: 'v1' }]);
-    await selectVersion(db, userId, `${id}_m41`, 0);
+    await selectStoredVersion(pg, userId, `${id}_m41`, 0);
     await turn({ id, message: userMessage('ignored-415', 'm40'), regenerate: true });
     const expected = fullReadUiMessages((await getConversation(db, userId, id))!, { regenerate: true });
     expect(state.agentUiMessages).toEqual(expected);

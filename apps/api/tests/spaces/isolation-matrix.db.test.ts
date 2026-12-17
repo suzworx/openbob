@@ -207,6 +207,7 @@ describe('isolation matrix: store under real roles (S14-ISOMATRIX)', () => {
   // authenticated. Adding a table to SERVER_ONLY is a reviewed decision.
   it('every domain table has forced RLS and policies, or is server-only', async () => {
     const SERVER_ONLY = new Set([
+      'bob.android_release_health', // Bob box OTA release health: the one bad code per channel and the operator's last good pointer; bob_private.android_halt_* definers only
       'bob.firmware_channels', // OTA channel pointers; bob_private.fw_* definers only
       'bob.firmware_events', // OTA offer and result events; bob_private.fw_* definers only
       'bob.firmware_images', // OTA image bytes; bob_private.fw_* definers only

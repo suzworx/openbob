@@ -3,7 +3,7 @@
 // 'little' copy rule, and a full game through the bound tools on a per-file
 // database (start -> 6 riddles -> end). No real model, no network.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ToolLoopAgent, type Tool } from 'ai';
+import { convertToModelMessages, ToolLoopAgent, type ModelMessage, type Tool, type UIMessage } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { type Band, type Player, getGame } from '@bob/ai';
 import { agentStopWhen, mulberry32, initRiddles, judgeGuess, reduceRiddles, riddleById, RIDDLE_PACK, sayStep, type RiddleAction, type RiddlesState } from '@bob/ai/testing';
@@ -124,12 +124,12 @@ async function call(tools: Record<string, Tool>, name: string, input: unknown = 
   return exec(input, { toolCallId: 't1', messages: [] });
 }
 
-async function fresh(): Promise<{ userId: string; conversationId: string; scope: () => Promise<GameScope> }> {
+async function fresh(start?: 'animal_riddles' | 'simon_says'): Promise<{ userId: string; conversationId: string; scope: () => Promise<GameScope> }> {
   const { userId } = await addAccount(pg);
   const { id: conversationId } = await createConversation(db, userId, 'Riddle time');
   clock = T0;
   const scope = (): Promise<GameScope> => resolveGameScope(db, userId,
-    { conversationId, deviceId: null, timeZone: 'UTC', now: () => clock, seed: () => 1234 });
+    { conversationId, deviceId: null, timeZone: 'UTC', now: () => clock, seed: () => 1234, ...(start ? { start } : {}) });
   return { userId, conversationId, scope };
 }
 
@@ -202,9 +202,9 @@ describe('a full game through the bound tools', () => {
 // Live proof (opt-in): BOB_LIVE_RIDDLES=1 BOB_CHAT_MODEL=anthropic/claude-haiku-5.5 with AI_GATEWAY_API_KEY.
 // A real agent on the production one-step path (the scope's [Game turn] context and stopWhen, as generate.ts
 // wires them; the active game's tools only; the reply through guardGameReply; the history keeps only the
-// guarded text) plays 3 riddles against a scripted 6-year-old (right, wrong, hint). Per turn it records the
-// model steps, the tool calls and the guard events; a play turn is right when its tool ran (or the guard ran
-// it), the reply is not silent, and nothing spoken claims a verdict no tool gave. Written to
+// guarded text) plays 3 riddles against a scripted 6-year-old (right, wrong, hint), then she leaves. Per turn it
+// records the model steps, the tool calls and the guard events; a play turn is right when its tool ran (or the
+// guard ran it), the reply is not silent, and nothing spoken claims a verdict no tool gave. Written to
 // $TMP/bob-live-riddles.json. Default runs skip it: no model, no network.
 describe.runIf(process.env.BOB_LIVE_RIDDLES === '1')('live: a scripted 6-year-old plays 3 riddles', () => {
   it('drives the real model through the game, one model step per play turn', async () => {
@@ -275,7 +275,8 @@ describe.runIf(process.env.BOB_LIVE_RIDDLES === '1')('live: a scripted 6-year-ol
       let guard = 0;
       while (await index() === i && guard++ < 2) await say(`${await answer()}`, 'riddle_guess');
     }
-    await say("That's enough riddles for today, bye bye!", null);
+    // Leaving mid-game is a stop. With no tool expected here, a stop that ran a game move still passed (2026-11-28).
+    await say("That's enough riddles for today, bye bye!", 'stop_game');
     const gentle = [...RIDDLE_PACK.copy.encourage.little, ...RIDDLE_PACK.copy.close.little];
     const verdicts = {
       start_age_6: (startCall?.input as { players?: Array<{ age?: number }> } | undefined)?.players?.[0]?.age === 6,
@@ -287,10 +288,45 @@ describe.runIf(process.env.BOB_LIVE_RIDDLES === '1')('live: a scripted 6-year-ol
     writeFileSync(join(tmpdir(), 'bob-live-riddles.json'), JSON.stringify({ model: process.env.BOB_CHAT_MODEL, usage, cost, verdicts, startSay, wrongSay, log }, null, 2));
     expect(verdicts).toEqual({ start_age_6: true, band_little: true, riddle_1_who_am_i: true, wrong_is_gentle: true });
     expect(log.map((t) => t.verdict)).toEqual(log.map(() => 'pass'));
-    const play = log.filter((t) => t.one_step === true && t.expected !== null);
+    // A move is one model step; a control (the stop) speaks its result in a second.
+    const play = log.filter((t) => t.one_step === true && String(t.expected).startsWith('riddle_'));
     expect(play.map((t) => t.steps)).toEqual(play.map(() => 1));
     expect(cost).toBeLessThan(0.1);
   }, 600_000);
+});
+
+/** A stored reply that ran a tool, replayed as the device turn replays it (cardputer-conversation.ts): the call, its result, the words. */
+async function replayed(name: string, input: unknown, output: unknown, text: string): Promise<ModelMessage[]> {
+  const parts = [
+    { type: 'step-start' }, { type: `tool-${name}`, toolCallId: `call_${name}`, state: 'output-available', input, output },
+    { type: 'step-start' }, { type: 'text', text },
+  ];
+  return convertToModelMessages([{ role: 'assistant', parts } as unknown as Omit<UIMessage, 'id'>], { ignoreIncompleteToolCalls: true });
+}
+
+// Live finding (a Meta Portal on the production model, 2026-11-28): "stop the game" mid-riddle ran riddle_hint, so the
+// game went on; on the same path "I'm done" ran riddle_skip and "I want to quit" game_status or pause_game. Opt-in
+// with the block above (BOB_LIVE_RIDDLES=1, about $0.01): after a start and a hint, each way of leaving runs the
+// production one-step path twice, on the history as the device turn replays it. stop_game must run first and end it.
+describe.runIf(process.env.BOB_LIVE_RIDDLES === '1')('live: a player who wants to stop mid-riddle ends the game', () => {
+  it.each(['Hey Bob, stop the game.', "I'm done.", 'I want to quit.'])('%s', async (text) => {
+    for (let rep = 0; rep < 2; rep++) {
+      const f = await fresh();
+      const start = { game: 'animal_riddles' };
+      const started = await call((await f.scope()).tools, 'start_game', start);
+      clock += 20_000;
+      const hinted = await call((await f.scope()).tools, 'riddle_hint');
+      clock += 20_000;
+      const history: ModelMessage[] = [
+        { role: 'user', content: "Hey Bob, let's play a riddle game." }, ...await replayed('start_game', start, started, started.say),
+        { role: 'user', content: 'Hey Bob, give me a hint.' }, ...await replayed('riddle_hint', {}, hinted, hinted.say),
+      ];
+      const result = await liveGameAgent(await f.scope()).generate({ messages: [...history, { role: 'user', content: text }] } as never);
+      const calls = result.steps.flatMap((step) => step.toolCalls.map((c) => c.toolName));
+      expect(calls[0], `${text} (run ${rep + 1}): ${calls.join(',')}`).toBe('stop_game');
+      expect(await currentGame(db, f.userId, f.conversationId, clock)).toBeNull();
+    }
+  }, 300_000);
 });
 
 // RCA root cause 2 (docs/voice-latency-rca.md), as for Simon: every riddle turn is one model call. A guess's
@@ -390,6 +426,89 @@ describe('one model step per riddle turn', () => {
     expect(calls).toBe(1);
     expect(reply).toBe(`Sure! ${line}`);
     expect(await state(f)).toMatchObject({ shown: 2, hints: 1 });
+  });
+
+  // Live finding (a Meta Portal on the production model, 2026-11-28): "stop the game" mid-riddle ran riddle_hint, and
+  // on the same path "I'm done" ran riddle_skip and "I want to quit" game_status or pause_game. The first call is
+  // forced to a move or a control, but the menu named only the moves, so leaving became a move. The controls lead
+  // the menu: listed after the moves, "I'm done" still ran riddle_skip 3 of 4 times.
+  it('the context names every control the first call offers, ahead of the moves, so a stop is never a game move', async () => {
+    const f = await started();
+    const scope = await f.scope();
+    const context = scope.oneStep?.context ?? '';
+    const first = await scope.oneStep!.prepareStep!({ stepNumber: 0 } as never) as { activeTools?: string[] };
+    const offered = (first.activeTools ?? []).filter((name) => scope.tools[name] !== undefined);
+    expect(offered).toEqual(expect.arrayContaining(['stop_game', 'pause_game', 'game_status', 'riddle_guess', 'riddle_hint', 'riddle_skip']));
+    for (const name of offered) expect(context, name).toContain(name);
+    for (const control of ['stop_game', 'pause_game', 'game_status']) {
+      expect(context.indexOf(control), control).toBeLessThan(context.indexOf('- riddle_'));
+    }
+  });
+
+  // Live finding (a Meta Portal on the production model, 2026-11-30): a Games tile's typed turn "Let's play Animal
+  // Riddles!" ran no tool (tool_calls=0) and the model made up riddles itself, so the reviewed pack and the kid-safe
+  // filter never ran. A tile names its game (turn_start.game): the one model call is forced to start_game with it.
+  it('a Games tile forces start_game with its game in one model call, and the pack speaks, not the model', async () => {
+    const f = await fresh('animal_riddles');
+    const scope = await f.scope();
+    const { reply, calls, choices } = await turn(scope, [toolStep('I am big and grey, who am I?', 'start_game', { game: 'simon_says' })]);
+    expect(choices[0]).toEqual({ type: 'tool', toolName: 'start_game' });
+    expect(calls).toBe(1);
+    expect((await currentGame(db, f.userId, f.conversationId, clock))?.game).toBe('animal_riddles');
+    expect(reply).toBe(scope.turn.lastSay);
+    expect(reply).toContain('Animal Riddles');
+  });
+
+  // Live finding (a Meta Portal on prod, 2026-11-30, row 39.4): the Simon Says tile tapped while Animal Riddles ran
+  // gave steps=2 called_tools="stop_game" and Simon never started. A tile always ends with its game running: the open
+  // game is stopped and the tile's started inside the one forced call, never left to the model.
+  const tile = (f: Awaited<ReturnType<typeof fresh>>, start: 'animal_riddles' | 'simon_says'): Promise<GameScope> =>
+    resolveGameScope(db, f.userId, { conversationId: f.conversationId, deviceId: null, timeZone: 'UTC', now: () => clock, seed: () => 1234, start });
+
+  it('a Simon Says tile while Animal Riddles runs stops the riddles and starts Simon in one forced call', async () => {
+    const f = await started();
+    const riddles = (await currentGame(db, f.userId, f.conversationId, clock))!;
+    const scope = await tile(f, 'simon_says');
+    const { reply, calls, choices } = await turn(scope, [toolStep('', 'start_game', { game: 'simon_says' })]);
+    expect(choices[0]).toEqual({ type: 'tool', toolName: 'start_game' });
+    expect(calls).toBe(1);
+    expect((await currentGame(db, f.userId, f.conversationId, clock))?.game).toBe('simon_says');
+    expect((await getGameSession(db, f.userId, riddles.id, clock))?.status).toBe('ended');
+    expect(reply).toMatch(/^Let's play Simon Says!/u);
+    expect(reply).not.toContain('Game over');
+  });
+
+  it('a tile for a paused other game stops it and starts the tile\'s game', async () => {
+    const f = await started();
+    await call((await f.scope()).tools, 'pause_game');
+    const { reply } = await turn(await tile(f, 'simon_says'), [toolStep('', 'start_game', { game: 'simon_says' })]);
+    expect((await currentGame(db, f.userId, f.conversationId, clock))).toMatchObject({ game: 'simon_says', status: 'active' });
+    expect(reply).toMatch(/^Let's play Simon Says!/u);
+  });
+
+  it('a tile for the game already running just continues it', async () => {
+    const f = await started();
+    const before = (await currentGame(db, f.userId, f.conversationId, clock))!;
+    const scope = await tile(f, 'animal_riddles');
+    expect(scope.mode).toBe('active');
+    expect((await currentGame(db, f.userId, f.conversationId, clock))?.id).toBe(before.id);
+  });
+
+  it('a tile for its own paused game resumes it', async () => {
+    const f = await started();
+    const before = (await currentGame(db, f.userId, f.conversationId, clock))!;
+    await call((await f.scope()).tools, 'pause_game');
+    const { reply, choices } = await turn(await tile(f, 'animal_riddles'), [toolStep('', 'resume_game')]);
+    expect(choices[0]).toEqual({ type: 'tool', toolName: 'resume_game' });
+    expect((await currentGame(db, f.userId, f.conversationId, clock))).toMatchObject({ id: before.id, status: 'active' });
+    expect(reply).toMatch(/^We're back!/u);
+  });
+
+  it('a turn with no tile forces nothing before a game is open', async () => {
+    // A no-game turn may carry the Pictionary word step (I-42.2-fix5): no context, and step 1 forces nothing.
+    const scope = await (await fresh()).scope();
+    expect(scope.oneStep?.context ?? null).toBeNull();
+    expect(scope.oneStep?.prepareStep?.({ stepNumber: 0, steps: [] } as never) ?? {}).toEqual({});
   });
 
   // Live finding (haiku, 2026-10-28): with no tool forced the model judged guesses itself ("Yes, a chicken!")

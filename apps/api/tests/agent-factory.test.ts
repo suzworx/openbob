@@ -82,6 +82,6 @@ describe('agent instructions', () => {
     expect(BOB_AGENT_INSTRUCTIONS).toMatch(/\[BOB MEMORY/);
     expect(BOB_AGENT_INSTRUCTIONS).toMatch(/\[END BOB MEMORY\]/);
     expect(BOB_AGENT_INSTRUCTIONS).toMatch(/background/i);
-    expect(BOB_AGENT_INSTRUCTIONS).toMatch(/user said/i);
+    expect(BOB_AGENT_INSTRUCTIONS).toMatch(/background, not said this turn/i);
   });
 });

@@ -469,7 +469,8 @@ describe('characterization: web and thread tool order stays byte-identical (spec
       'marketing_context', 'research_sources', 'list_capabilities', 'list_campaigns', 'read_campaign', 'select_campaign', 'list_drafts', 'read_draft', 'create_campaign', 'save_plan_section', 'save_draft', 'update_draft', 'save_week_plan',
       'start_game', 'list_games', '|',
       'currentDateTime', 'set_timer', 'set_alarm', 'list_timers', 'cancel_timer', 'list_tasks', 'create_task', 'complete_task', 'update_task', 'list_agenda', 'create_event', 'notify_email', 'list_timeline',
-      'start_game', 'list_games', 'remember', 'forget', 'list_actions', 'complete_action', 'create_reminder', 'list_reminders', 'cancel_reminder', 'create_note', 'append_note', 'read_note', 'search', 'read_inbox',
+      'start_game', 'list_games', 'remember', 'forget', 'list_memories', 'list_actions', 'complete_action', 'create_reminder', 'list_reminders', 'cancel_reminder', 'create_note', 'append_note', 'read_note', 'search', 'read_inbox',
+      'act_on_bob_app',
       'apps_agent', 'productivity_agent', 'marketing_agent', 'health_agent',
     ]);
   });

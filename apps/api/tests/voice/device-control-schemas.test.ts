@@ -2,11 +2,14 @@
 // order-sensitive firmware parser relies on.
 import { describe, expect, it } from 'vitest';
 import {
+  SelfieDtoSchema,
   ServerControlDtoSchema,
   announceDto,
   deviceControlDto,
   parseClientControl,
   replyTextDto,
+  selfieDto,
+  type FirmwareCap,
 } from '../../src/voice/protocol.ts';
 
 const raw = (value: unknown): Buffer => Buffer.from(JSON.stringify(value));
@@ -187,9 +190,55 @@ describe('announce (server -> device)', () => {
     expect(ServerControlDtoSchema.safeParse({ ...announceDto(payload), payload: { ...payload, ...change } }).success).toBe(false);
   });
 
+  // urgent (O59): a reminder the person called important; baby (O60): a baby-monitor alert (row 28 brings the real source).
   it('accepts every kind', () => {
-    for (const kind of ['timer', 'alarm', 'reminder', 'notice'] as const) {
+    for (const kind of ['timer', 'alarm', 'reminder', 'notice', 'urgent', 'baby'] as const) {
       expect(ServerControlDtoSchema.safeParse(announceDto({ ...payload, kind })).success).toBe(true);
     }
+  });
+});
+
+// "Bob, take a selfie": only a device whose hello caps list 'selfie' (the Android box) is sent it.
+describe('selfie (server -> device)', () => {
+  const selfieId = 'selfie_0123456789abcdef0123';
+  const example = { v: 1, type: 'selfie', id: 'slfi_0123456789abcdef0123', payload: { selfie_id: selfieId, countdown_s: 3, preview_s: 4 } };
+  const withPayload = (change: object) => ({ ...example, payload: { ...example.payload, ...change } });
+
+  it('accepts the documented message, alone and in the server-message union', () => {
+    expect(SelfieDtoSchema.safeParse(example).success).toBe(true);
+    expect(ServerControlDtoSchema.safeParse(example).success).toBe(true);
+  });
+
+  it('builds selfie_id, countdown_s 3, preview_s 4 in contract order', () => {
+    const dto = selfieDto(selfieId);
+    expect(JSON.stringify(dto)).toMatch(/^\{"v":1,"type":"selfie","id":"slfi_[a-f0-9]{20}","payload":\{"selfie_id":"selfie_0123456789abcdef0123","countdown_s":3,"preview_s":4\}\}$/);
+    expect(ServerControlDtoSchema.safeParse(dto).success).toBe(true);
+  });
+
+  it('accepts countdown_s and preview_s at 1 and 10', () => {
+    expect(SelfieDtoSchema.safeParse(withPayload({ countdown_s: 1, preview_s: 10 })).success).toBe(true);
+    expect(SelfieDtoSchema.safeParse(withPayload({ countdown_s: 10, preview_s: 1 })).success).toBe(true);
+  });
+
+  it.each([
+    ['an uppercase selfie_id', { selfie_id: 'selfie_0123456789ABCDEF0123' }],
+    ['a selfie_id under 20 hex', { selfie_id: 'selfie_0123456789abcdef012' }],
+    ['a selfie_id over 20 hex', { selfie_id: 'selfie_0123456789abcdef01234' }],
+    ['another kind of id', { selfie_id: 'turn_0123456789abcdef0123' }],
+    ['countdown_s 0', { countdown_s: 0 }],
+    ['countdown_s 11', { countdown_s: 11 }],
+    ['fractional countdown_s', { countdown_s: 2.5 }],
+    ['preview_s 0', { preview_s: 0 }],
+    ['preview_s 11', { preview_s: 11 }],
+    ['an extra key', { flash: true }],
+  ])('refuses %s', (_label, change) => {
+    expect(SelfieDtoSchema.safeParse(withPayload(change)).success).toBe(false);
+    expect(ServerControlDtoSchema.safeParse(withPayload(change)).success).toBe(false);
+  });
+
+  it('selfie is a firmware cap a hello keeps', () => {
+    const cap: FirmwareCap = 'selfie';
+    const parsed = parseClientControl(raw(envelope('hello', { format_id: 2, caps: ['reply_text', cap] })));
+    expect(parsed.ok && parsed.value.type === 'hello' && parsed.value.payload.caps).toEqual(['reply_text', 'selfie']);
   });
 });

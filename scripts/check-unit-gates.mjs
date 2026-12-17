@@ -31,6 +31,8 @@ export const STEPS = [
   { label: 'code quality (complexity, typing, size, cycles)', command: npm, args: ['run', 'check:quality'] },
   { label: 'domain agents manifest', command: npm, args: ['run', 'check:agents'] },
   { label: 'dead code (knip)', command: npm, args: ['run', 'lint:dead'] },
+  // A pinned file (tool-providers.ts, prompts, AGENTS.md) edited without a re-pin failed CI on #1477 (2026-12-01).
+  { label: 'marketing pack digests', command: npm, args: ['run', 'check:marketing-pack'] },
   { label: 'no agent doubles', command: npx, args: ['vitest', 'run', 'scripts/no-agent-doubles.test.mjs'] },
   { label: 'typecheck', command: npm, args: ['run', 'typecheck'] },
 ];

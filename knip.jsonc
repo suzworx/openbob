@@ -30,6 +30,7 @@
   // @biomejs/biome is run by scripts/check-quality.mjs through node_modules/.bin, which knip cannot see.
   // @babel/parser, @babel/traverse, and playwright are loaded via createRequire in ui-catalog scripts.
   "ignoreDependencies": ["jsr", "npm", "@biomejs/biome", "@babel/parser", "@babel/traverse", "playwright"],
-  // External tools, not npm packages: the OS/CLI tools scripts shell out to.
-  "ignoreBinaries": ["wmic", "netstat", "rg", "py"]
+  // External tools, not npm packages: Doppler (secrets, documented in README.md prerequisites) and the
+  // OS/CLI tools scripts shell out to.
+  "ignoreBinaries": ["doppler", "wmic", "netstat", "rg", "railway", "py", "adb", "tasklist"]
 }

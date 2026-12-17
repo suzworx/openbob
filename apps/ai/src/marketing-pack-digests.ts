@@ -46,6 +46,7 @@ export const localFileSha256 = {
   'apps/api/src/voice/turn/context.ts': 'c3e4a9ddf7747c6d31ba54bd916950d2aee4d616eaf550f695cb72b79454c59c',
   'apps/api/src/voice/turn/generate.ts': 'b353df716e4545975eb4a6dc8e5034dcf97206c19711abbcdf0d856591d58ce6',
   'apps/api/src/conversations/scope.ts': '26f12d857657f2a7e9e8b8330a1b88f92cedbe6984a83373e22f2f952a222feb',
+
 } as const;
 
 /** Approved Bob art: owner originals under apps/ui-v2/public/brand/bob, never redrawn. */

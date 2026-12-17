@@ -59,6 +59,7 @@ describe('ci scope', () => {
 
   it('runs everything for a path no rule knows', () => {
     expect(scope(['vitest.config.ts'])).toEqual(only('web', 'server'));
+    expect(scope(['.codex/agents/server-platform.toml', '.opencode/agents/server-connectors.md'])).toEqual(only('web'));
     expect(scope(['.github/workflows/pr-title.yml'])).toEqual(EVERYTHING);
     expect(scope(['scripts/dev-all.mjs'])).toEqual(EVERYTHING);
     expect(scope(['apps/new-thing/index.ts'])).toEqual(EVERYTHING);

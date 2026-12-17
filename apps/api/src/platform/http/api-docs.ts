@@ -24,6 +24,8 @@ interface ApiOperationOverride extends RouteSchemas {
 export type ApiOverrides = Record<string, ApiOperationOverride>;
 
 const httpMethods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
+/** WebSocket upgrades, not HTTP operations: the Cardputer voice socket and the Bob box control socket. */
+const webSocketPaths = new Set(['/v2/cardputer', '/v2/device/control']);
 const assetNames = new Set(['swagger-ui.css', 'swagger-ui-bundle.js', 'swagger-ui-standalone-preset.js', 'favicon-32x32.png', 'favicon-16x16.png']);
 const require = createRequire(import.meta.url);
 const assetRoot = dirname(require.resolve('swagger-ui-dist/swagger-ui-bundle.js'));
@@ -53,7 +55,9 @@ function pathFields(path: string, specified: z.ZodType | undefined): Json[] {
 
 function responseSchema(type: string, override: ApiOperationOverride, primary: string): Json {
   if (override.responseSchema && type === primary) return schema(override.responseSchema, 'output');
-  if (type === 'application/octet-stream' || type === 'audio/mpeg') return { type: 'string', format: 'binary' };
+  if (type === 'application/octet-stream' || type === 'audio/mpeg' || type === 'application/vnd.android.package-archive') {
+    return { type: 'string', format: 'binary' };
+  }
   return {};
 }
 
@@ -107,7 +111,7 @@ function operation(method: string, path: string, schemas: RouteSchemas | undefin
 export function createOpenApiDocument(inventory: HttpRouteInventory, overrides: ApiOverrides = {}): Json {
   const paths: Record<string, Json> = {};
   for (const route of inventory.documentedRoutes()) {
-    if (!httpMethods.has(route.method) || route.path === '/v2/cardputer' || route.path.startsWith('/docs') || route.path.startsWith('/openapi')) continue;
+    if (!httpMethods.has(route.method) || webSocketPaths.has(route.path) || route.path.startsWith('/docs') || route.path.startsWith('/openapi')) continue;
     const key = `${route.method} ${route.path}`;
     const override = overrides[key] ?? {};
     if (override.hidden) continue;
@@ -118,7 +122,7 @@ export function createOpenApiDocument(inventory: HttpRouteInventory, overrides: 
   }
   return {
     openapi: '3.1.0',
-    info: { title: 'Bob HTTP API', version: '1.0.0', description: 'Live HTTP routes. Authenticate browser APIs with a Supabase access token. Device firmware uses a paired device token. The Cardputer WebSocket and OLX2 binary frames are documented in the repository device protocol, not as HTTP operations.' },
+    info: { title: 'Bob HTTP API', version: '1.0.0', description: 'Live HTTP routes. Authenticate browser APIs with a Supabase access token. Device firmware uses a paired device token. The Cardputer WebSocket, its OLX2 binary frames and the Bob box control WebSocket are documented in the repository device protocols, not as HTTP operations.' },
     servers: [{ url: '/' }],
     paths,
     components: { securitySchemes: {
