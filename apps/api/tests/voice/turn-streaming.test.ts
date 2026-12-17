@@ -368,6 +368,20 @@ describe('streaming replies (#317)', () => {
     expect(String(completed.tts_ms_per_sentence).split(',')).toHaveLength(2);
   });
 
+  it("saves and journals a silent Bob box's paired turn like any other, with no TTS at all", async () => {
+    const session = pairedSession('none');
+    session.deviceState = { volume: 5, muted: false, mode: 'ptt', dnd: false, silent: true };
+    const run = await runTurn(session);
+    expect(vi.mocked(synthesizeMp3)).not.toHaveBeenCalled();
+    expect(vi.mocked(bobAgent.stream)).not.toHaveBeenCalled();
+    expect(run.sent.map((item) => item.type)).toEqual(['status', 'reply_text', 'status']);
+    const saved = vi.mocked(persistDeviceTurn).mock.calls.at(-1)?.[2] as unknown as { transcriptText: string; replyText: string; heardChars?: number };
+    expect(saved).toMatchObject({ transcriptText: 'what is the weather', replyText: THREE_SENTENCES });
+    // Shown in full, never cut: nothing was spoken to stop part way.
+    expect(saved.heardChars).toBeUndefined();
+    expect(event(run, 'v2.turn_completed')).toMatchObject({ silent: true, down_frames: 0, reply_bytes: 0 });
+  });
+
   it('stops at a sentence boundary when the next sentence would pass the 3 MB MP3 cap', async () => {
     stubTts({ bigOn: 2 });
     const run = await runTurn();

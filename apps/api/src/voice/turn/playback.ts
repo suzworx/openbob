@@ -255,13 +255,17 @@ export function createSentencePlayback(
       return count === frames.length;
     };
     let complete = await segment(speech.mp3);
-    // The tail of a progressive clip follows the head on the same stream; a failure keeps what was sent.
-    // Its text counts as heard only when the whole clip played: a tail that never played leaves the clip's length unknown.
+    // The tail of a progressive clip follows the head on the same stream, each slice as soon as it is encoded; a
+    // failure keeps what was sent. Its text counts as heard only when the whole clip played: a tail that stopped
+    // short leaves the clip's length unknown.
     let heardAll = speech.tail === undefined;
     if (complete && speech.tail !== undefined) {
       try {
-        const rest = await abortable(speech.tail, signal);
-        complete = !halted() && await segment(rest);
+        for (const slice of speech.tail) {
+          const rest = await abortable(slice, signal);
+          complete = !halted() && await segment(rest);
+          if (!complete) break;
+        }
         heardAll = complete;
       } catch (error) {
         if (!halted()) Object.assign(out, { cut: 'tts_failed', ttsError: error });

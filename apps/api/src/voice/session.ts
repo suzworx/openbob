@@ -7,6 +7,7 @@ import {
   endOfTurnDto,
   messageId,
   parseAudioUp,
+  transcriptDto,
   type ClientControlDto,
   type SessionDto,
 } from './protocol.ts';
@@ -21,8 +22,11 @@ import {
   handleDeviceState,
   handleListConversations,
   handleListSpaces,
+  handlePictureAsk,
   handleTurnEnd,
   handleTurnStart,
+  handleUiCatalog,
+  handleUiResult,
   resetSession,
   sessionUserId,
   sendDto,
@@ -38,7 +42,11 @@ import { handleNewConversation, handleSelectConversation, handleSelectSpace } fr
 import { diagnoseControl } from './control-diagnostics.ts';
 import { deviceCorrelation } from './socket-diagnostics.ts';
 import { countUplink } from './turn/uplink.ts';
-import { abortSttStream, endOfTurnState, openSttStream, pushSttStream, recordServerEndOfTurn, watchEndOfTurn, type SttStreamOpener } from './turn/stream-stt.ts';
+import {
+  abortSttStream, endOfTurnState, openSttStream, pushSttStream, recordServerEndOfTurn, watchEndOfTurn, watchSttCaptions, type SttStreamOpener,
+} from './turn/stream-stt.ts';
+import { createEndOfTurnDetector } from './turn/end-of-turn.ts';
+import { watchPicturePartials } from './turn/tools.ts';
 import { socketHasCap } from './device-caps.ts';
 import { closeTurnRoot, openTurnRoot, runInTurnRoot, turnRootOf } from './turn/turn-root.ts';
 import { handleTurnTiming, trackTurnTiming } from './turn/device-timing.ts';
@@ -53,6 +61,7 @@ const HANDLERS: Record<ClientControlDto['type'], ControlHandler> = {
   pair_request: handlePairRequest,
   turn_start: handleTurnStart,
   turn_end: handleTurnEnd,
+  picture_ask: handlePictureAsk,
   cancel: handleCancel,
   device_state: handleDeviceState,
   device_log: handleDeviceLog,
@@ -65,6 +74,8 @@ const HANDLERS: Record<ClientControlDto['type'], ControlHandler> = {
   select_space: handleSelectSpace,
   check_update: handleCheckUpdate,
   ota_progress: handleOtaProgress,
+  ui_catalog: handleUiCatalog,
+  ui_result: handleUiResult,
   pong: () => undefined,
 } as Record<ClientControlDto['type'], ControlHandler>;
 
@@ -140,9 +151,12 @@ export async function handleControl(
     if (dto.type === 'turn_start' && session.stage === 'capturing' && sessionUserId(session) !== undefined && startEarly !== undefined) {
       runInTurnRoot(session, dto.turn_ref, () => { startEarly(session, dto.turn_ref); });
     }
-    // The server's end of turn reads the streamed hypothesis, so it needs the stream opener (BOB_STT_STREAMING=1).
-    if (dto.type === 'turn_start' && session.stage === 'capturing' && sessionUserId(session) !== undefined && deps.turn?.sttStream !== undefined) {
-      watchTurnEndOfTurn(deps.turn, socket, session, dto.turn_ref);
+    // The server's end of turn and the live captions read the streamed hypothesis, so they need the stream opener (BOB_STT_STREAMING=1).
+    // A typed turn has no streamed speech: its watcher would only hear the pipeline's own no-STT abortSttStream as a
+    // cancel, discarding the picture ask handleTurnStart started (I-42.1-lat-d). It gets no watcher in the first place.
+    if (dto.type === 'turn_start' && session.stage === 'capturing' && deps.turn?.sttStream !== undefined
+      && dto.payload.text === undefined) {
+      watchStreamedTurn(deps.turn, socket, session, dto.turn_ref);
     }
     failed = false;
   } finally {
@@ -155,6 +169,25 @@ export async function handleControl(
 }
 
 /**
+ * True for the Portal Go Bob box, whose mic's AGC and noise suppression lift its quiet over the fixed silence floor:
+ * only its turns also measure silence against their own noise floor, which would end other devices' turns in a noisy
+ * room. Found by its caps, not its hello board (`portal`), which older Portal builds do not send: it is the one device
+ * whose caps list selfie (the ESP32 boards have no camera).
+ */
+const gainControlledMic = (socket: WebSocket): boolean => socketHasCap(socket, 'selfie');
+
+/** A streamed turn's watchers: the server's end of turn for a paired session, live captions (`transcript`, final
+ *  false) for a socket whose hello caps list `transcript`. */
+function watchStreamedTurn(turn: Partial<TurnDeps>, socket: WebSocket, session: DeviceSession, turnRef: string): void {
+  if (sessionUserId(session) !== undefined) {
+    watchTurnEndOfTurn(turn, socket, session, turnRef);
+    // A picture ask heard in the partials starts its flow before the person stops speaking (I-42.1-lat-e).
+    watchPicturePartials(turn, session, turnRef);
+  }
+  if (socketHasCap(socket, 'transcript')) watchSttCaptions(session, turnRef, (text) => sendDto(socket, transcriptDto(turnRef, text, false)));
+}
+
+/**
  * The streamed turn's semantic end of turn. The first 'end' sends end_of_turn to a socket
  * that advertised the cap; every 'end' is journaled (never the hypothesis); every event reaches the
  * turn deps' onEndOfTurn hook (the speculative reply).
@@ -162,7 +195,7 @@ export async function handleControl(
 function watchTurnEndOfTurn(turn: Partial<TurnDeps>, socket: WebSocket, session: SessionDto, turnRef: string): void {
   let ends = 0;
   let sent = false;
-  watchEndOfTurn(session, (event, hypothesis) => {
+  watchEndOfTurn(session, createEndOfTurnDetector({ gainControlled: gainControlledMic(socket) }), (event, hypothesis) => {
     if (event === 'end') {
       ends += 1;
       // `sent` on the journal line means this decision sent the message, not that the turn has.
@@ -176,11 +209,20 @@ function watchTurnEndOfTurn(turn: Partial<TurnDeps>, socket: WebSocket, session:
         }
         const detector = endOfTurnState(session);
         journal('v2.turn_end_of_turn', {
-          session: session.id, turn_id: turnRef, sent: sentNow, audio_ms: detector?.audioMs, silence_ms: detector?.silenceMs, n: ends,
+          session: session.id, turn_id: turnRef, sent: sentNow, audio_ms: detector?.audioMs, silence_ms: detector?.silenceMs,
+          rule: detector?.endRule, n: ends,
         });
       } catch (error) {
         journal('v2.turn_end_of_turn_failed', { session: session.id, turn_id: turnRef, stage: 'send', error: errorName(error) });
       }
+    }
+    // The device closed capture before any end of ours: what held the turn open, in numbers (never the hypothesis).
+    if (event === 'closed' && ends === 0) {
+      const detector = endOfTurnState(session);
+      journal('v2.turn_end_of_turn_missed', {
+        session: session.id, turn_id: turnRef, audio_ms: detector?.audioMs, silence_ms: detector?.silenceMs,
+        silence_max_ms: detector?.silenceMaxMs, finished: detector?.finished,
+      });
     }
     // The speculative reply's hook runs even when the send or its journal line threw.
     try {

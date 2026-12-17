@@ -1,0 +1,10 @@
+{
+  "about": "Offline: the socket dropped and Bob keeps trying, kindly (with the link off he never reconnects).",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true } } },
+    { "wait": 1500 },
+    { "event": "socket_closed" },
+    { "wait": 1500 },
+    { "shot": "offline" }
+  ]
+}

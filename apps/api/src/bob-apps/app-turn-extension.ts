@@ -12,8 +12,9 @@ import { genericAppId, preflightAppTurn } from './bound-app-turn.ts';
 import { createBoundAppTools, type SaveAppIdea } from './bound-app-tools.ts';
 import { MarketingPausedError, marketingTaskContext, marketingToolsForTurn } from './marketing-turn.ts';
 
-/** The persisted, owner-authored user message the app's tools write against. */
-interface AppAnchor { conversationId: string; messageId: string }
+/** The persisted, owner-authored user message the app's tools write against. Before it is written (an early voice turn)
+ *  `messageId` is a resolver each execution reads; it rejects when the message never landed in this conversation. */
+interface AppAnchor { conversationId: string; messageId: string | (() => Promise<string>) }
 
 /** A turn's app tools, plus the fixed task guidance they admit. */
 export interface AppTurnTools {
@@ -35,7 +36,7 @@ export interface AppTurnExtension {
   preflight(db: Db, userId: string, conversationId: string | undefined, request?: { appBinding?: ChatAppBinding; sessionId?: string }): Promise<AppBinding | null>;
   /** A thread invocation's stored binding, already authorized under the claim. */
   bind(db: Db, userId: string, binding: ChatAppBinding, sessionId?: string): Promise<AppBinding>;
-  /** The app's tools on a persisted anchor; empty without a binding or anchor. */
+  /** The app's tools on the turn's anchor (a resolver before it is written); empty without a binding or anchor. */
   tools(db: Db, userId: string, app: AppBinding | null, anchor: AppAnchor | null): Promise<AppTurnTools>;
   /** The web answer for a refused preflight. */
   refusal(cause: unknown): AppRefusal;
@@ -59,7 +60,8 @@ export function createAppTurnExtension(saveAppIdea: SaveAppIdea): AppTurnExtensi
     async tools(db, userId, app, anchor) {
       if (!app) return NONE;
       if (app.generic) {
-        if (!anchor) return NONE;
+        // A bound app's tools capture the written message they act from: none before it is written.
+        if (!anchor || typeof anchor.messageId !== 'string') return NONE;
         const context = { db, actor: userId, binding: app.binding, conversationId: anchor.conversationId, sourceId: anchor.messageId, sessionId: app.sessionId };
         return { tools: createBoundAppTools(context, saveAppIdea), contextToolNames: [] };
       }

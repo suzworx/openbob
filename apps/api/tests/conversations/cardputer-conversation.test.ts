@@ -15,7 +15,6 @@ import {
   getConversation,
   listConversations,
   loadRecentHistory,
-  selectVersion,
   type RecentMessage,
 } from '../../src/conversations/store.ts';
 import { getActive } from '../../src/conversations/active.ts';
@@ -29,6 +28,7 @@ import {
   addAccount,
   closeTestDb,
   createTestDb,
+  selectStoredVersion,
   withUserRaw,
   type TestDb,
 } from '../support/test-db.ts';
@@ -220,6 +220,25 @@ describe('cardputer conversation', () => {
     expect(JSON.stringify(history)).not.toContain('iVBORw0KGgo');
   });
 
+  it("never shows the model a photo Bob posted: its file part is dropped and its caption stays; the reader's stays", async () => {
+    const conversation = await createConversation(db, userId, 'selfie');
+    const url = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+    await appendMessage(db, userId, conversation.id, {
+      role: 'user',
+      parts: [{ type: 'text', text: 'is this my cat' }, { type: 'file', mediaType: 'image/jpeg', url, filename: 'cat.jpg' }],
+    });
+    await appendMessage(db, userId, conversation.id, {
+      role: 'assistant',
+      origin: 'device',
+      parts: [{ type: 'text', text: "Here's our selfie!" }, { type: 'file', mediaType: 'image/jpeg', url, filename: 'bob-selfie.jpg' }],
+    });
+
+    expect(await loadCardputerHistory(db, userId, conversation.id)).toEqual([
+      { role: 'user', content: 'is this my cat [file: image/jpeg]' },
+      { role: 'assistant', content: "Here's our selfie!" },
+    ]);
+  });
+
   it('skips a message that flattens to empty content', async () => {
     const conversation = await createConversation(db, userId, 'empties');
     await appendMessage(db, userId, conversation.id, { role: 'user', parts: [{ type: 'text', text: 'real' }] });
@@ -308,7 +327,7 @@ describe('bounded history read (#415)', () => {
     const answer = await appendMessage(db, userId, conversation.id, { role: 'assistant', parts: [{ type: 'text', text: 'a1' }] });
     await addReplyVersion(db, userId, conversation.id, [{ type: 'text', text: 'a2' }]);
     await addReplyVersion(db, userId, conversation.id, [{ type: 'text', text: 'a3' }]);
-    await selectVersion(db, userId, answer!.id, 1);
+    await selectStoredVersion(pg, userId, answer!.id, 1);
 
     const history = await loadCardputerHistory(db, userId, conversation.id);
     expect(history).toEqual([{ role: 'user', content: 'q' }, { role: 'assistant', content: 'a2' }]);

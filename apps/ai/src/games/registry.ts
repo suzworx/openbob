@@ -7,7 +7,8 @@
  * module finished evaluating.
  *
  * Parental settings (safety.md S4) decide which registered games an account
- * may see; allowedGames() is the one filter both list_games and start_game use.
+ * may see: allowedGames() filters the registered games and presetAllowed() the presets, for both list_games and
+ * start_game.
  */
 import type { Band, GameDefinition, GameId } from './engine.ts';
 import { ANIMAL_RIDDLES_META, animalRiddles } from './animal-riddles.ts';
@@ -91,12 +92,26 @@ export function lowerBand(a: Band, b: Band): Band {
   return bandWithin(a, b) ? a : b;
 }
 
+/** The parental allow list: preset ids (today's game ids are their own preset ids) and the max band. */
+export interface GameAllowList { allowedGames: readonly string[]; maxBand: Band }
+
+/**
+ * Whether an account may start a preset (mirrors allowedGames): its id is in the allow list, and it offers a band at or
+ * below the max band (equal to `band` when one is asked for). A preset with no bands is for everyone.
+ */
+export function presetAllowed(settings: GameAllowList, preset: { id: string; bands?: readonly Band[] }, band?: Band): boolean {
+  if (!settings.allowedGames.includes(preset.id)) return false;
+  const bands = preset.bands ?? BAND_ORDER;
+  if (band !== undefined) return bandWithin(band, settings.maxBand) && bands.includes(band);
+  return bands.some((offered) => bandWithin(offered, settings.maxBand));
+}
+
 /**
  * The registered games an account may play: listed in its allowed games, and
  * offering at least one band at or below its max band (and equal to `band`
  * when one is asked for).
  */
-export function allowedGames(settings: { allowedGames: readonly GameId[]; maxBand: Band }, band?: Band): RegisteredGame[] {
+export function allowedGames(settings: GameAllowList, band?: Band): RegisteredGame[] {
   return registeredGames().filter(({ definition }) => {
     if (!settings.allowedGames.includes(definition.id)) return false;
     if (band !== undefined) return bandWithin(band, settings.maxBand) && definition.bands.includes(band);

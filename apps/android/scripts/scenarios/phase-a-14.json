@@ -1,0 +1,61 @@
+{
+  "about": "Row 14: Bob takes the screen back from the Settings he opened for a grown-up once the two unlocked minutes end (D28), so a child never finds Meta's Settings left open. Portal settings (the sum 2, 8) opens over Bob; about two minutes later Bob is in front again by himself (the log says reclaim the screen reason=unlock_ended). A reboot is the lead's to test.",
+  "steps": [
+    {
+      "msg": {
+        "type": "welcome",
+        "payload": {
+          "assistant_name": true,
+          "device": {
+            "name": "Bob"
+          }
+        }
+      }
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "os": "go portal"
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "tap": [
+        640,
+        377
+      ]
+    },
+    {
+      "wait": 300
+    },
+    {
+      "tap": [
+        640,
+        545
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "over": "settings-open"
+    },
+    {
+      "wait": 60000
+    },
+    {
+      "wait": 60000
+    },
+    {
+      "wait": 6000
+    },
+    {
+      "shot": "bob-took-it-back"
+    }
+  ]
+}

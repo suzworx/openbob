@@ -1,0 +1,206 @@
+[
+  {
+    "file": "dog.jpg",
+    "tags": [
+      "dog",
+      "puppy",
+      "pet",
+      "animal",
+      "sled",
+      "husky"
+    ],
+    "caption": "a team of sled dogs",
+    "source": "CC0",
+    "vet": {
+      "model": "anthropic/claude-haiku-5.5",
+      "verdict": "show"
+    }
+  },
+  {
+    "file": "butterfly.jpg",
+    "tags": [
+      "butterfly",
+      "insect",
+      "animal"
+    ],
+    "caption": "a butterfly",
+    "source": "Stanislav Kozlovskiy based on work…, CC0",
+    "vet": {
+      "model": "anthropic/claude-haiku-5.5",
+      "verdict": "show"
+    }
+  },
+  {
+    "file": "banana.jpg",
+    "tags": [
+      "banana",
+      "fruit",
+      "food"
+    ],
+    "caption": "a banana treat",
+    "source": "Obsidian Soul, CC0",
+    "vet": {
+      "model": "anthropic/claude-haiku-5.5",
+      "verdict": "show"
+    }
+  },
+  {
+    "file": "moon.jpg",
+    "tags": [
+      "moon",
+      "space",
+      "night"
+    ],
+    "caption": "the Moon",
+    "source": "Apollo Image Gallery, Public domain",
+    "vet": {
+      "model": "anthropic/claude-haiku-5.5",
+      "verdict": "show"
+    }
+  },
+  {
+    "file": "rocket.jpg",
+    "tags": [
+      "rocket",
+      "launch",
+      "space",
+      "spaceship"
+    ],
+    "caption": "a rocket on its launch pad",
+    "source": "Apollo Image Gallery, Public domain",
+    "vet": {
+      "model": "anthropic/claude-haiku-5.5",
+      "verdict": "show"
+    }
+  },
+  {
+    "file": "owl.jpg",
+    "tags": [
+      "owl",
+      "barn owl",
+      "bird",
+      "animal"
+    ],
+    "caption": "a barn owl",
+    "source": "Ronny Overhate, CC0",
+    "vet": {
+      "model": "anthropic/claude-haiku-5.5",
+      "verdict": "show"
+    }
+  },
+  {
+    "file": "rabbit.jpg",
+    "tags": [
+      "rabbit",
+      "bunny",
+      "animal"
+    ],
+    "caption": "a fluffy rabbit",
+    "source": "HutchRock, CC0",
+    "vet": {
+      "model": "anthropic/claude-haiku-5.5",
+      "verdict": "show"
+    }
+  },
+  {
+    "file": "cat.jpg",
+    "tags": [
+      "cat",
+      "kitten",
+      "pet",
+      "animal"
+    ],
+    "caption": "a cat",
+    "source": "Tasy Hong, CC0",
+    "vet": {
+      "model": "anthropic/claude-haiku-5.5",
+      "verdict": "show"
+    }
+  },
+  {
+    "file": "elephant.jpg",
+    "tags": [
+      "elephant",
+      "animal"
+    ],
+    "caption": "an elephant",
+    "source": "Kanshi Ram, CC0",
+    "vet": {
+      "model": "anthropic/claude-haiku-5.5",
+      "verdict": "show"
+    }
+  },
+  {
+    "file": "horse.jpg",
+    "tags": [
+      "horse",
+      "pony",
+      "animal"
+    ],
+    "caption": "horses in a field",
+    "source": "Seth Zeigler, CC0",
+    "vet": {
+      "model": "anthropic/claude-haiku-5.5",
+      "verdict": "show"
+    }
+  },
+  {
+    "file": "turtle.jpg",
+    "tags": [
+      "turtle",
+      "sea",
+      "tortoise",
+      "animal"
+    ],
+    "caption": "a sea turtle swimming",
+    "source": "Bernard Spragg. NZ, CC0",
+    "vet": {
+      "model": "anthropic/claude-haiku-5.5",
+      "verdict": "show"
+    }
+  },
+  {
+    "file": "duck.jpg",
+    "tags": [
+      "duck",
+      "duckling",
+      "bird",
+      "animal"
+    ],
+    "caption": "a duckling",
+    "source": "Hobbyfotowiki, CC0",
+    "vet": {
+      "model": "anthropic/claude-haiku-5.5",
+      "verdict": "show"
+    }
+  },
+  {
+    "file": "fox.jpg",
+    "tags": [
+      "fox",
+      "red",
+      "animal"
+    ],
+    "caption": "a red fox resting in straw",
+    "source": "PeCeT_full from Poland, CC0",
+    "vet": {
+      "model": "anthropic/claude-haiku-5.5",
+      "verdict": "show"
+    }
+  },
+  {
+    "file": "apple.jpg",
+    "tags": [
+      "apple",
+      "red",
+      "fruit",
+      "food"
+    ],
+    "caption": "apple trees full of red apples",
+    "source": "W.carter, CC0",
+    "vet": {
+      "model": "anthropic/claude-haiku-5.5",
+      "verdict": "show"
+    }
+  }
+]

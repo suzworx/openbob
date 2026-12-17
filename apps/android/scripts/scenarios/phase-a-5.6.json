@@ -1,0 +1,128 @@
+{
+  "about": "Rows 5.6 and 13.2: privacy on (1060, 244; the sum 2, 8) closes the mic and the camera; a selfie asked for then is refused kindly on screen (My camera is off, so no photo now) before the camera is ever asked for. Privacy off waits on the confirm card (Turn off, 816, 473).",
+  "steps": [
+    {
+      "msg": {
+        "type": "welcome",
+        "payload": {
+          "assistant_name": true,
+          "device": {
+            "name": "Bob"
+          }
+        }
+      }
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "tap": [
+        600,
+        20
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "tap": [
+        1060,
+        208
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "tap": [
+        640,
+        377
+      ]
+    },
+    {
+      "wait": 300
+    },
+    {
+      "tap": [
+        640,
+        545
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "privacy-on-sheet"
+    },
+    {
+      "tap": [
+        1168, 696
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "privacy-on-home"
+    },
+    {
+      "msg": {
+        "type": "selfie",
+        "id": "selfie_0123456789abcdef0123",
+        "payload": {
+          "selfie_id": "selfie_0123456789abcdef0123"
+        }
+      }
+    },
+    {
+      "wait": 800
+    },
+    {
+      "shot": "camera-refused"
+    },
+    {
+      "wait": 5000
+    },
+    {
+      "tap": [
+        600,
+        20
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "tap": [
+        1060,
+        208
+      ]
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "shot": "privacy-confirm"
+    },
+    {
+      "tap": [
+        816,
+        455
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "tap": [
+        1168, 696
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "privacy-off"
+    }
+  ]
+}

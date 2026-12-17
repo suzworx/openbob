@@ -14,6 +14,8 @@ const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export default defineConfig({
   test: {
     root: rootDir,
+    // closeTestDb leaves each per-test database to this main-process sweep.
+    globalSetup: ['apps/api/tests/support/test-db-sweep.ts'],
     include: ['apps/api/tests/**/*.db.test.ts'],
     exclude: ['**/node_modules/**', '**/dist/**'],
     // db-harness.ts brings the stack up and applies migrations in beforeAll,

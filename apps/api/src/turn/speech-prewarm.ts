@@ -32,7 +32,8 @@ const prewarms = new WeakMap<SessionDto, { turnRef: string; ready: Map<string, P
 export function prewarmSpeech(
   deps: TurnDeps, session: SessionDto, turnRef: string, lines: ReadonlyArray<string | null>, signal?: AbortSignal,
 ): void {
-  if (session.formatId !== MP3_16K_MONO_FORMAT || signal?.aborted === true) return;
+  // A silent Bob OS box never speaks, so nothing is synthesized for it.
+  if (session.formatId !== MP3_16K_MONO_FORMAT || signal?.aborted === true || session.deviceState?.silent === true) return;
   const voice = ttsVoiceFor(session.assistantName);
   for (const line of lines) {
     if (line === null) continue;

@@ -2,9 +2,12 @@
  * #457 timers_state: built from the account's pending timers (soonest four,
  * contract key order), sent to a device after welcome, and pushed to every
  * session of an account when its list changes -- an empty list clears the
- * device's countdown. The store is mocked; only the socket bytes matter.
+ * device's countdown. A fired one rings under its name. The store is mocked;
+ * only the socket bytes matter.
+ * The timer tools answer once their row is stored: their change hook (the
+ * re-arm, then the push) runs behind the answer, one per change, in order.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { WebSocket } from 'ws';
 
 const store = vi.hoisted(() => ({
@@ -12,14 +15,20 @@ const store = vi.hoisted(() => ({
   duePending: vi.fn(),
   markTimerFired: vi.fn(),
   nextPendingFireAt: vi.fn(),
+  createTimer: vi.fn(),
+  createAlarm: vi.fn(),
+  cancelTimers: vi.fn(),
 }));
 vi.mock('../../src/timers/store.ts', async (original) => ({ ...(await original<object>()), ...store }));
 
 import { DeviceSessions, getDeviceSessions } from '../../src/voice/device-sessions.ts';
 import {
-  pushTimersState, resetTimersState, sendTimersStateOnWelcome, timersStateSettled, type TimersStateDeps,
+  pushTimersState, resetTimersState, sendTimersStateOnWelcome, timersChanged, timersStateSettled, type TimersStateDeps,
 } from '../../src/voice/device-tools.ts';
 import { startTimerScheduler } from '../../src/timers/scheduler.ts';
+import { bindTimerTools } from '../../src/timers/tools.ts';
+import type { Timer } from '../../src/timers/store.ts';
+import { announceTimer } from '../../src/workflows/workflow-timer-ring.ts';
 import { ServerControlDtoSchema, timersStateDto, type TimersStateDto } from '../../src/voice/protocol.ts';
 import { setSharedDb, type Db } from '../../src/platform/db/db.ts';
 
@@ -30,6 +39,7 @@ const A = '22222222-2222-4222-8222-222222222222';
 const B = '33333333-3333-4333-8333-333333333333';
 const C = '44444444-4444-4444-8444-444444444444';
 const NOW = 1_790_000_000_000;
+const MIN = 60_000;
 const db = {} as Db;
 
 type Row = { id: string; userId: string; kind: 'timer' | 'alarm'; label: string | null; firesAt: number; remainingMs: number };
@@ -37,6 +47,25 @@ const row = (n: number, remainingMs: number, label: string | null = `t${n}`, use
   id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, userId, kind: n % 2 === 0 ? 'alarm' : 'timer',
   label, firesAt: NOW + remainingMs, remainingMs,
 });
+/** A stored pending timer (an alarm for even n), as the store returns it. */
+const stored = (n: number, remainingMs: number): Timer & { remainingMs: number } => ({
+  ...row(n, remainingMs), durationMs: remainingMs, status: 'pending', createdAt: NOW, firedAt: null,
+});
+
+/** A promise held open until `resolve` runs. */
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve: () => void = () => undefined;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+/** `work`, or a rejection once the I/O callbacks queued now have run. The store mocks
+ *  resolve in microtasks, so a tool that waits on nothing else has answered by then. */
+function promptly<T>(work: Promise<T>): Promise<T> {
+  return Promise.race([work, new Promise<never>((_resolve, reject) => {
+    setImmediate(() => { reject(new Error('the tool is still waiting on its change hook')); });
+  })]);
+}
 
 interface FakeSocket { readyState: number; send: ReturnType<typeof vi.fn> }
 const makeSocket = (): FakeSocket => ({ readyState: 1, send: vi.fn() });
@@ -256,5 +285,107 @@ describe('pushed on change', () => {
     await scheduler.reschedule();
     scheduler.stop();
     expect(afterFire).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a fired timer or alarm rings under its name', () => {
+  const fired = (kind: Timer['kind'], label: string | null): Timer => ({
+    id: row(1, 0).id, userId: A, kind, label, firesAt: NOW, durationMs: null, status: 'fired', createdAt: NOW, firedAt: NOW,
+  });
+
+  // The label alone, since each device adds the kind ("Pasta timer done"); an unnamed one by its kind, as the timer tools say it.
+  it.each([
+    ['alarm', null, 'Alarm'],
+    ['timer', null, 'Timer'],
+    ['alarm', 'Gym', 'Gym'],
+    ['timer', 'Pasta', 'Pasta'],
+  ] as const)('%s with label %j rings as %j', (kind, label, title) => {
+    const ringing = new DeviceSessions({ subscribe: () => () => undefined }, { now: () => NOW });
+    const socket = makeSocket();
+    ringing.register(socket as unknown as WebSocket, { id: 'sess_ring', stage: 'ready' }, A, 'dev-a');
+    announceTimer({ deviceSessions: ringing }, fired(kind, label), NOW);
+    const rings = socket.send.mock.calls
+      .map((call) => JSON.parse(call[0] as string) as { type: string; payload: { title?: string } })
+      .filter((message) => message.type === 'announce');
+    expect(rings.map((message) => message.payload.title)).toEqual([title]);
+  });
+});
+
+describe('timer tools answer before their change hook', () => {
+  it('set_timer, set_alarm and cancel_timer answer once the row is stored, while the hook still runs', async () => {
+    const hook = deferred();
+    const onChange = vi.fn(() => hook.promise);
+    const tools = bindTimerTools(db, A, { timeZone: 'UTC', now: () => NOW, onChange });
+    store.createTimer.mockResolvedValue(stored(1, MIN));
+    store.createAlarm.mockResolvedValue(stored(2, 60 * MIN));
+    store.cancelTimers.mockResolvedValue({ cancelled: [stored(1, MIN)], remaining: 1 });
+    try {
+      expect(await promptly(tools.setTimer({ durationMs: MIN }))).toMatchObject({ id: row(1, 0).id, kind: 'timer', remainingMs: MIN });
+      expect(await promptly(tools.setAlarm({ time: '07:00' }))).toMatchObject({ id: row(2, 0).id, kind: 'alarm' });
+      expect(await promptly(tools.cancelTimers({ all: true }))).toMatchObject({ remaining: 1 });
+      // One hook per change, for the account; none of them had finished.
+      expect(onChange.mock.calls).toEqual([[A], [A], [A]]);
+    } finally {
+      hook.resolve();
+    }
+  });
+
+  it('a cancel then a set, back to back while the first re-arm is still reading, end armed for the new timer', async () => {
+    // The rows the tools write and the scheduler reads: one 10-minute timer to begin with.
+    rows[A] = [stored(1, 10 * MIN)];
+    store.createTimer.mockImplementation(async () => {
+      const timer = stored(3, MIN);
+      rows[A] = [...(rows[A] ?? []), timer];
+      return timer;
+    });
+    store.cancelTimers.mockImplementation(async () => {
+      const cancelled = rows[A] ?? [];
+      rows[A] = [];
+      return { cancelled, remaining: 0 };
+    });
+    store.duePending.mockResolvedValue([]);
+    let slowRead: Promise<void> | null = null;
+    store.nextPendingFireAt.mockImplementation(async () => {
+      const pending = rows[A] ?? [];
+      const at = pending.length === 0 ? null : Math.min(...pending.map((timer) => timer.firesAt));
+      if (slowRead !== null) await slowRead; // read now, answered later
+      return at;
+    });
+    const armed: { ms: number; live: boolean }[] = [];
+    const scheduler = startTimerScheduler({
+      db, onFire: vi.fn(), afterFire: vi.fn(), now: () => NOW,
+      setTimer: (_fire, ms) => { const entry = { ms, live: true }; armed.push(entry); return () => { entry.live = false; }; },
+    });
+    onTestFinished(() => { scheduler.stop(); });
+    await scheduler.reschedule();
+    store.nextPendingFireAt.mockClear();
+    const socket = connect(A, 'dev-a');
+    await sendTimersStateOnWelcome(socket as unknown as WebSocket, 'sess', A, deps);
+    const hooks: Promise<void>[] = [];
+    const tools = bindTimerTools(db, A, {
+      timeZone: 'UTC', now: () => NOW,
+      onChange: (userId) => {
+        const hook = timersChanged({ ...deps, scheduler: { reschedule: scheduler.reschedule } }, userId);
+        hooks.push(hook);
+        return hook;
+      },
+    });
+    const read = deferred();
+    slowRead = read.promise;
+    try {
+      await promptly(tools.cancelTimers({ all: true }));
+      // The cancel's re-arm has read "nothing pending" and is still waiting for the answer.
+      await vi.waitFor(() => expect(store.nextPendingFireAt).toHaveBeenCalledTimes(1));
+      slowRead = null;
+      await promptly(tools.setTimer({ durationMs: MIN }));
+    } finally {
+      read.resolve();
+      await Promise.all(hooks);
+    }
+    // One re-arm per change, in order: the stale "nothing pending" did not clear the new timer's arm.
+    expect(store.nextPendingFireAt).toHaveBeenCalledTimes(2);
+    expect(armed.filter((entry) => entry.live).map((entry) => entry.ms)).toEqual([MIN]);
+    // The device's countdown ends on the new timer alone.
+    expect(sentTimers(socket).at(-1)?.payload.timers.map((timer) => timer.id)).toEqual([row(3, 0).id]);
   });
 });

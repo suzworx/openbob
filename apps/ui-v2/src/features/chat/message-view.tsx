@@ -42,6 +42,7 @@ import {
 import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
+import { useLightbox } from '@astryxdesign/core/Lightbox';
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import { ContextMenu } from '@astryxdesign/core/ContextMenu';
 import { Spinner } from '@astryxdesign/core/Spinner';
@@ -64,6 +65,7 @@ type Segment =
   | { kind: 'text'; key: string; text: string }
   | { kind: 'tools'; key: string; calls: ChatToolCallItem[] }
   | { kind: 'reasoning'; key: string; text: string; streaming: boolean }
+  | { kind: 'files'; key: string; files: FileUIPart[] }
   | { kind: 'stub'; key: string };
 
 // The text of a message: its text parts joined, nothing else.
@@ -121,13 +123,18 @@ function SentTime({ at }: { at: number }): ReactElement {
   return <Timestamp value={new Date(at).toISOString()} format={isToday ? 'time' : 'date_time'} />;
 }
 
-// Parts stay in order; consecutive tool parts fold into one segment. Reasoning
-// and the local-stub marker get their own segments; every other part type
-// (file, source-*, step-start, other data-*) is skipped.
+// Parts stay in order; consecutive tool parts, and consecutive file parts (a
+// photo Bob posted), each fold into one segment. Reasoning and the local-stub
+// marker get their own segments; every other part type (source-*, step-start,
+// other data-*) is skipped.
 function toSegments(message: UIMessage): Segment[] {
   const segments: Segment[] = [];
   message.parts.forEach((part, index) => {
-    if (part.type === 'text') {
+    if (part.type === 'file') {
+      const previous = segments.at(-1);
+      if (previous?.kind === 'files') previous.files.push(part);
+      else segments.push({ kind: 'files', key: `${message.id}:${index}`, files: [part] });
+    } else if (part.type === 'text') {
       if (part.text.trim() === '') return;
       segments.push({ kind: 'text', key: `${message.id}:${index}`, text: part.text });
     } else if (part.type === 'reasoning') {
@@ -305,28 +312,37 @@ function fileParts(message: UIMessage): FileUIPart[] {
   return message.parts.filter((part): part is FileUIPart => part.type === 'file');
 }
 
-// What the reader attached: images as thumbnails, any other file as its name.
+// A message's files (the reader's attachments or a photo Bob posted): images as
+// thumbnails that open full size in one lightbox gallery, any other file as its name.
 function Attachments({ files }: { files: FileUIPart[] }): ReactElement {
+  const images = files.filter((file) => file.mediaType.startsWith('image/'));
+  const lightbox = useLightbox({
+    media: images.map((file) => ({ type: 'image' as const, src: file.url, alt: file.filename ?? 'Attached image' })),
+  });
   return (
-    <HStack gap={2} wrap="wrap">
-      {files.map((file, index) =>
-        file.mediaType.startsWith('image/') ? (
-          <Thumbnail
-            key={index}
-            src={file.url}
-            alt={file.filename ?? 'Attached image'}
-            label={file.filename ?? 'Attached image'}
-          />
-        ) : (
-          <Token
-            key={index}
-            size="sm"
-            label={file.filename ?? 'Attached file'}
-            icon={<Icon icon={Paperclip} size="sm" />}
-          />
-        ),
-      )}
-    </HStack>
+    <>
+      <HStack gap={2} wrap="wrap">
+        {files.map((file, index) =>
+          file.mediaType.startsWith('image/') ? (
+            <Thumbnail
+              key={index}
+              src={file.url}
+              alt={file.filename ?? 'Attached image'}
+              label={file.filename ?? 'Attached image'}
+              onClick={() => lightbox.open(images.indexOf(file))}
+            />
+          ) : (
+            <Token
+              key={index}
+              size="sm"
+              label={file.filename ?? 'Attached file'}
+              icon={<Icon icon={Paperclip} size="sm" />}
+            />
+          ),
+        )}
+      </HStack>
+      {images.length > 0 && lightbox.element}
+    </>
   );
 }
 
@@ -514,6 +530,13 @@ function renderSegment(
       );
     case 'tools':
       return <ChatToolCalls key={segment.key} calls={segment.calls} />;
+    case 'files':
+      // The same ghost bubble and thumbnails a reader's own attachments get.
+      return (
+        <ChatMessageBubble key={segment.key} variant="ghost" metadata={metadata}>
+          <Attachments files={segment.files} />
+        </ChatMessageBubble>
+      );
     case 'reasoning':
       // A part an aborted reply left "streaming" must not keep thinking, so it
       // only counts as live while the message itself is still streaming.
@@ -622,12 +645,17 @@ function assistantMenuItems(
   return replyMenuItems({ text, traceId, ...handlers });
 }
 
+// A photo Bob posted is never regenerated: a written version would bury it.
+function regenerateFor(message: UIMessage, onRegenerate?: () => void): (() => void) | undefined {
+  return fileParts(message).length > 0 ? undefined : onRegenerate;
+}
+
 function AssistantMessageView({
   message,
   isStreaming,
   busy = false,
   versions,
-  onRegenerate,
+  onRegenerate: offeredRegenerate,
   onCopyFailure,
   onCopied,
   showMoreActions = false,
@@ -643,6 +671,7 @@ function AssistantMessageView({
 }): ReactElement | null {
   const hasAvatarColumn = useAvatarColumn();
   const { isMobile } = useAppShellMobile();
+  const onRegenerate = regenerateFor(message, offeredRegenerate);
   // The selector only exists for two or more versions, and a reply that is
   // still streaming shows its live text rather than an older version.
   const shown = !isStreaming && versions && versions.texts.length > 1 ? versions : undefined;

@@ -1,0 +1,17 @@
+{
+  "about": "E-11.1-f DND clause on the Portal: with the household's found DND on (no change), an info reminder makes no nudge while urgent and baby still do; the banners show. The log is the evidence (nudge kind lines) and the three shots are the banners.",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "os_settings": true } } },
+    { "os": "go meet:skip" },
+    { "wait": 900 },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_rem_3001", "kind": "reminder", "title": "Bins out tonight", "ring": false } } },
+    { "wait": 700 },
+    { "shot": "dnd-info" },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_urg_3001", "kind": "urgent", "title": "Front door", "ring": false } } },
+    { "wait": 800 },
+    { "shot": "dnd-urgent" },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_bab_3001", "kind": "baby", "title": "Baby stirring", "ring": false } } },
+    { "wait": 800 },
+    { "shot": "dnd-baby" }
+  ]
+}

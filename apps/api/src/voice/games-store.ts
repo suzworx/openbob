@@ -14,9 +14,10 @@
  */
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
-import { bandSchema, gameIdSchema, playerSchema, type Band, type GameId, type Player, resolveTimeZone } from '@bob/ai';
+import { bandSchema, gameIdSchema, getPreset, playerSchema, type Band, type GameId, type Player, resolveTimeZone } from '@bob/ai';
 import { StoreConflictError, StoreError, withUser, type Db } from '../platform/db/db.ts';
 import { getAccountTimeZone } from '../devices/settings-store.ts';
+import { createConversation, getConversationStream } from '../conversations/store.ts';
 
 export type GameStatus = 'active' | 'paused' | 'ended';
 export type GameEndReason = 'finished' | 'stopped' | 'timeout' | 'time_limit' | 'quiet_hours';
@@ -26,7 +27,8 @@ export type GameSession = {
   userId: string;
   conversationId: string;
   deviceId: string | null;
-  game: GameId;
+  /** The reducer game; null for a reducer-less preset (plan 42.9), which presetId names. */
+  game: GameId | null;
   status: GameStatus;
   seed: number;
   players: Player[];
@@ -39,6 +41,8 @@ export type GameSession = {
   lastTurnAt: number;
   endedAt: number | null;
   endReason: GameEndReason | null;
+  /** The preset that runs this game's stream (plan 42.8); null for a classic game. */
+  presetId: string | null;
 };
 
 /** A write lost the optimistic-lock race, or the game is no longer open. */
@@ -62,7 +66,7 @@ const COLUMNS = `id, user_id AS "userId", conversation_id AS "conversationId", d
   floor(extract(epoch from started_at) * 1000)::bigint AS "startedAt",
   floor(extract(epoch from last_turn_at) * 1000)::bigint AS "lastTurnAt",
   floor(extract(epoch from ended_at) * 1000)::bigint AS "endedAt",
-  end_reason AS "endReason"`;
+  end_reason AS "endReason", preset_id AS "presetId"`;
 
 type SessionRow = Record<keyof GameSession, unknown>;
 
@@ -77,7 +81,7 @@ function toSession(row: SessionRow): GameSession {
     userId: String(row.userId),
     conversationId: String(row.conversationId),
     deviceId: row.deviceId === null ? null : String(row.deviceId),
-    game: gameIdSchema.parse(row.game),
+    game: row.game === null ? null : gameIdSchema.parse(row.game),
     status: String(row.status) as GameStatus,
     seed: Number(row.seed),
     players: z.array(playerSchema).parse(json(row.players)),
@@ -89,6 +93,7 @@ function toSession(row: SessionRow): GameSession {
     lastTurnAt: Number(row.lastTurnAt),
     endedAt: row.endedAt === null ? null : Number(row.endedAt),
     endReason: row.endReason === null ? null : (String(row.endReason) as GameEndReason),
+    presetId: row.presetId === null ? null : String(row.presetId),
   };
 }
 
@@ -120,11 +125,12 @@ async function applyLifecycle(tx: Db, userId: string, session: GameSession, now:
 const createInputSchema = z.object({
   conversationId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
   deviceId: z.string().uuid().nullable().optional(),
-  game: gameIdSchema,
+  game: gameIdSchema.nullable(),
   players: z.array(playerSchema).max(GAME_MAX_PLAYERS),
   seed: z.number().int().min(0).max(2 ** 31 - 1).optional(),
   state: z.unknown(),
-}).strict();
+  presetId: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/).nullable().optional(),
+}).strict().refine((input) => input.game !== null || input.presetId != null, 'a game or a preset');
 
 type CreateGameInput = z.input<typeof createInputSchema>;
 
@@ -146,18 +152,18 @@ export async function createGameSession(
 ): Promise<GameSession> {
   const parsed = createInputSchema.safeParse(input);
   if (!parsed.success) throw new StoreError('invalid game session');
-  const { conversationId, deviceId, game, players, state } = parsed.data;
+  const { conversationId, deviceId, game, players, state, presetId } = parsed.data;
   const seed = parsed.data.seed ?? randomInt(0, 2 ** 31 - 1);
   return withUser(db, userId, async (tx) => {
     const existing = await openGame(tx, userId, conversationId, now);
     if (existing) throw new GameConflictError(existing.id);
     const rows = await tx.query<SessionRow>(
       `INSERT INTO bob.game_sessions
-         (user_id, conversation_id, device_id, game, seed, players, scores, state, started_at, last_turn_at)
-       VALUES ($1, $2, $3, $4, $5, $6::text::jsonb, $7::text::jsonb, $8::text::jsonb, to_timestamp($9 / 1000.0), to_timestamp($9 / 1000.0))
+         (user_id, conversation_id, device_id, game, seed, players, scores, state, started_at, last_turn_at, preset_id)
+       VALUES ($1, $2, $3, $4, $5, $6::text::jsonb, $7::text::jsonb, $8::text::jsonb, to_timestamp($9 / 1000.0), to_timestamp($9 / 1000.0), $10)
        RETURNING ${COLUMNS}`,
       [userId, conversationId, deviceId ?? null, game, seed, JSON.stringify(players),
-        JSON.stringify(players.map(() => 0)), JSON.stringify(state ?? {}), now],
+        JSON.stringify(players.map(() => 0)), JSON.stringify(state ?? {}), now, presetId ?? null],
     ).catch((error: unknown) => {
       if ((error as { code?: unknown }).code === '23505') throw new GameConflictError(null);
       throw error;
@@ -167,11 +173,55 @@ export async function createGameSession(
   });
 }
 
+type PresetStartInput = Omit<CreateGameInput, 'conversationId' | 'presetId'> & {
+  parentConversationId: string; presetId: string; title: string;
+};
+
+/**
+ * Starts a preset's game in its own stream (plan 42.8): a new child
+ * conversation of `parentConversationId` with `presetId`, and the session in
+ * it. The input is checked before the child exists, so a bad one leaves no
+ * orphan (StoreError). Null when the parent is not the caller's own private
+ * conversation (a shared space's, or another account's): the caller plays in place.
+ */
+export async function startPresetSession(
+  db: Db, userId: string, input: PresetStartInput, now: number = Date.now(),
+): Promise<{ session: GameSession; childConversationId: string } | null> {
+  const { parentConversationId, presetId, title, ...game } = input;
+  if (!createInputSchema.safeParse({ ...game, conversationId: parentConversationId, presetId }).success) {
+    throw new StoreError('invalid game session');
+  }
+  if (await getConversationStream(db, userId, parentConversationId) === null) return null;
+  const child = await createConversation(db, userId, title, { parentConversationId, presetId });
+  const session = await createGameSession(db, userId, { ...game, conversationId: child.id, presetId }, now);
+  return { session, childConversationId: child.id };
+}
+
+/** The conversation a preset's stream returns to (its parent), or null for any other conversation. */
+export async function streamParent(db: Db, userId: string, conversationId: string): Promise<string | null> {
+  const stream = await getConversationStream(db, userId, conversationId);
+  return stream?.presetId == null ? null : stream.parentConversationId;
+}
+
 /** The conversation's active or paused game after the lazy lifecycle, or null. */
 export async function currentGame(
   db: Db, userId: string, conversationId: string, now: number = Date.now(),
 ): Promise<GameSession | null> {
   return withUser(db, userId, (tx) => openGame(tx, userId, conversationId, now));
+}
+
+/** Whether the conversation, or a game stream under it, holds an ended game (I-42.2-fix10); one indexed lookup. */
+export async function hasEndedGame(db: Db, userId: string, conversationId: string): Promise<boolean> {
+  return withUser(db, userId, async (tx) => {
+    const rows = await tx.query(
+      `SELECT 1 FROM bob.game_sessions g
+       WHERE g.user_id = $1 AND g.status = 'ended' AND (g.conversation_id = $2 OR g.conversation_id IN (
+         SELECT c.id FROM bob.conversations c WHERE c.user_id = $1 AND c.parent_conversation_id = $2))
+       LIMIT 1`,
+      [userId, conversationId],
+    );
+    return rows.length > 0;
+  });
 }
 
 /** One session by id, lifecycle applied (an ended one too); null when not the caller's. */
@@ -242,6 +292,9 @@ async function write(db: Db, userId: string, sql: string, params: unknown[]): Pr
   return rows[0] ? { ok: true, session: toSession(rows[0]) } : { ok: false, reason: 'stale' };
 }
 
+/** A preset id (today's game ids are their own preset ids) that the registry knows: the allow list's app check. */
+const allowedIdSchema = z.string().refine((id) => getPreset(id) !== undefined || gameIdSchema.safeParse(id).success, 'unknown game');
+
 const clockSchema = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/);
 
 /** Parental settings. Only the web settings route writes them, never a tool. */
@@ -249,20 +302,22 @@ export const gameSettingsSchema = z.object({
   enabled: z.boolean(),
   kidsMode: z.boolean(),
   maxBand: bandSchema,
-  allowedGames: z.array(gameIdSchema),
+  /** Preset ids (plan 42.9); the DB checks only their shape, the registry their existence. */
+  allowedGames: z.array(allowedIdSchema),
   dailyLimitMinutes: z.number().int().min(1).max(600),
   quietHours: z.object({ start: clockSchema, end: clockSchema }).strict().nullable(),
 }).strict();
 
 export type GameSettings = z.infer<typeof gameSettingsSchema>;
-const gameSettingsPatchSchema = gameSettingsSchema.partial();
+/** The settings route's PATCH body: any subset of the settings, no other key. */
+export const gameSettingsPatchSchema = gameSettingsSchema.partial().strict();
 type GameSettingsPatch = z.infer<typeof gameSettingsPatchSchema>;
 
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
   enabled: true,
   kidsMode: true,
   maxBand: 'kid' satisfies Band,
-  allowedGames: [...gameIdSchema.options],
+  allowedGames: [...gameIdSchema.options, 'slideshow', 'stories', 'pictionary'],
   dailyLimitMinutes: 45,
   quietHours: null,
 };
@@ -281,7 +336,8 @@ function toSettings(row: SettingsRow): GameSettings {
     enabled: row.enabled === true,
     kidsMode: row.kidsMode === true,
     maxBand: row.maxBand,
-    allowedGames: row.allowedGames,
+    // A saved id whose preset was removed is dropped on read, so the rest of the settings survive.
+    allowedGames: (Array.isArray(row.allowedGames) ? row.allowedGames : []).filter((id) => allowedIdSchema.safeParse(id).success),
     dailyLimitMinutes: Number(row.dailyLimitMinutes),
     quietHours: row.quietStart === null ? null : { start: row.quietStart, end: row.quietEnd },
   });
@@ -299,7 +355,7 @@ export async function getGameSettings(db: Db, userId: string): Promise<GameSetti
 
 /** Merges `patch` over the current settings (or the defaults) and saves the row. */
 export async function upsertGameSettings(db: Db, userId: string, patch: GameSettingsPatch): Promise<GameSettings> {
-  const parsed = gameSettingsPatchSchema.strict().safeParse(patch);
+  const parsed = gameSettingsPatchSchema.safeParse(patch);
   if (!parsed.success) throw new StoreError('invalid game settings');
   const next: GameSettings = { ...(await getGameSettings(db, userId)), ...parsed.data };
   next.allowedGames = [...new Set(next.allowedGames)];

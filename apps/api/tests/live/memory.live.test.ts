@@ -119,7 +119,9 @@ describe.skipIf(!liveRun)('live memory: one current copy of every fact, through 
     await webTurn(store, userId, 'Remember that my gym is on Elm Street.');
     const stored = mentioning(await currentRows(store, userId), 'elm').map((row) => row.id);
     expect(stored.length, 'the fact was stored').toBeGreaterThan(0);
-    await webTurn(store, userId, 'Forget that my gym is on Elm Street.');
+    // D-24.2-d (O22): forget asks first; the yes in the same conversation deletes.
+    const conversation = await webTurn(store, userId, 'Forget that my gym is on Elm Street.');
+    await webTurn(store, userId, 'Yes, forget it.', conversation);
     expect(since().some((e) => e.event === 'v2.memory_forgotten'), 'v2.memory_forgotten').toBe(true);
     expect(mentioning(await currentRows(store, userId), 'elm'), 'rows about Elm Street after forget').toHaveLength(0);
     await webTurn(store, userId, 'Where is my gym?');

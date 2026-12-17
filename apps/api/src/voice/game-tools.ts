@@ -11,18 +11,22 @@
  */
 import { randomInt } from 'node:crypto';
 import type { PrepareStepFunction, StopCondition, Tool, ToolSet } from 'ai';
-import { type GameCallbacks, type GameId, type GameSnapshot, type Player, kidSafeText, createEngineTools, GameRefusedError, GameStaleError, guardOffScript, offScriptGameReply, type EngineCallbacks, type EngineRefusal, type OpenGame, allowedGames, getGame, registeredGames, resolveTimeZone } from '@bob/ai';
+import { type GameCallbacks, type GameId, type GameSnapshot, type Player, kidSafeText, createEngineTools, GameRefusedError, GameStaleError, guardOffScript, offScriptGameReply, type EngineCallbacks, type EngineRefusal, type OpenGame, allowedGames, allowedPresets, createGameStateTool, gameEndedNote, lowerBand, type Band, type GameStateCallbacks, getGame, getPreset, presetIds, presetStopWhen, registeredGames, resolveTimeZone } from '@bob/ai';
 import type { Db } from '../platform/db/db.ts';
+import { moduleJournal } from '../platform/logger.ts';
+import { GamePayloadSchema, type GamePayload } from './protocol.ts';
 import {
   addGameUsage, commitGame, createGameSession, currentGame, endGame, GameConflictError, gameUsageToday,
-  getGameSettings, pauseGame, resumeGame, type GameSession, type GameSettings,
+  getGameSettings, hasEndedGame, pauseGame, resumeGame, startPresetSession, streamParent, type GameSession, type GameSettings,
 } from './games-store.ts';
+
+const journal = moduleJournal('voice');
 
 /** The other tools an ACTIVE game keeps. */
 export const ACTIVE_GAME_KEEP: readonly string[] = ['currentDateTime', 'set_volume'];
 const NO_GAME_TOOLS: readonly string[] = ['start_game', 'list_games'];
 const PAUSED_GAME_TOOLS: readonly string[] = ['start_game', 'list_games', 'resume_game', 'stop_game'];
-/** The engine controls a play turn's first model call may use beside the game's own moves. */
+/** The engine controls a play turn's first model call may use beside the game's own moves; CONTROLS_LINE names them. */
 const PLAY_CONTROLS: readonly string[] = ['pause_game', 'stop_game', 'game_status'];
 
 /** Gaps between game turns longer than this are not played time. */
@@ -50,10 +54,73 @@ export interface GameTurnState {
   previewedSay: string | null;
   /** Runs one of the active game's tools with no input and returns its say; null when none or it failed. */
   run: ((name: string) => Promise<string | null>) | null;
+  /** Where the box goes after this turn (plan 42.8): a preset's new child conversation, or the parent its stream
+   *  returns to once its game ended (stop_game or the timeout). Null: stay. */
+  switchTo: string | null;
+  /** The session start_game or play_again opened in this turn, or null (I-42.2-fix3: the lazy game_state's session). */
+  started: GameSession | null;
+  /** A tool closedOnceGameOpens would close that the game opened in this turn keeps instead (a reducer-less preset's
+   *  own tools, show_picture guarded); null: closed. */
+  reopen: ((name: string, tool: Tool) => Tool | null) | null;
+  /** The start_game or play_again running in this turn, settled or not (I-42.2-fix8: a set_word in the same step as
+   *  start_game ran first and was refused); null: none started. */
+  starting: Promise<unknown> | null;
 }
 
 export function newGameTurnState(): GameTurnState {
-  return { gameTurn: false, kids: false, lastSay: null, says: [], cues: [], advance: null, preview: {}, previewedSay: null, run: null };
+  return { gameTurn: false, kids: false, lastSay: null, says: [], cues: [], advance: null, preview: {}, previewedSay: null, run: null, switchTo: null, started: null, reopen: null, starting: null };
+}
+
+/**
+ * The session row as the box's `game` payload (E-9.1-e4), or null when it must not be sent: the row names no game at
+ * all, or it would not satisfy the wire bounds. The wire has its own status words (the row's `active` goes out as
+ * `playing`, never as `active`), the scores and the turn position are the row's own (`turn_index` is null once the
+ * game is over -- there is no turn left to name), and the id is `game ?? preset_id`, because a reducer-less preset
+ * stores its id in `preset_id`.
+ */
+function gamePayloadOf(session: GameSession): GamePayload | null {
+  const game = session.game ?? session.presetId;
+  if (game === null) return null;
+  const parsed = GamePayloadSchema.safeParse({
+    status: session.status === 'active' ? 'playing' : session.status,
+    scores: session.scores,
+    turn_index: session.status === 'ended' ? null : session.turnIndex,
+    game,
+  });
+  return parsed.success ? parsed.data : null;
+}
+
+/** Pushes the row through the turn's bound `game` push (a device turn only; absent on the web), unless it names no
+ *  game. The caller owns the cap check and the unchanged-payload dedup (`DeviceSessions.sendGame`). */
+function pushGameState(opts: GameScopeOptions, session: GameSession, force = false): void {
+  const payload = gamePayloadOf(session);
+  if (payload !== null) opts.pushGame?.(payload, force);
+}
+
+/**
+ * `game_status` is a read, so no commit follows it -- yet it is exactly the moment the person asked for the score, so
+ * the box gets the row then too (E-9.1-e4), pushed with `force` so an unchanged scoreboard is still drawn. The row is
+ * read back once, only after the tool returned; the tool keeps its exact shape (spread), and without a `pushGame` (the
+ * web turn) the engine is returned untouched.
+ */
+function withGameStatusPush(
+  engine: Record<string, Tool>, db: Db, userId: string, opts: GameScopeOptions,
+): Record<string, Tool> {
+  const status = engine.game_status;
+  if (opts.pushGame === undefined || status?.execute === undefined) return engine;
+  const execute = status.execute as (input: unknown, options: unknown) => Promise<unknown>;
+  return {
+    ...engine,
+    game_status: {
+      ...status,
+      execute: async (input: unknown, options: unknown): Promise<unknown> => {
+        const result = await execute(input, options);
+        const row = await currentGame(db, userId, opts.conversationId, (opts.now ?? Date.now)()).catch(() => null);
+        if (row !== null) pushGameState(opts, row, true);
+        return result;
+      },
+    } as Tool,
+  };
 }
 
 function hasKids(players: readonly Pick<Player, 'band'>[]): boolean {
@@ -86,7 +153,7 @@ function inQuietHours(quiet: GameSettings['quietHours'], timeZone: string, at: n
 
 /** One server check: games off, quiet hours, then the daily limit (kids mode only). */
 async function gameRefusal(
-  db: Db, userId: string, settings: GameSettings, timeZone: string, now: number, game?: GameId,
+  db: Db, userId: string, settings: GameSettings, timeZone: string, now: number, game?: string,
 ): Promise<EngineRefusal | null> {
   if (!settings.enabled) return 'not_allowed';
   if (game !== undefined && !settings.allowedGames.includes(game)) return 'not_allowed';
@@ -97,9 +164,10 @@ async function gameRefusal(
 }
 
 /** The last finished game per conversation, in memory for play_again only; never stored. */
-const recentlyEnded = new Map<string, { game: GameId; players: Player[]; at: number }>();
+/** `game` is a game id or a preset id: play_again starts it again the way start_game would. */
+const recentlyEnded = new Map<string, { game: string; players: Player[]; at: number }>();
 
-export function rememberEnded(userId: string, conversationId: string, game: GameId, players: Player[], at: number): void {
+export function rememberEnded(userId: string, conversationId: string, game: string, players: Player[], at: number): void {
   // Nothing outlives play_again's window: stale entries (and their player names) go on every write.
   for (const [key, ended] of recentlyEnded) if (at - ended.at > PLAY_AGAIN_WINDOW_MS) recentlyEnded.delete(key);
   recentlyEnded.set(`${userId}:${conversationId}`, { game, players, at });
@@ -111,7 +179,7 @@ export function rememberedEndedCount(): number {
 }
 
 /** Takes (and forgets) the game that ended moments ago in this conversation. */
-export function takeEnded(userId: string, conversationId: string, now: number): { game: GameId; players: Player[] } | null {
+export function takeEnded(userId: string, conversationId: string, now: number): { game: string; players: Player[] } | null {
   const key = `${userId}:${conversationId}`;
   const ended = recentlyEnded.get(key);
   recentlyEnded.delete(key);
@@ -145,12 +213,17 @@ function oneMovePerTurn(tools: Record<string, Tool>): Record<string, Tool> {
 }
 
 /** Wraps tools so every result's `say` lands in the turn state. */
+/** The tools that open a game in this turn: a lazy game_state waits for them. */
+const STARTERS: ReadonlySet<string> = new Set(['start_game', 'play_again']);
+
 function observeTools(tools: Record<string, Tool>, turn: GameTurnState): Record<string, Tool> {
   return Object.fromEntries(Object.entries(tools).map(([name, entry]) => {
     const execute = entry.execute;
     if (execute === undefined) return [name, entry];
     const observed = async (input: unknown, options: unknown): Promise<unknown> => {
-      const output: unknown = await (execute as (i: unknown, o: unknown) => Promise<unknown>)(input, options);
+      const running = (execute as (i: unknown, o: unknown) => Promise<unknown>)(input, options);
+      if (STARTERS.has(name)) turn.starting = running.catch(() => undefined);
+      const output: unknown = await running;
       const say = (output as { say?: unknown } | null)?.say;
       if (typeof say === 'string') {
         turn.lastSay = say;
@@ -236,6 +309,15 @@ interface GameScopeOptions {
   now?: () => number;
   /** Seed source for new games (tests pin it). */
   seed?: () => number;
+  /** The `game` push (E-9.1-e4): the session row as the box's payload, after a write that moved the scoreboard and
+   *  after `game_status` asked for it (`force`, which goes out even when the payload is unchanged). Bound on a device
+   *  turn only; absent on the web, where nothing is sent. The caller owns the cap check and the send. */
+  pushGame?: (payload: GamePayload, force: boolean) => void;
+  /** A Games tile's game (turn_start.game): the turn's first model call is start_game, with this game. */
+  start?: string;
+  /** A game with a preset starts in its own child conversation (plan 42.8); the device turn moves the box along
+   *  turn.switchTo. Off (web), every game plays in this conversation as before. */
+  streams?: boolean;
 }
 
 export interface GameScope {
@@ -252,22 +334,78 @@ export interface GameScope {
    * no say, so the model keeps a step to recover and the turn is never silent.
    * `prepareStep` makes the first model call call a move or a control: a reply
    * in words alone would be the model judging a guess or giving a command itself.
+   * The context names the controls first, so stopping is never taken for a move.
+   * A reducer-less preset's turn (plan 42.2) has its round note as `context`, presetStopWhen and no `prepareStep`.
+   * A no-game turn that can open Pictionary has a null `context` and only the step forced after start_game (fix5).
    */
-  oneStep?: { context: string; stopWhen: StopCondition<ToolSet>; prepareStep: PrepareStepFunction<ToolSet> };
+  oneStep?: { context: string | null;stopWhen: StopCondition<ToolSet>; prepareStep?: PrepareStepFunction<ToolSet> };
+  /** An active game's preset instructions (plan 42.7), for the per-turn context next to the personality; or, the turn
+   *  a reducer-less preset ended on quiet hours or the time limit, the one line that says so (gameEndedNote). */
+  presetInstructions?: string;
+  /** A stream's short parent summary (plan 42.8): the players' first names and age bands, nothing else. */
+  parentSummary?: string;
+  /** A reducer-less preset's tools (plan 42.9): of the normal tools, keepForActiveGame keeps exactly these too. */
+  presetTools?: readonly string[];
+  /** Pictionary's word in play (plan 42.2), or null: keepForActiveGame refuses a show_picture clue that names it. It
+   *  may wait for a game_state call running in the same step, so a set_word beside a clue is seen. */
+  secret?: () => string | null | Promise<string | null>;
+  /** An active preset's verdict on the committed transcript (I-42.2-a6, Pictionary): commits it and returns the line
+   *  for this turn's context, or null when nothing is in play. Called once per real turn before the model runs, never
+   *  from speculative prep. */
+  judge?: (transcript: string, signal?: AbortSignal) => Promise<string | null>;
+  /** Counts a clue picture that is on screen in the preset's state (I-42.2-a9): keepForActiveGame calls it after a
+   *  show_picture purpose clue succeeds. Never rejects. */
+  clueShown?: () => Promise<void>;
+  /** Tools registered for the turn but not offered to the model in its next step (I-42.2-fix3): a no-game turn's lazy
+   *  game_state, until start_game opens a preset that plays with it. */
+  hiddenTools?: () => readonly string[];
+}
+
+/** The first word of a name, punctuation stripped: "Maya-Rose Smith!" reads "Maya-Rose". */
+function firstName(name: string): string {
+  const [first = ''] = name.trim().split(/\s+/);
+  return first.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+}
+
+/** Who Bob is playing with, for a stream's per-turn context: first names and bands only. */
+function parentSummary(players: readonly Player[]): string {
+  const who = players.map((player) => `${firstName(player.name)} (${player.band})`).join(', ');
+  return `[Family] This game has its own chat. You are playing with: ${who || 'the family'}.`;
 }
 
 function openGameOf(session: GameSession): OpenGame {
-  const { game, seed, players, turnIndex, scores, state, version } = session;
-  return { game, status: session.status === 'paused' ? 'paused' : 'active', seed, players, turnIndex, scores, state, version };
+  const { game, presetId, seed, players, turnIndex, scores, state, version } = session;
+  return { game, presetId, status: session.status === 'paused' ? 'paused' : 'active', seed, players, turnIndex, scores, state, version };
 }
 
 function pick(tools: Record<string, Tool>, names: readonly string[]): Record<string, Tool> {
   return Object.fromEntries(names.filter((name) => tools[name] !== undefined).map((name) => [name, tools[name]!]));
 }
 
-/** Of the normal tools, an active game keeps only ACTIVE_GAME_KEEP. */
-export function keepForActiveGame(tools: Record<string, Tool>): Record<string, Tool> {
-  return pick(tools, ACTIVE_GAME_KEEP);
+/** Of the normal tools, an active game keeps only ACTIVE_GAME_KEEP, plus a reducer-less preset's own tools (plan 42.9). */
+export function keepForActiveGame(tools: Record<string, Tool>, game?: Pick<GameScope, 'presetTools' | 'secret' | 'clueShown'> | null): Record<string, Tool> {
+  const kept = pick(tools, [...ACTIVE_GAME_KEEP, ...(game?.presetTools ?? [])]);
+  const secret = game?.secret;
+  const show = kept.show_picture?.execute as ((input: { query: string; purpose: string }, options: unknown) => Promise<unknown>) | undefined;
+  if (secret === undefined || show === undefined) return kept;
+  const clueShown = game?.clueShown;
+  const guarded = async (input: { query: string; purpose: string }, options: unknown): Promise<unknown> => {
+    if (namesWord(input.query, await secret())) return { ok: false, reason: 'That picture names the word: show something that hints at it instead.' };
+    const out = await show(input, options);
+    // A clue counts when its picture is on screen (I-42.2-a9), never when it was only asked for.
+    if (input.purpose === 'clue' && (out as { ok?: unknown } | null)?.ok === true) await clueShown?.();
+    return out;
+  };
+  return { ...kept, show_picture: { ...kept.show_picture, execute: guarded } as Tool };
+}
+
+/** Whether `text` names `word`, any case, while it is in play: also as a simple plural ("boats") or inside a compound
+ *  ("sailboat", "rain bow"). Both sides are compared with spaces and punctuation removed, so a near miss refuses a
+ *  picture rather than show the word on screen. */
+export function namesWord(text: string, word: string | null): boolean {
+  const squash = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const target = word === null ? '' : squash(word);
+  return target !== '' && squash(text).includes(target);
 }
 
 /** A tool's answer once a game opened in this turn. */
@@ -285,9 +423,11 @@ export function closedOnceGameOpens(
     const execute = entry.execute;
     if (execute === undefined || open.has(name)) return [name, entry];
     gatedAny = true;
-    const gated = async (input: unknown, options: unknown): Promise<unknown> => (
-      turn.gameTurn ? CLOSED_IN_GAME : (execute as (i: unknown, o: unknown) => Promise<unknown>)(input, options)
-    );
+    const gated = async (input: unknown, options: unknown): Promise<unknown> => {
+      if (!turn.gameTurn) return (execute as (i: unknown, o: unknown) => Promise<unknown>)(input, options);
+      const kept = turn.reopen?.(name, entry)?.execute as ((i: unknown, o: unknown) => Promise<unknown>) | undefined;
+      return kept === undefined ? CLOSED_IN_GAME : kept(input, options);
+    };
     return [name, { ...entry, execute: gated } as Tool];
   }));
   // Nothing to close: the caller's own object, unchanged.
@@ -305,10 +445,37 @@ async function recordUsage(db: Db, userId: string, lastTurnAt: number, now: numb
 function openedHere(turn: GameTurnState, session: Pick<GameSession, 'game' | 'players'>): void {
   turn.gameTurn = true;
   turn.kids = hasKids(session.players);
-  turn.cues = getGame(session.game)?.cues ?? [];
+  turn.cues = session.game === null ? [] : getGame(session.game)?.cues ?? [];
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type NewSession = { deviceId: string | null; game: GameId | null; presetId?: string; players: Player[]; seed: number; state: unknown };
+
+/** start_game's row: in this conversation, or with streams on a preset's game in a new child of it (plan 42.8). */
+async function createSession(
+  db: Db, userId: string, opts: GameScopeOptions, turn: GameTurnState, input: NewSession, at: number,
+): Promise<GameSession> {
+  const preset = opts.streams === true ? getPreset(input.presetId ?? input.game ?? '') : undefined;
+  if (preset === undefined) return createGameSession(db, userId, { conversationId: opts.conversationId, ...input }, at);
+  // A stream that just ended (stopped or timed out) hands its parent on: a new stream is never a grandchild.
+  const parentConversationId = turn.switchTo ?? opts.conversationId;
+  const started = await startPresetSession(db, userId, { parentConversationId, title: preset.title, ...input, presetId: preset.id }, at);
+  // A shared space's conversation has no streams: the game plays in place, as a classic one.
+  if (started === null) return createGameSession(db, userId, { conversationId: opts.conversationId, ...input }, at);
+  turn.switchTo = started.childConversationId;
+  return started.session;
+}
+
+/** Remembers an ended game for play_again; a stream's game is remembered under its parent too, where the box goes back. */
+async function rememberStreamEnd(db: Db, userId: string, opts: GameScopeOptions, turn: GameTurnState, ending: GameSession, at: number): Promise<void> {
+  // play_again replays it by its preset id when it has one (a reducer-less preset has nothing else), else its game.
+  const replay = ending.presetId ?? ending.game;
+  if (replay !== null) rememberEnded(userId, opts.conversationId, replay, ending.players, at);
+  if (ending.presetId === null) return;
+  turn.switchTo = await streamParent(db, userId, ending.conversationId);
+  if (turn.switchTo !== null && replay !== null) rememberEnded(userId, turn.switchTo, replay, ending.players, at);
+}
 
 function bindEngine(db: Db, userId: string, opts: GameScopeOptions, turn: GameTurnState): EngineCallbacks {
   const now = opts.now ?? Date.now;
@@ -323,11 +490,14 @@ function bindEngine(db: Db, userId: string, opts: GameScopeOptions, turn: GameTu
       return { allowedGames: settings.enabled ? settings.allowedGames : [], maxBand: settings.maxBand };
     },
     refusal: async () => gameRefusal(db, userId, await getGameSettings(db, userId), opts.timeZone, now()),
-    create: async ({ game, players, seed, state }) => {
+    create: async ({ game, presetId, players, seed, state }) => {
       try {
         const deviceId = opts.deviceId !== null && UUID.test(opts.deviceId) ? opts.deviceId : null;
-        known = await createGameSession(db, userId, { conversationId: opts.conversationId, deviceId, game, players, seed, state }, now());
+        const preset = presetId === undefined ? {} : { presetId };
+        known = await createSession(db, userId, opts, turn, { deviceId, game, ...preset, players, seed, state }, now());
+        turn.started = known;
         openedHere(turn, known);
+        pushGameState(opts, known);
         return openGameOf(known);
       } catch (error) {
         if (error instanceof GameConflictError) return 'conflict';
@@ -336,12 +506,15 @@ function bindEngine(db: Db, userId: string, opts: GameScopeOptions, turn: GameTu
     },
     pause: async (version) => {
       const write = known === null ? null : await pauseGame(db, userId, known.id, version);
-      return write?.ok === true ? openGameOf(write.session) : 'stale';
+      if (write?.ok !== true) return 'stale';
+      pushGameState(opts, write.session);
+      return openGameOf(write.session);
     },
     resume: async (version) => {
       const write = known === null ? null : await resumeGame(db, userId, known.id, version, now());
       if (write?.ok !== true) return 'stale';
       openedHere(turn, write.session);
+      pushGameState(opts, write.session);
       return openGameOf(write.session);
     },
     end: async (version) => {
@@ -351,46 +524,184 @@ function bindEngine(db: Db, userId: string, opts: GameScopeOptions, turn: GameTu
       const write = await endGame(db, userId, ending.id, version, 'stopped', at);
       if (!write.ok) return 'stale';
       if (ending.status === 'active') await recordUsage(db, userId, ending.lastTurnAt, at, opts.timeZone);
-      rememberEnded(userId, opts.conversationId, ending.game, ending.players, at);
       openedHere(turn, ending);
+      // The ended row goes out before the parent lookup: the box draws the final score even if that read fails.
+      pushGameState(opts, write.session);
+      await rememberStreamEnd(db, userId, opts, turn, ending, at);
       return 'ok';
     },
     lastEnded: async () => takeEnded(userId, opts.conversationId, now()),
     newSeed: opts.seed ?? ((): number => randomInt(0, 2 ** 31 - 1)),
+    preset: getPreset,
+    presetIds,
   };
 }
 
 /** The running game's callbacks: every read re-checks the refusals and ends the game on one. */
-function bindGame(db: Db, userId: string, opts: GameScopeOptions, session: GameSession): GameCallbacks<unknown> {
+function bindGame(
+  db: Db, userId: string, opts: GameScopeOptions, session: GameSession & { game: GameId }, turn: GameTurnState,
+): GameCallbacks<unknown> {
   const now = opts.now ?? Date.now;
   let known = session;
-  const snapshot = (s: GameSession): GameSnapshot<unknown> => {
+  const snapshot = (s: GameSession & { game: GameId }): GameSnapshot<unknown> => {
     const { game, seed, players, turnIndex, scores, state, version } = s;
     return { game, seed, players, turnIndex, scores, state, version };
   };
   return {
     current: async () => {
       const current = await currentGame(db, userId, opts.conversationId, now());
-      if (current === null || current.id !== known.id || current.status !== 'active') return null;
-      known = current;
-      const refused = await gameRefusal(db, userId, await getGameSettings(db, userId), opts.timeZone, now(), current.game);
+      if (current === null || current.id !== known.id || current.status !== 'active' || current.game === null) return null;
+      known = { ...current, game: current.game };
+      const refused = await gameRefusal(db, userId, await getGameSettings(db, userId), opts.timeZone, now(), current.presetId ?? current.game ?? undefined);
       if (refused !== null) {
         await endGame(db, userId, current.id, current.version, refused === 'not_allowed' ? 'stopped' : refused, now());
         throw new GameRefusedError(refused);
       }
-      return snapshot(current);
+      return snapshot(known);
     },
     commit: async (next) => {
       const at = now();
       const write = await commitGame(db, userId, known.id, next, at);
       if (!write.ok) throw new GameStaleError();
       await recordUsage(db, userId, known.lastTurnAt, at, opts.timeZone);
-      if (next.ended === true) rememberEnded(userId, opts.conversationId, known.game, known.players, at);
-      known = write.session;
+      // The ended RETURNING row has players: [], so the pre-write row is what play_again remembers. The push goes
+      // first: a failed parent-conversation read must not keep the final score off the box (E-9.1-e4).
+      const ending = known;
+      known = { ...write.session, game: known.game };
+      pushGameState(opts, known);
+      if (next.ended === true) await rememberStreamEnd(db, userId, opts, turn, ending, at);
       return snapshot(known);
     },
     speaker: () => null,
   };
+}
+
+/** A no-game turn's line when the chat holds an ended game (I-42.2-fix10, prod haiku: "let's play Pictionary" in a
+ *  thread with old rounds called no tool and reused an old hint): the state, not the thread, says what runs. */
+export const NO_GAME_RUNNING = '[Games] No game is running right now: earlier games in this chat are over. To play, call start_game.';
+
+/** No open game: start_game and list_games (play_again right after an end), or nothing when no game is playable. */
+async function noGameScope(
+  db: Db, userId: string, opts: GameScopeOptions, engine: Record<string, Tool>, turn: GameTurnState,
+): Promise<GameScope> {
+  // A stream whose game ended (the 24 h timeout, or stopped) sends the box back to its parent.
+  if (opts.streams === true) turn.switchTo = await streamParent(db, userId, opts.conversationId);
+  // With nothing this account could play (no game or preset registered,
+  // games off, or none allowed that fits its bands) no game tool is offered,
+  // so the turn's tool set stays exactly what it is without games. An allowed
+  // reducer-less preset (slideshow, stories) is playable too (plan 42.9).
+  if (registeredGames().length === 0 && presetIds().length === 0) return { mode: 'none', tools: {}, turn };
+  // Read beside the settings; a failed read adds no line.
+  const endedBefore = hasEndedGame(db, userId, opts.conversationId).catch(() => false);
+  const settings = await getGameSettings(db, userId);
+  if (!settings.enabled) return { mode: 'none', tools: {}, turn };
+  const playable = allowedGames(settings).length > 0 || allowedPresets(settings, presetIds().map(getPreset)).length > 0;
+  if (!playable) return { mode: 'none', tools: {}, turn };
+  // play_again only right after the end: offered while the last game's players are still remembered.
+  const ended = recentlyEnded.get(`${userId}:${opts.conversationId}`);
+  const justEnded = ended !== undefined && (opts.now ?? Date.now)() - ended.at <= PLAY_AGAIN_WINDOW_MS;
+  const names = justEnded ? [...NO_GAME_TOOLS, 'play_again'] : NO_GAME_TOOLS;
+  const presets = allowedPresets(settings, presetIds().map(getPreset));
+  const lazy = presets.some((preset) => preset.tools.includes('game_state')) ? lazyPresetState(db, userId, opts, turn) : undefined;
+  const tools = { ...observeTools(pick(engine, names), turn), ...lazy?.tools };
+  const hidden = lazy === undefined ? {} : { hiddenTools: lazy.hiddenTools, secret: lazy.secret };
+  const over = await endedBefore ? { presetInstructions: NO_GAME_RUNNING } : {};
+  const scope = tileStart({ mode: 'none', tools, turn, ...hidden, ...over }, opts.start, null, engine);
+  if (lazy === undefined) return scope;
+  const prepareStep = setsTheWordNext(turn, scope.oneStep?.prepareStep);
+  // A spoken "let's play Pictionary": no context and no early stop, only the forced step after start_game.
+  if (scope.oneStep === undefined) return { ...scope, oneStep: { context: null, stopWhen: () => false, prepareStep } };
+  // A tile that opened a game_state preset (Pictionary) runs on after start_game until the word step and the first clue
+  // ran, so both land in this turn; a reducer game's tile still ends on start_game's line.
+  const ends = scope.oneStep.stopWhen;
+  const stopWhen: StopCondition<ToolSet> = async (options) => (
+    await ends(options) && (startedPreset(turn) === undefined || (options.steps.length >= 2 && forcedStep(turn, options.steps) === null))
+  );
+  return { ...scope, oneStep: { ...scope.oneStep, stopWhen, prepareStep } };
+}
+
+type StepCalls = ReadonlyArray<{ toolCalls: ReadonlyArray<{ toolName: string }>; toolResults?: ReadonlyArray<{ toolName: string; output?: unknown }> }>;
+
+/**
+ * The tools the next step is forced to after start_game opened a game_state preset (I-42.2-fix5, prod haiku: "let's
+ * play Pictionary" ran start_game and stopped, promising a word it never set), or null. The step right after
+ * start_game: the preset's tools (game_state, show_picture), so set_word lands. The step after that, when no clue
+ * picture was shown since start_game (a refused one, naming the word, does not count): show_picture alone, so the first
+ * clue lands too. Then Bob speaks.
+ */
+function forcedStep(turn: GameTurnState, steps: StepCalls): string[] | null {
+  const started = startedPreset(turn);
+  if (started === undefined) return null;
+  const at = steps.findLastIndex((step) => step.toolCalls.some((call) => call.toolName === 'start_game'));
+  if (at < 0) return null;
+  if (at === steps.length - 1) return started.preset.tools.filter((name) => !PLAY_CONTROLS.includes(name));
+  const clued = steps.slice(at + 1).some((step) => step.toolResults?.some((result) => (
+    result.toolName === 'show_picture' && (result.output as { ok?: unknown } | undefined)?.ok !== false)) === true);
+  return at === steps.length - 2 && !clued ? ['show_picture'] : null;
+}
+
+/** forcedStep as a required call with only those tools active; every other step is `inner`'s (a tile's start_game). */
+function setsTheWordNext(turn: GameTurnState, inner: PrepareStepFunction<ToolSet> | undefined): PrepareStepFunction<ToolSet> {
+  return (options) => {
+    const forced = forcedStep(turn, options.steps);
+    if (forced !== null) return { toolChoice: 'required', activeTools: forced };
+    return inner?.(options) ?? {};
+  };
+}
+
+/** The reducer-less preset start_game opened in this turn, when it plays with game_state; else undefined. */
+function startedPreset(turn: GameTurnState): { session: GameSession; preset: NonNullable<ReturnType<typeof getPreset>> } | undefined {
+  const session = turn.started;
+  const preset = session === null || session.game !== null ? undefined : getPreset(session.presetId ?? '');
+  return session === null || preset?.tools.includes('game_state') !== true ? undefined : { session, preset };
+}
+
+/**
+ * A no-game turn's game_state (I-42.2-fix3): registered, so "let's play Pictionary" sets the word and shows the first
+ * clue in the turn that starts it, but hidden from the model (hiddenTools) until start_game opens a preset that plays
+ * with it. It binds at call time to the session start_game opened (a stream's child too); before that it refuses.
+ * The preset's other tools (show_picture) stay open once the game opens, the clue guard on them (turn.reopen).
+ */
+function lazyPresetState(
+  db: Db, userId: string, opts: GameScopeOptions, turn: GameTurnState,
+): { tools: Record<string, Tool>; hiddenTools: () => readonly string[]; secret: GameScope['secret'] } {
+  let bound: ReturnType<typeof bindPresetState> | undefined;
+  let boundId: string | undefined;
+  let stateTool: Tool | undefined;
+  // Bound to the latest session start_game opened: a second start in the same turn rebinds.
+  const binding = (): ReturnType<typeof bindPresetState> | undefined => {
+    const started = startedPreset(turn);
+    if (started !== undefined && started.session.id !== boundId) {
+      boundId = started.session.id;
+      bound = bindPresetState(db, userId, started.session, opts, started.preset.clueShown);
+      stateTool = tracked(createGameStateTool(bound), bound.chain);
+    }
+    return bound;
+  };
+  const template = createGameStateTool({ read: async () => null, write: async () => undefined, band: () => 'little' });
+  const game_state = {
+    ...template,
+    execute: async (input: unknown, options: unknown) => {
+      // A set_word in the same step as start_game (c7): yield so every call of the step started, then wait for the start.
+      if (binding() === undefined) {
+        await new Promise<void>((resolve) => { setImmediate(resolve); });
+        await turn.starting;
+      }
+      const execute = binding() === undefined ? undefined : stateTool?.execute as ((i: unknown, o: unknown) => Promise<unknown>) | undefined;
+      if (execute === undefined) return { ok: false, reason: 'error', note: 'No picture game is running: call start_game first.' };
+      return execute(input, options);
+    },
+  } as Tool;
+  const guard: Pick<GameScope, 'secret' | 'clueShown'> = {
+    secret: async () => binding()?.secret() ?? null,
+    clueShown: async () => binding()?.clueShown(),
+  };
+  turn.reopen = (name, tool) => {
+    const started = startedPreset(turn);
+    if (started === undefined || name === 'game_state' || !started.preset.tools.includes(name)) return null;
+    return keepForActiveGame({ [name]: tool }, { presetTools: [name], ...guard })[name] ?? null;
+  };
+  return { tools: observeTools({ game_state }, turn), hiddenTools: () => (startedPreset(turn) === undefined ? ['game_state'] : []), secret: guard.secret };
 }
 
 /**
@@ -401,24 +712,192 @@ function bindGame(db: Db, userId: string, opts: GameScopeOptions, session: GameS
 export async function resolveGameScope(db: Db, userId: string, opts: GameScopeOptions): Promise<GameScope> {
   const turn = newGameTurnState();
   const session = await currentGame(db, userId, opts.conversationId, (opts.now ?? Date.now)());
-  const engine = createEngineTools(bindEngine(db, userId, opts, turn));
-  if (session === null) {
-    // With nothing this account could play (no game registered, games
-    // off, or none fits its bands) no game tool is offered, so the turn's
-    // tool set stays exactly what it is without games.
-    if (registeredGames().length === 0) return { mode: 'none', tools: {}, turn };
-    const settings = await getGameSettings(db, userId);
-    if (!settings.enabled || allowedGames(settings).length === 0) return { mode: 'none', tools: {}, turn };
-    // play_again only right after the end: offered while the last game's players are still remembered.
-    const ended = recentlyEnded.get(`${userId}:${opts.conversationId}`);
-    const justEnded = ended !== undefined && (opts.now ?? Date.now)() - ended.at <= PLAY_AGAIN_WINDOW_MS;
-    const names = justEnded ? [...NO_GAME_TOOLS, 'play_again'] : NO_GAME_TOOLS;
-    return { mode: 'none', tools: observeTools(pick(engine, names), turn), turn };
-  }
+  const engine = withGameStatusPush(createEngineTools(bindEngine(db, userId, opts, turn)), db, userId, opts);
+  if (session === null) return noGameScope(db, userId, opts, engine, turn);
+  if (session.presetId === null) return openScope(db, userId, opts, session, engine, turn);
+  return { ...await openScope(db, userId, opts, session, engine, turn), parentSummary: parentSummary(session.players) };
+}
+
+function openScope(
+  db: Db, userId: string, opts: GameScopeOptions, session: GameSession, engine: Record<string, Tool>, turn: GameTurnState,
+): GameScope | Promise<GameScope> {
+  // A tile naming the running game just continues it; any other open game is switched in the tile's forced call.
+  const tileSwitch = opts.start !== undefined && !(session.status === 'active' && session.game === opts.start);
   // A paused game guards nothing until resume_game or stop_game runs in this
   // turn: the turns between are normal conversation, never filtered as play.
-  if (session.status === 'paused') return { mode: 'paused', tools: observeTools(pick(engine, PAUSED_GAME_TOOLS), turn), turn };
+  if (session.status === 'paused' || tileSwitch) {
+    return tileStart({ mode: 'paused', tools: observeTools(pick(engine, PAUSED_GAME_TOOLS), turn), turn }, opts.start, session, engine);
+  }
+  if (session.game === null) return presetTurn(db, userId, opts, session, engine, turn);
   return activeScope(db, userId, opts, session, engine, turn);
+}
+
+/**
+ * A reducer-less preset's turn (plan 42.9) has no game tool to commit, so the turn does what a reducer's tools do on
+ * every move: the refusals are re-checked first (bindGame.current), ending the game on one, and then the turn is
+ * committed unchanged, which moves last_turn_at (no auto-pause mid-story) and counts the time toward the daily limit.
+ */
+async function presetTurn(
+  db: Db, userId: string, opts: GameScopeOptions, session: GameSession, engine: Record<string, Tool>, turn: GameTurnState,
+): Promise<GameScope> {
+  const at = (opts.now ?? Date.now)();
+  const refused = await gameRefusal(db, userId, await getGameSettings(db, userId), opts.timeZone, at, session.presetId ?? undefined);
+  if (refused !== null) {
+    await endGame(db, userId, session.id, session.version, refused === 'not_allowed' ? 'stopped' : refused, at);
+    const scope = await noGameScope(db, userId, opts, engine, turn);
+    // A reducer game's tool says why it ended; here the model hears it once, in this turn's context.
+    return refused === 'not_allowed' ? scope : { ...scope, presetInstructions: gameEndedNote(refused) };
+  }
+  const { version, state, turnIndex, scores } = session;
+  const write = await commitGame(db, userId, session.id, { version, state, turnIndex, scores }, at);
+  if (write.ok) {
+    await recordUsage(db, userId, session.lastTurnAt, at, opts.timeZone);
+    pushGameState(opts, write.session);
+  }
+  return activeScope(db, userId, opts, write.ok ? write.session : session, engine, turn);
+}
+
+/**
+ * A Games tile's turn (live, prod model 2026-11-30: "Let's play Animal Riddles!" ran no tool and the model made up
+ * riddles): still one model call, forced to start_game, whose game is always the tile's whatever the model passed;
+ * the game's say is the reply (oneStepReply), so the reviewed pack speaks, never the model. A tile always ends with
+ * its game running (live, row 39.4: Simon's tile over running riddles ran only stop_game): the forced call first ends
+ * any other open game (its "Game over" unspoken), and the tile's own paused game is resumed instead.
+ */
+function tileStart(scope: GameScope, game: string | undefined, open: GameSession | null, engine: Record<string, Tool>): GameScope {
+  const title = game === undefined ? undefined : getGame(game as GameId)?.title ?? getPreset(game)?.title;
+  if (game === undefined || title === undefined) return scope;
+  const resume = open?.status === 'paused' && open.game === game;
+  const name = resume ? 'resume_game' : 'start_game';
+  const tool = scope.tools[name];
+  if (tool?.execute === undefined) return scope;
+  const execute = tool.execute as (input: unknown, options: unknown) => Promise<unknown>;
+  const stop = open === null || resume ? undefined : engine.stop_game?.execute as ((input: unknown, options: unknown) => Promise<unknown>) | undefined;
+  const forced = resume ? tool : {
+    ...tool,
+    execute: async (input: unknown, options: unknown) => {
+      if (stop !== undefined) await stop({}, options);
+      return execute({ ...(input as object), game }, options);
+    },
+  } as Tool;
+  scope.turn.preview = { [name]: null };
+  return {
+    ...scope,
+    tools: { ...scope.tools, [name]: forced },
+    oneStep: {
+      context: [
+        '[Game start]',
+        `The player tapped the ${title} tile: call ${name}${resume ? '' : ` with game "${game}"`}. Its line is spoken for you: add no words.`,
+      ].join('\n'),
+      stopWhen: () => scope.turn.previewedSay !== null,
+      prepareStep: ({ stepNumber }) => (stepNumber === 0 ? { toolChoice: { type: 'tool', toolName: name }, activeTools: [name] } : {}),
+    },
+  };
+}
+
+/**
+ * game_state's store for one reducer-less preset session: reads the latest state and commits the next one at the
+ * version it holds, through the same commitGame path presetTurn uses; a lost race rejects (GameStaleError).
+ */
+function bindPresetState(
+  db: Db, userId: string, session: GameSession, opts: GameScopeOptions, clueShown: ((state: unknown) => unknown) | undefined,
+): GameStateCallbacks & {
+  secret(): Promise<string | null>; chain<T>(run: () => Promise<T>): Promise<T>; markJudged(): void; clueShown(): Promise<void>;
+} {
+  let current = session;
+  // Set once the judge committed this turn's verdict: game_state then refuses guess (a7 round 6 counted twice).
+  let judged = false;
+  // The game_state calls of this turn, one after another (parallel calls in a step never race on the version), and the
+  // tail a show_picture in the same step waits for before its check.
+  let running: Promise<unknown> = Promise.resolve();
+  const chain = <T>(run: () => Promise<T>): Promise<T> => {
+    const next = running.then(run);
+    running = next.catch(() => undefined);
+    return next;
+  };
+  const write = async (next: unknown): Promise<void> => {
+    const { version, turnIndex, scores } = current;
+    const at = (opts.now ?? Date.now)();
+    const written = await commitGame(db, userId, current.id, { version, state: next, turnIndex, scores }, at);
+    if (written.ok) { current = written.session; return; }
+    // Re-read, so a retry in the same turn writes at the newer version: by the session's own conversation (a stream's
+    // child, where the lazy no-game path's opts.conversationId is the parent).
+    current = await currentGame(db, userId, current.conversationId, at) ?? current;
+    throw new GameStaleError();
+  };
+  return {
+    chain,
+    // On the chain, so a clue picture beside a set_word counts after it; a failed count is dropped (the picture shows).
+    clueShown: () => chain(async () => {
+      const next = clueShown?.(current.state);
+      if (next !== undefined && next !== null) await write(next);
+    }).catch(() => undefined),
+    markJudged: () => { judged = true; },
+    judged: () => judged,
+    read: async () => current.state,
+    write,
+    secret: async () => {
+      // Yield once, so every tool call of the step has started (a game_state set_word emitted after this show_picture
+      // is chained by now), then wait for the chain. This relies on game turns using the non-streamed generate path,
+      // where the SDK starts every tool call of a step in the same tick; a streamed step could start one later.
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
+      await running;
+      const word = (current.state as { word?: unknown } | null)?.word;
+      return typeof word === 'string' ? word : null;
+    },
+    band: () => current.players.reduce<Band>((low, player) => lowerBand(low, player.band), current.players[0]?.band ?? 'little'),
+  };
+}
+
+/** The tool, its every run queued on `chain` behind the turn's earlier runs. */
+function tracked(tool: Tool, chain: <T>(run: () => Promise<T>) => Promise<T>): Tool {
+  const execute = tool.execute as (input: unknown, options: unknown) => Promise<unknown>;
+  return { ...tool, execute: (input: unknown, options: unknown) => chain(() => execute(input, options)) } as Tool;
+}
+
+/** A reducer-less preset's active scope: the play controls, and game_state (plan 42.2) bound to this session when the
+ *  preset names it; never one of the turn's normal tools. */
+function presetScope(
+  db: Db, userId: string, opts: GameScopeOptions, session: GameSession, engine: Record<string, Tool>, turn: GameTurnState,
+  preset: ReturnType<typeof getPreset>,
+): GameScope {
+  const binding = preset?.tools.includes('game_state') === true ? bindPresetState(db, userId, session, opts, preset?.clueShown) : undefined;
+  const own: Record<string, Tool> = binding === undefined ? {} : { game_state: tracked(createGameStateTool(binding), binding.chain) };
+  const secret = binding === undefined ? {} : { secret: binding.secret, clueShown: binding.clueShown };
+  const judge = binding === undefined || preset?.judge === undefined ? {} : { judge: judgeWith(binding, preset.judge) };
+  // The round note (never the word) lets the model judge and act in one step (plan 42.2, eval 2026-12-02).
+  const note = preset?.note?.(session.state) ?? null;
+  const oneStep = note === null ? {} : { oneStep: { context: note, stopWhen: presetStopWhen } };
+  // I-42.2-fix11: stop_game's say is the warm goodbye; Bob speaks it, not the model's own "stopping now" line.
+  if (preset?.tools.includes('stop_game') === true) turn.preview = { stop_game: null };
+  return { mode: 'active', tools: observeTools({ ...pick(engine, PLAY_CONTROLS), ...own }, turn), turn, presetTools: preset?.tools ?? [], ...secret, ...judge, ...oneStep };
+}
+
+/** What the model hears when the judge's read or commit failed: nothing was counted, so the guess is asked again. */
+export const JUDGE_FAILED_LINE = 'Judge failed: ask them to guess again';
+
+/** The scope's judge: on the binding's chain, reads the state, judges the transcript and commits the verdict, then
+ *  marks the turn judged; a cancelled turn commits nothing, and a failed read or commit gives JUDGE_FAILED_LINE.
+ *  Journals `v2.game_judge` (outcome correct/wrong/skipped and a closed reason only), never the guess or the word. */
+function judgeWith(
+  binding: ReturnType<typeof bindPresetState>, judge: NonNullable<NonNullable<ReturnType<typeof getPreset>>['judge']>,
+): (transcript: string, signal?: AbortSignal) => Promise<string | null> {
+  return (transcript, signal) => binding.chain(async () => {
+    const state = await binding.read();
+    const verdict = judge(state, transcript);
+    if (verdict === null || signal?.aborted === true) {
+      journal('v2.game_judge', { outcome: 'skipped', reason: verdict === null ? 'no_word' : 'aborted' });
+      return null;
+    }
+    // A verdict always counts the guess, so it always writes.
+    await binding.write(verdict.state as Parameters<typeof binding.write>[0]);
+    binding.markJudged();
+    journal('v2.game_judge', { outcome: verdict.outcome ?? 'wrong' });
+    return verdict.line;
+  }).catch((error) => {
+    journal('v2.game_judge', { outcome: 'skipped', reason: error instanceof GameStaleError ? 'stale' : 'error' });
+    return JUDGE_FAILED_LINE;
+  });
 }
 
 /** An active game's scope: the engine controls, the game's tools and, when it previews them, the one-step context. */
@@ -426,20 +905,28 @@ function activeScope(
   db: Db, userId: string, opts: GameScopeOptions, session: GameSession, engine: Record<string, Tool>, turn: GameTurnState,
 ): GameScope {
   openedHere(turn, session);
-  const entry = getGame(session.game);
-  const own = entry === undefined ? {} : oneMovePerTurn(entry.definition.tools(bindGame(db, userId, opts, session)));
+  const game = session.game;
+  const entry = game === null ? undefined : getGame(game);
+  const own = entry === undefined || game === null ? {} : oneMovePerTurn(entry.definition.tools(bindGame(db, userId, opts, { ...session, game }, turn)));
+  // The game's preset (plan 42.7) adds its instructions to the per-turn context; its tools are the registered game's
+  // own plus the engine controls (apps/ai tests/game-presets.test.ts holds the preset's list to exactly that set).
+  const preset = getPreset(session.presetId ?? game ?? '');
+  const instructions = preset === undefined ? {} : { presetInstructions: preset.instructions };
+  // A reducer-less preset (plan 42.9) plays with the engine controls and its own box tools, which keepForActiveGame
+  // picks from the turn's normal tools by `presetTools`: nothing else.
+  if (game === null) return { ...presetScope(db, userId, opts, session, engine, turn, preset), ...instructions };
   const tools = observeTools({ ...engine, ...own }, turn);
   const run = runWith(tools);
   turn.run = run;
   const advance = entry?.advance;
   turn.advance = advance === undefined || tools[advance] === undefined ? null : () => run(advance);
-  const { game, seed, players, turnIndex, scores, state, version } = session;
+  const { seed, players, turnIndex, scores, state, version } = session;
   const snap = { game, seed, players, turnIndex, scores, state, version };
   const preview = entry?.definition.preview?.(snap) ?? {};
   turn.preview = Object.fromEntries(Object.entries(preview).filter(([name]) => own[name] !== undefined));
-  if (Object.keys(turn.preview).length === 0) return { mode: 'active', tools, turn };
+  if (Object.keys(turn.preview).length === 0) return { mode: 'active', tools, turn, ...instructions };
   return {
-    mode: 'active', tools, turn,
+    mode: 'active', tools, turn, ...instructions,
     oneStep: {
       context: oneStepContext(turn.preview, entry?.definition.note?.(snap) ?? null), stopWhen: () => turn.previewedSay !== null,
       prepareStep: firstCallsAMove([...Object.keys(own), ...PLAY_CONTROLS, ...ACTIVE_GAME_KEEP]),
@@ -456,11 +943,18 @@ function firstCallsAMove(names: readonly string[]): PrepareStepFunction<ToolSet>
   return ({ stepNumber }) => (stepNumber === 0 ? { toolChoice: 'required', activeTools: [...names] } : {});
 }
 
-/** The system section of a one-step game turn: the tools' lines, known before the call. */
+/**
+ * The menu line for PLAY_CONTROLS, first: a menu of the moves alone made leaving the game a move (live, prod model:
+ * "stop the game" ran riddle_hint, "I'm done" riddle_skip); listed after the moves it still lost to riddle_skip.
+ */
+const CONTROLS_LINE = '- stop_game, pause_game, game_status: when they are done playing, want a break or ask for the score; call it and add no words.';
+
+/** The system section of a one-step game turn: the controls, then the tools' lines, known before the call. */
 function oneStepContext(preview: Readonly<Record<string, string | null>>, note: string | null): string {
   return [
     '[Game turn]',
     'You already know what the game tools return. Reply in ONE message: call the tool that fits what the player just said and, in that same message, speak its line exactly as written below. Do not wait for the tool result. Call exactly one game tool. A tool marked "spoken for you" has its line read out by the game: call it and add no words.',
+    CONTROLS_LINE,
     ...Object.entries(preview).map(([name, say]) => (say === null ? `- ${name}: spoken for you` : `- ${name} returns: ${say}`)),
     ...(note === null ? [] : [`Game note: ${note}`]),
   ].join('\n');

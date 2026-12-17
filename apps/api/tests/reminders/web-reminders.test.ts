@@ -115,7 +115,7 @@ describe('reminders HTTP API', () => {
     expect((await fetch(`${baseUrl}/api/reminders/preview?due=${due}&zone=UTC`)).status).toBe(401);
   });
 
-  it('refuses a due or from centuries away, fast, and answers a far but sane from fast', async () => {
+  it('refuses a due or from centuries away, and answers a far but sane from, in bounded work', async () => {
     const daily = encodeURIComponent(JSON.stringify({ freq: 'daily' }));
     const hourly = encodeURIComponent(JSON.stringify({ freq: 'hourly', count: 1_000_000_000 }));
     const now = Date.now();
@@ -125,17 +125,24 @@ describe('reminders HTTP API', () => {
       `due=${now}&zone=UTC&rrule=${daily}&from=${now + 51 * 366 * 86_400_000}`,
       `due=1&zone=UTC&rrule=${hourly}`,
     ];
-    for (const query of hostile) {
-      const started = performance.now();
-      const res = await get(`/api/reminders/preview?${query}`, ownerToken);
-      expect(performance.now() - started).toBeLessThan(200);
-      expect(res.status).toBe(400);
+    // Work is counted as zone lookups (Intl formatToParts), not timed: the request also runs auth against Postgres,
+    // which a loaded machine slows. A refusal expands nothing; a walk over 98 years of hours would look up each one.
+    const lookups = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+    try {
+      for (const query of hostile) {
+        lookups.mockClear();
+        const res = await get(`/api/reminders/preview?${query}`, ownerToken);
+        expect(res.status).toBe(400);
+        expect(lookups.mock.calls.length).toBeLessThan(1_000);
+      }
+      lookups.mockClear();
+      const res = await get(`/api/reminders/preview?due=${now - 49 * 366 * 86_400_000}&zone=America/Toronto&rrule=${hourly}&from=${now + 49 * 366 * 86_400_000}`, ownerToken);
+      expect(lookups.mock.calls.length).toBeLessThan(20_000);
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { occurrences: unknown[] }).occurrences).toHaveLength(3);
+    } finally {
+      lookups.mockRestore();
     }
-    const started = performance.now();
-    const res = await get(`/api/reminders/preview?due=${now - 49 * 366 * 86_400_000}&zone=America/Toronto&rrule=${hourly}&from=${now + 49 * 366 * 86_400_000}`, ownerToken);
-    expect(performance.now() - started).toBeLessThan(200);
-    expect(res.status).toBe(200);
-    expect(((await res.json()) as { occurrences: unknown[] }).occurrences).toHaveLength(3);
   });
 
   it('lists only the reminders of the requested space, with what the calendar needs', async () => {

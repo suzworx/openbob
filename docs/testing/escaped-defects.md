@@ -242,3 +242,78 @@ row-level security policy for table "spaces"`). Class B.
   Class J. Fixed by seeding (c3).
 - **MIG-ORDER** brief gated scripts with `node --test`; the repo runs them with vitest, so the worker wrote a shim (L-105).
   Class K.
+- **D-13.3-b7** forgetting a correction revived the fact it replaced (ON DELETE SET NULL on `superseded_by`), and could hit
+  23505 on the current-content index; found in review of D-13.3-b6, not by a test. Fixed by deleting the supersede chain,
+  with Paris/London and 23505 DB tests (f773f6d8a).
+- **D-tool-desc** Phase D tool-description edits pushed `tool-descriptions.test.ts` over budget across several merges
+  because no unit gate ran it. Fixed (c622db395); the queue now requires that test for any tool-description change.
+- **D-37-f** non-finite number from the model crashed the strip; caught in review. `announceLine` rounded any value
+  with `toDoubleOrNull()?.roundToInt()`, so "NaN" threw on every target, and out-of-range numbers showed ("Brightness to
+  5000%"). Fixed by Catalog.accepts' rule (whole number in range, else label only) and by refusing a voice value the
+  catalog does not take before it is held; tests: `AnnounceStripUiTest.aBadNumberGivesTheLabelOnlyLine`,
+  `OsMachineTest.anInvalidVoiceValueIsRefusedNeverHeld`.
+
+## D-24.2-d2 hint edit (lead, 2026-12-01)
+
+- **What escaped:** the lead changed the forget no-conversation hint ("by voice" -> "that") at merge time without running the memory tests; `memory-forget-two-step.test.ts:197` still matched the old text and failed on feat.
+- **Caught by:** the D-13.3-a worker after merging feat in.
+- **Test that catches it:** the existing regex test (now `/can't forget that here.*Memory page/`).
+- **Class fix:** a lead trivia edit runs the test files that grep the edited string before pushing (`git grep -n "<old text>" -- '*test*'`).
+
+## D-7.3-b2 docked heard line (caught in review, 2026-12-01)
+
+- **What escaped the tests:** moving the bottom margin into each line left the heard sentence 88dp low while Bob is docked (the default inside the shell); 1170 JVM tests and every Paparazzi render were green.
+- **Why:** paparazzi.test.verify=false and no committed goldens, so BoxScreenShots only renders; nothing compares position.
+- **Test that catches it:** a pure same-y check (heard vs caption, docked and undocked), added in the fix.
+- **Class fix:** D-shots-1, Paparazzi verify with goldens for the Bob line shots.
+
+## D-13.3-c prompt over the instruction cap (caught by validate, 2026-12-01)
+
+- **What escaped:** D-13.3-c grew BOB_AGENT_INSTRUCTIONS to 2135 characters; `apps/api/tests/agent-instructions.test.ts` caps it at 2000 and pins the text.
+- **Why it escaped:** the unit and its reviewer ran only `apps/ai` tests; the cap lives in `apps/api`. Validate was run after ~15 merges instead of ~5.
+- **Test that catches it:** the existing agent-instructions cap test.
+- **Class fix:** any prompts.ts change runs `npx vitest run --root apps/api tests/agent-instructions.test.ts` too (add to the agent-core brief checklist); keep validate every ~5 merges.
+
+## 2026-12-02: Phase D PR went red on knip + quality that local validate had already reported
+
+- **What escaped:** PR #1482 CI `web` failed `dead code (knip)` (unlisted binary `tasklist`) and `code quality`
+  (cognitive complexity rose in the mock scripts). Local `npm run validate` at 7730ed0f6 printed both, but the lead's
+  summary grep matched only test-failure lines and read the DB flakes as the only failures.
+- **Test that would have caught it:** none missing; the gate worked. The check that failed was the lead's reading.
+- **Class fix:** after any validate, read the `Failed steps:` list at the end of the log (`sed -n '/Failed steps:/,$p'`),
+  never a test-only grep; a step that is not a known DB-contention flake blocks the PR.
+
+## 2026-12-02: Pictionary device turn never offered game_state (I-42.2-fix)
+
+- **What escaped:** in an active Pictionary preset session on a device turn, `v2.agent_tools` was `pause_game,
+  stop_game, game_status, show_picture`. With no `game_state` the model could not call `set_word`, so the game could
+  not start a round at all. Found on the mock with the real app.
+- **Root cause:** the tool policy filter (`tools/policy.ts`, used by `turn/device-agent.ts` and `turn/chat-agent.ts`)
+  keeps only tools in `tools/catalog.ts`. `game_state` was not in the catalog (nor in `TOOL_INTENT`). The catalog
+  coverage test scans `apps/ai` for `name: tool(`, but `game_state` is named where `apps/api` binds it
+  (`game-tools.ts` presetScope), so the scan never saw it. The web chat path runs the same filter and dropped it too.
+- **Why it escaped:** Class B. The `game-tools.test.ts` Pictionary tests read `scope.tools` straight from
+  `resolveGameScope`, before the policy filter; the device and chat turn tests mock `prepareToolPolicyFilter` to pass
+  everything; the live eval (`apps/ai/evals/pictionary.eval.ts`) builds its own `KEEP` filter.
+- **Test that catches it:** `apps/api/tests/voice/game-tools.test.ts` "offers game_state and show_picture through the
+  real tool policy filter of a device or chat turn" (failed before the fix: `game_state` missing).
+- **Class fix:** `apps/api/tests/tools/catalog.test.ts` "covers every tool a game preset plays with" checks every
+  preset's `tools` against the catalog, so a new preset tool bound outside `apps/ai` cannot be filtered out silently.
+
+
+### I-42.2-fix3: "let's play Pictionary" started the game but gave no word and no first clue (2026-12-02)
+
+- **Escaped:** mock Portal. start_game opened the preset session, but game_state was only offered when a session was
+  already active at prep, so the child had to ask again.
+- **Test that catches it:** `apps/api/tests/voice/game-tools.test.ts` "pictionary (I-42.2-fix3)" (failed before the
+  fix: `game_state` not in the no-game scope); `apps/ai/tests/prompt-turn-profiles.test.ts` "hides hiddenTools() from
+  each step".
+- **Fix:** the no-game scope registers a lazy game_state bound at call time to the session start_game opened, hidden
+  from the model's active tools (`hiddenTools`, composed into prepareStep) until then; show_picture stays open with the
+  clue guard once the preset opens.
+
+### I-42.2-fix6: wrong guess after a spoken Pictionary start got no verdict line or round note (2026-12-02, open)
+
+- **Escaped:** mock c4, prod haiku. After "let's play Pictionary" (stream switch, word set, clue picture failed: clues_shown 0), the wrong guess turn called only `game_status` and said it lacked context.
+- **Ruled out by test:** `apps/api/tests/voice/game-tools.test.ts` "the wrong guess turn after a spoken start with no clue shown gets the round note and a not-a-match line" (child scope resolves active with judge and note; clues_shown 0 still asks for a clue; device-agent's turnContext carries both and never the word). It passed on first run: not red, root cause not yet found.
+- **Next suspect:** the device turn race: playback_end goes out before persistTurn's followStream moves the box to the child, so a quick next turn_start can resolve (early prep, memory scope, tool gate `turn_scope_moved`) against the parent. Needs a workflow-level replay of two turns back to back.

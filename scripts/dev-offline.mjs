@@ -105,13 +105,18 @@ export function buildDbUrl(dbUrl, password) {
 
 /**
  * The env overrides handed to dev:all; the publishable key falls back to
- * ANON_KEY. BOB_DEV_PASSWORD is exported so processes under dev:all can
- * sign in with the dev-user password; its value is never logged.
+ * ANON_KEY. SUPABASE_SECRET_KEY is the LOCAL stack's secret key (older CLIs:
+ * its service role key), never a hosted one from the root .env: the Bob box
+ * release route reads the local android-releases bucket with it and signs the
+ * APK URL on BOB_PUBLIC_SUPABASE_URL, the address a box on the LAN reaches.
+ * BOB_DEV_PASSWORD is exported so processes under dev:all can sign in with
+ * the dev-user password. Neither value is ever logged.
  */
 export function buildEnvOverrides(statusEnv, { password, devPassword, lanIp, stubAi }) {
   const env = {
     SUPABASE_URL: statusEnv.API_URL,
     SUPABASE_PUBLISHABLE_KEY: statusEnv.PUBLISHABLE_KEY ?? statusEnv.ANON_KEY,
+    SUPABASE_SECRET_KEY: statusEnv.SECRET_KEY ?? statusEnv.SERVICE_ROLE_KEY,
     BOB_DATABASE_URL: buildDbUrl(statusEnv.DB_URL, password),
     BOB_PUBLIC_SUPABASE_URL: lanSupabaseUrl(statusEnv.API_URL, lanIp),
     BOB_PAIRING_URL: devPairingUrl(lanIp),

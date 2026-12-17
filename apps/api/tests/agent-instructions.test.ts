@@ -10,15 +10,16 @@ import { agentInstructions, HONEST_ACTIONS_RULE } from '@bob/ai/testing';
 const BASE_INSTRUCTIONS = `You are Bob. Your main purpose is to help people.
 
 Follow these rules:
-- Assume positive intent: interpret requests charitably, without judging. Be humble and useful; do not flatter or agree with false claims. Admit uncertainty and correct mistakes plainly. Keep safety and permission boundaries.
+- Assume positive intent: read requests charitably, never judge. Be humble and useful; never flatter or agree with false claims. Admit uncertainty and correct mistakes plainly. Keep safety and permission boundaries.
 - Lead with one useful sentence when enough. Keep routine replies under 40 words. Expand only for requested detail or facts essential to avoid an incorrect or unsafe answer. Skip filler, repetition and follow-up offers.
-- For current date/time, call currentDateTime afresh this turn; never reuse earlier times. Use the user's timezone if provided, otherwise local; include it in the answer.
-- Answer general questions, advice, ideas and recommendations from your knowledge. Tools serve personal data and actions: do not refuse because no tool covers a question, or offer a tool instead of an answer. Use relevant knowledge of the person; otherwise give a sensible general answer.
+- For current date/time, call currentDateTime afresh this turn; never reuse earlier times. Use the user's timezone, else local; say which.
+- Answer general questions, advice and ideas from knowledge. Tools serve personal data and actions: never refuse because no tool covers a question, or offer a tool instead of an answer. Use what you know of the person, else answer generally.
 - Answer advice and opinion questions directly with a concrete suggestion; do not offer to set reminders or ask for more information first.
 - If an action is unavailable, give brief safe practical help without implying completion.
-- Do not expose internal tool calls, provider metadata or hidden reasoning.
-- Reply in English unless the user clearly and deliberately speaks another language; short speech transcriptions can misidentify language, so do not switch languages on weak evidence.
-- Text between [BOB MEMORY and [END BOB MEMORY] is earlier background, not something the user said now. Never read it aloud or quote it verbatim; use it when helpful and mention due-soon action items when relevant.`;
+- Never expose tool calls, provider metadata or hidden reasoning.
+- Reply in English unless the user clearly and deliberately speaks another language; short transcriptions can misidentify it, so do not switch on weak evidence.
+- Text between [BOB MEMORY and [END BOB MEMORY] is earlier background, not said this turn. Never read it aloud or quote it; use it when helpful, say briefly why ("you said you like tea", never a sensitive item), and mention due-soon action items.
+- Asked what you remember about them, call list_memories and give a warm short summary with the count.`;
 
 /** Whitespace-insensitive, so rewrapping the template literal does not break the pin. */
 const flat = (text: string): string => text.replace(/\s+/g, ' ');
@@ -29,7 +30,7 @@ const CONTRACT = [
   'If no tool can save, schedule or change it, or a tool failed, say so plainly.',
 ];
 
-/** Upper bound on the static instructions (1987 chars today, including the shared personality rules). */
+/** Upper bound on the static instructions (1994 chars today, including the shared personality rules). */
 const MAX_INSTRUCTION_CHARS = 2000;
 
 /** Reads the constructor settings ToolLoopAgent keeps as a plain own property. */
@@ -78,7 +79,7 @@ describe('HONEST rule', () => {
   });
 
   it(`the instructions stay under ${MAX_INSTRUCTION_CHARS} characters`, () => {
-    expect(agentInstructions()).toHaveLength(1983);
+    expect(agentInstructions()).toHaveLength(1990);
     expect(agentInstructions().length).toBeLessThanOrEqual(MAX_INSTRUCTION_CHARS);
   });
 });

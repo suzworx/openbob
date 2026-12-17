@@ -1,0 +1,27 @@
+{
+  "name": "@bob/android",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bob box for Android 9+ (Meta Portal first): a native client of the /v2/cardputer device socket.",
+  "scripts": {
+    "build": "node scripts/gradlew.mjs assembleDebug",
+    "test": "node scripts/gradlew.mjs testDebugUnitTest",
+    "install:device": "node scripts/portal.mjs check-apk && adb install -r app/build/outputs/apk/debug/app-debug.apk && adb shell appops set fun.openbob.box SYSTEM_ALERT_WINDOW allow && adb shell am broadcast --include-stopped-packages --receiver-foreground -a fun.openbob.box.DEBUG_DRIVE -n fun.openbob.box/.DebugDriver --ez link_off false && adb shell am start -n fun.openbob.box/.MainActivity",
+    "logs": "adb logcat -s BobBox:* AndroidRuntime:E",
+    "portal:converse": "node scripts/converse.mjs",
+    "portal:install": "node scripts/portal.mjs install",
+    "portal:local": "node scripts/portal-local.mjs",
+    "portal:mock:down": "node scripts/portal-mock.mjs down",
+    "portal:mock:drift": "node scripts/portal-mock.mjs drift",
+    "portal:mock:install": "node scripts/portal-mock.mjs install",
+    "portal:mock:shots": "node scripts/portal-mock.mjs shots",
+    "portal:mock:up": "node scripts/portal-mock.mjs up",
+    "portal:provision": "node scripts/portal.mjs provision",
+    "portal:reboot": "node scripts/portal.mjs reboot",
+    "portal:restore": "node scripts/portal.mjs restore",
+    "portal:shots": "node scripts/os-shots.mjs",
+    "release:android": "node scripts/release.mjs",
+    "shots:determinism": "node scripts/shots-determinism.mjs",
+    "wake:eval-clips": "node scripts/wake-eval-clips.mjs"
+  }
+}

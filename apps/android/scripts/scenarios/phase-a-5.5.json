@@ -1,0 +1,84 @@
+{
+  "hardware": true,
+  "about": "Row 5.5: do not disturb for 15 minutes from quick settings (no sum: it is everyone's): the sheet says when it ends and the strip shows the moon with that time; then the switch turns it off. A hardware run: the box's own settings move, and the household's volume and brightness come back after it. Let one run out on the Portal by day to see it end by itself.",
+  "steps": [
+    {
+      "msg": {
+        "type": "welcome",
+        "payload": {
+          "assistant_name": true,
+          "device": {
+            "name": "Bob"
+          }
+        }
+      }
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "tap": [
+        600,
+        20
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "tap": [
+        260,
+        388
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "dnd-15-sheet"
+    },
+    {
+      "tap": [
+        1168, 696
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "dnd-strip"
+    },
+    {
+      "tap": [
+        600,
+        20
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "tap": [
+        780,
+        208
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "dnd-off-sheet"
+    },
+    {
+      "tap": [
+        1168, 696
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "home"
+    }
+  ]
+}

@@ -67,6 +67,31 @@ describe('lintMigrationSql: additive statements pass', () => {
   });
 });
 
+describe('lintMigrationSql: session timeouts', () => {
+  it.each([
+    ['plain set lock_timeout', "set lock_timeout = '5s';\nalter table bob.notes add column x int;"],
+    ['set session statement_timeout', 'SET SESSION statement_timeout = 0;'],
+    ['a reset of the other timeout', "set lock_timeout = '5s';\nreset statement_timeout;"],
+  ])('flags %s with no reset', (_name, sql) => {
+    expect(rules(sql)).toContain('session_timeout_without_reset');
+  });
+
+  it.each([
+    ['set then reset', "set lock_timeout = '5s';\nalter table bob.notes add column x int;\nreset lock_timeout;"],
+    ['reset all', 'set statement_timeout = 0;\nreset all;'],
+    ['set local in a transaction', 'begin;\nset local lock_timeout = 30000;\ncommit;'],
+  ])('passes %s', (_name, sql) => {
+    expect(rules(sql)).not.toContain('session_timeout_without_reset');
+  });
+
+  it('the shipped memories_origin and jobs migrations pass', () => {
+    for (const file of ['20261201120000_memories_origin.sql', '20261023020000_jobs.sql']) {
+      const sql = readFileSync(`supabase/migrations/${file}`, 'utf8');
+      expect(rules(sql), file).not.toContain('session_timeout_without_reset');
+    }
+  });
+});
+
 describe('contract marker', () => {
   const destructive = 'alter table bob.notes drop column body;\n';
 

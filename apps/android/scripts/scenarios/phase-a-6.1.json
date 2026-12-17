@@ -1,0 +1,179 @@
+{
+  "about": "Rows 6.1, 6.2 and 5.3: a grown-up's taps on the mode chips. Silent (858, 316; the sum 2, 8) and the strip says Silent; the wake word then starts a turn with no chime and the reply shows in words only (no voice reaches the speaker in Silent). Push to talk (548, 316, still unlocked) is chosen in the sheet and the strip (the log's device_state says mode=ptt); Hands-free (328, 316) brings the wake word back, and Bob says so. Makes Bob listen (a wake): run by day.",
+  "steps": [
+    {
+      "msg": {
+        "type": "welcome",
+        "payload": {
+          "assistant_name": true,
+          "device": {
+            "name": "Bob"
+          }
+        }
+      }
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "tap": [
+        600,
+        20
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "tap": [
+        749,
+        316
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "silent-asks"
+    },
+    {
+      "tap": [
+        640,
+        377
+      ]
+    },
+    {
+      "wait": 300
+    },
+    {
+      "tap": [
+        640,
+        545
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "silent-chosen"
+    },
+    {
+      "tap": [
+        1168, 696
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "silent-strip"
+    },
+    {
+      "note": "Silent: the wake word with no chime, and the reply in words."
+    },
+    {
+      "event": "wake"
+    },
+    {
+      "wait": 800
+    },
+    {
+      "event": "speech_end"
+    },
+    {
+      "wait": 600
+    },
+    {
+      "msg": {
+        "type": "playback_start"
+      }
+    },
+    {
+      "msg": {
+        "type": "reply_text",
+        "payload": {
+          "heard": "What's the weather",
+          "reply": "Sunny and mild, a lovely day!"
+        }
+      }
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "silent-words"
+    },
+    {
+      "msg": {
+        "type": "playback_end"
+      }
+    },
+    {
+      "event": "playback_drained"
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "tap": [
+        600,
+        20
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "tap": [
+        450,
+        316
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "ptt-chosen"
+    },
+    {
+      "tap": [
+        1168, 696
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "ptt-strip"
+    },
+    {
+      "tap": [
+        600,
+        20
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "tap": [
+        296,
+        316
+      ]
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "tap": [
+        1168, 696
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "hands-free-again"
+    }
+  ]
+}

@@ -105,6 +105,10 @@ const HANDLED: Record<string, Handler> = {
   'google_consent_attempts.user_id': PURGE,
   'google_native_consent_attempts.user_id': { definer: 'purge_account_google_native(uuid)' },
   'notification_preferences.user_id': PURGE,
+  // Photo folders (20261201130000_photo_folders.sql); message ids live in an array column.
+  'photo_folders.user_id': PURGE,
+  // Cached pictures (20261202130000_pictures.sql); the 24 h purge is not erasure.
+  'pictures.user_id': PURGE,
   'approval_proposals.user_id': PURGE,
   'approval_audit.user_id': { cascadeFrom: 'approval_proposals' },
   'notifications.recipient_user_id': { definer: 'purge_account_notifications(uuid)' },

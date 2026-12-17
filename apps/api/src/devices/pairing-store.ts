@@ -87,6 +87,18 @@ export async function issuePairing(db: Db, input: IssuePairingInput): Promise<st
   });
 }
 
+/** When a pairing is still pending, unexpired and held by this claim: its expiry (ms); otherwise null. */
+export async function pendingPairing(db: Db, pairingId: string, claimHash: Uint8Array): Promise<number | null> {
+  return asServer(db, async (sdb) => {
+    const rows = await sdb.query<{ expires_at: Date | string | null }>(
+      'select bob_private.pending_pairing($1, $2) as expires_at',
+      [pairingId, claimHash],
+    );
+    const at = rows[0]?.expires_at;
+    return at === null || at === undefined ? null : new Date(at).getTime();
+  });
+}
+
 /** Null when the claim does not match or the device has already authenticated. */
 export async function claimPairing(
   db: Db,

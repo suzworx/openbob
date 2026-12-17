@@ -4,7 +4,7 @@ import { anonymousTelemetryRoute } from './platform/observability/telemetry.ts';
 /**
  * Composition root for the API process: builds AppDeps once, installs the
  * cross-cutting middleware (CORS, rate limit, auth guard, body parser), mounts
- * the feature modules (api-modules.ts) and the device socket, and starts their
+ * the feature modules (api-modules.ts) and the device sockets, and starts their
  * background work once listening. Session state lives in session.ts, the turn
  * pipeline in turn/, each feature's routes in its own web-*.ts.
  * Exports createV2Server and startV2Server.
@@ -18,6 +18,7 @@ import { createAppDeps, type AppDeps } from './app-deps.ts';
 import { apiModules } from './api-modules.ts';
 import { mountModules, startModules } from './api-module.ts';
 import { deviceSocketModule } from './voice/device-socket.ts';
+import { controlSocketModule } from './devices/control/socket.ts';
 import { type MemoryExtractionWorker } from './memory/extract.ts';
 import { DEFAULT_DEBUG_PATH, DEFAULT_JOURNAL_PATH, moduleJournal } from './platform/logger.ts';
 import { V2_PATH } from './voice/protocol.ts';
@@ -27,6 +28,13 @@ import { createTestTokenHandler, isLoopbackHost, publicConfigHandler, resolveWeb
 import { createJwtWebAuthGuard, requireActiveSession, isWebSessionActive } from './platform/http/auth-guard.ts';
 import { createFirmwareRouter } from './firmware/http.ts';
 import { createOperatorFirmwareRouter } from './firmware/operator-http.ts';
+import { createSelfieRouter } from './devices/selfie-http.ts';
+import { createDiagnosticsRouter } from './devices/diagnostics-http.ts';
+import { createAmbientRouter } from './devices/ambient-http.ts';
+import { createMirrorRouter } from './devices/mirror-http.ts';
+import { createDeviceTimersRouter } from './timers/http.ts';
+import { createAndroidReleaseRouter } from './firmware/android-http.ts';
+import { getAccountEvents } from './devices/pairing-service.ts';
 import { createScopeChecker, OPERATOR_SCOPE, parseOperatorIds, requireScope } from './platform/observability/operator-gate.ts';
 import { createCorsMiddleware, parseAllowedOrigins } from './platform/http/cors.ts';
 import { createApiRateLimitMiddleware } from './platform/http/rate-limit.ts';
@@ -120,6 +128,17 @@ export async function createV2Server(deps: AppDeps = createAppDeps()): Promise<{
   // OTA: the image download authenticates with the device bearer itself (outside /api); the
   // operator controls sit behind the same gate as the other operator routes (api-modules.ts).
   app.use('/v2/firmware', createFirmwareRouter({ getDb }));
+  // The Bob box selfie upload: device bearer, its own raw-body limit and 413 (devices/selfie-http.ts).
+  app.use('/v2/device/selfie', createSelfieRouter({ getDb, events: getAccountEvents() }));
+  // Its diagnostics upload (device bearer, its own 2 MiB JSON parser, 413 and 415) and its app update check.
+  app.use('/v2/device/diagnostics', createDiagnosticsRouter({ getDb }));
+  // Its ambient slideshow feed and photos (device bearer, a light per-device rate limit, ETag 304s).
+  app.use('/v2/device/ambient', createAmbientRouter({ getDb, deviceSessions: deps.deviceSessions, projectGoogleAgenda: deps.googleAgenda?.project }));
+  // Its live mirror's frames (row 15.2: device bearer, raw JPEG, one per box in memory for its owner to read).
+  app.use('/v2/device/mirror', createMirrorRouter({ getDb }));
+  // Its Timers app Stop: cancels one timer by id, no model turn; the timers_state push takes the row off the box.
+  app.use('/v2/device/timers', createDeviceTimersRouter({ getDb, onChange: deps.timersChanged }));
+  app.use('/v2/app/android', createAndroidReleaseRouter({ getDb }));
   const operatorIds = parseOperatorIds(process.env.BOB_OPERATOR_USER_IDS);
   const operatorScope = createScopeChecker(getDb);
   app.use(
@@ -153,8 +172,9 @@ export async function createV2Server(deps: AppDeps = createAppDeps()): Promise<{
   app.get('/health', createHealthRoute({ db: getDb }));
   // Serve the built ui-v2 client when present.
   if (uiDist) app.use(createStaticUiHandler(uiDist));
-  // The device WebSocket, last: upgrade requests reach it after every HTTP route.
-  mountModules([deviceSocketModule], app, deps);
+  // The device WebSockets, last: upgrade requests reach them after every HTTP route. The Bob box control
+  // socket (/v2/device/control) sits beside the voice socket (/v2/cardputer).
+  mountModules([deviceSocketModule, controlSocketModule], app, deps);
   // Fail startup visibly if a registration cannot produce a safe route label.
   httpRoutes.routes();
   if (deps.memoryWorker === undefined) throw new Error('the memories module did not create the extraction worker');

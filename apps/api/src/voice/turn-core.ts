@@ -5,6 +5,15 @@
  */
 import { asSchema, type Tool } from 'ai';
 import { isProviderError, providerErrorStatus } from '@bob/ai';
+import type { DeviceAuth } from '../devices/device-auth.ts';
+import type { SessionDto } from './protocol.ts';
+
+/** The account a device or legacy session acts as; undefined for a session with no auth (pre-wiring server.ts) or
+ *  an unpaired one. The voice turn and the web adapters share it. */
+export function sessionUserId(session: SessionDto | { auth?: DeviceAuth }): string | undefined {
+  const auth = (session as { auth?: DeviceAuth }).auth;
+  return auth !== undefined && (auth.kind === 'device' || auth.kind === 'legacy') ? auth.userId : undefined;
+}
 
 export const MAX_HISTORY_MESSAGES = 40;
 

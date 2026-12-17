@@ -94,7 +94,7 @@ To cut complexity, extract a named function, return early, and flatten nesting. 
 - Dev server: `npm run dev` (tsx watch); one-shot: `npm run start`; with inspector: `npm run debug` (health: http://localhost:7444/health, journal apps/api/data/v2-journal.log).
 - Offline dev (no internet except the AI): `npm run dev:offline` — local Supabase in Docker + the dev servers; `--stub-ai` stubs the AI, `--stop` stops the stack, `--status` shows it.
 - **Root `npm test` is typecheck only.** The real Vitest suite is `npm run test:unit` (alias of `npm test --workspace @bob/api`). Watch mode: `npm run test:watch`. Live AI checks (need AI_GATEWAY_API_KEY): `npm run test:live`.
-- Build/verify: `npm run typecheck` (or :ai/:api) → `npm run check` (fast pre-commit gate: typecheck + unit tests) → `npm run validate` (git whitespace + staged-ignored scan + secret-pattern scan + typecheck + unit tests + firmware compile; `-- --skip-firmware` to skip the PIO build) → `npm run build` (typecheck + device:compile).
+- Build/verify: `npm run typecheck` (or :ai/:api) → `npm run check` (fast pre-commit gate: typecheck + unit tests) → `npm run validate` (git whitespace + staged-ignored scan + secret-pattern scan + typecheck + unit tests + firmware compile + Android unit and Bob screen tests; `-- --skip-firmware` to skip the PIO build, `-- --skip-android` to skip Gradle) → `npm run build` (typecheck + device:compile).
 - Cardputer (env m5stack-cardputer-v2-poc, base m5stack-stamps3, needs include/secrets.h copied from the example): `npm run device:compile` | `device:flash` | `device:monitor` | `device:run`; port from env BOB_COM_PORT, default COM3. Equivalent app-level scripts in apps/cardputer: `npm run compile|flash|monitor|run|debug`; raw pio: `py -3.11 -m platformio run -e m5stack-cardputer-v2-poc --target upload --upload-port COM3` from apps/cardputer. `npm run device:monitor` logs serial output to `data/device.log`; `npm run api:monitor` tails the journal to the console and `data/api.log`; `npm run monitor` multiplexes both streams into one terminal (`DEV ` / `API ` prefixed).
 - App-level scripts: `@bob/api` — dev, debug, start, build (= typecheck), check (= test), deploy (detached start via apps/api/scripts/deploy.mjs; journal lands in apps/api/data/v2-journal.log, cwd-relative per logger.ts:10), typecheck, test (vitest + typecheck), test:watch; `@bob/ai` — typecheck, test (= typecheck), test:live, build (= typecheck), check (= typecheck).
 - Stub mode: `BOB_SYSTEM_TEST=1` bypasses the AI Gateway — agent replies `System test response: <input>`, STT stubbed. It requires a local database (`BOB_DATABASE_URL` unset or on 127.0.0.1/localhost/::1); the server refuses to boot otherwise, because its test sign-in creates `auth.users` rows.
@@ -131,7 +131,9 @@ Server → device, additive: `pairing_required { reason: none|unknown|revoked }`
 (answers a hello from an unpaired socket), `pair_code { pairing_id, user_code
 XXXX-XXXX, verification_uri, expires_in: 600 }`, `paired { device_id,
 device_token olxd_..., name }`, `pair_expired { pairing_id }` (defined, but the server never sends it: an expired code is refused when looked up), `pair_denied
-{ pairing_id }`, and `active_conversation { id, title }` — whose **null form**
+{ pairing_id }`, `pair_resumed { pairing_id, expires_at }` (sent only to a socket whose hello caps list
+`pair_resume`: its `pair_request` resumed a pairing that is still pending, so the code it already shows stays valid
+and no new code is issued; a client without the cap gets a fresh `pair_code`), and `active_conversation { id, title }` — whose **null form**
 (`{ id: null, title: null }`) means the active conversation was deleted ("New
 conversation"). Device → server, additive: `pair_request { model,
 fw_version, claim, resume? }`. New error codes: `UNPAIRED`,
@@ -176,8 +178,10 @@ emotion (one of the 47 in `EXPRESS_EMOTIONS`), seconds 1..15 }` (the `express`
 agent tool; Bob shows a feeling) and `scene { scene, seconds 1..20, label? (<=24),
 value? (int) }` (sent when a turn's tool call succeeds, chosen by tool in
 `apps/api/src/voice/scene-table.ts`, never by phrase; `label` never journaled), each only to a
-device whose hello caps list `express` / `scene`; `end_of_turn {}` with `turn_ref` on the envelope is sent only to a device whose hello caps list `end_of_turn`, when the server's streaming-STT end of turn fires: the device closes capture with end reason "server" and its silence timer stays the fallback (device half pending, #1365); `announce {
-announce_id (8..60), kind: timer|alarm|reminder|notice, title (1..28), body
+device whose hello caps list `express` / `scene`; `end_of_turn {}` with `turn_ref` on the envelope is sent only to a device whose hello caps list `end_of_turn`, when the server's streaming-STT end of turn fires: the device closes capture with end reason "server" and its silence timer stays the fallback (device half pending, #1365); `selfie {
+selfie_id (`selfie_` + 20 lowercase hex), countdown_s 1..10, preview_s 1..10 }` (sent as 3 and 4, only to a device whose hello caps list `selfie`: it counts down, takes a front-camera photo, shows it and uploads it under `selfie_id`);
+`picture { picture_id (uuid), caption (1..60), source (1..40), seconds 1..30, layout: full|clue }` (only to a device whose hello caps list `picture`; no URL: the box GETs `/v2/device/ambient/picture/:picture_id` with its device token and never searches); `announce {
+announce_id (8..60), kind: timer|alarm|reminder|notice|urgent|baby, title (1..28), body
 (0..200), ring, expires_at }`. A `ring:false` announcement with speech is
 followed (MP3 sessions only) by `playback_start {turn_ref: "ann_<announce_id>"}`
 / `audio_down` / `playback_end`. Announcements live in a per-account in-memory
@@ -186,8 +190,48 @@ in DND, deduped by id, replayed on reconnect until acked or expired. Timers
 ring via `startTimerScheduler` → `announceTimer` (`server.ts`); due reminders
 announce from `workflows/workflow-reminder-fire.ts` (the fan-out) without touching the inbox/email path.
 Device turns bind the account time zone (`bob_private.account_time_zone()`),
-timers, voice tools and `set_volume`/`set_mode` (`voice/device-tools.ts`); web
-turns get timers and voice tools, and device tools only with a connected device.
+timers, voice tools and `set_volume`/`set_mode` (`voice/device-tools.ts`; a Bob box
+that sent its catalog gets `device_ui` in their place); web turns get timers and
+voice tools, and device tools only with a connected device.
+
+**Bob OS (the Portal Bob box).** Hello caps `ui`, `os_settings` and `transcript`;
+`welcome` answers `ui: true` and `os_settings: true` to a hello that listed them.
+Device → server: `ui_catalog { targets: [{ id, label (1..40), phrases (<=16, each
+1..60), risk?: "confirm", value? (1..80), value_risk? }] }` (at most 64 targets, unique ids; no
+control characters), after a welcome with `ui: true` and whenever the catalog
+changes, kept per session in memory. It is the one control message allowed past the
+1 KB control limit, up to `UI_CATALOG_LIMIT_BYTES` (6 KB). `risk` appears only on a
+target that asks first, and `value` is the box's own text for what the target takes
+(`0..10`, `1..720 minutes|on|off|morning`, `<app>`). `value_risk` (at most 16
+entries, keys bounded like a `ui` value) maps a value to `none`, `confirm` or
+`touch_only` and overrides `risk` for that value; `riskFor` in `voice/protocol.ts` is
+the one rule. The box's `Catalog.wire()` is
+the authority: its JVM test commits the real output to
+`apps/android/app/src/test/resources/os/ui_catalog.json`, and
+`apps/api/tests/contract/android-ui-catalog.test.ts` parses it. A box whose hello
+also lists cap `ui_result` answers each `ui` with `ui_result { target, ok, line?
+(1..120) }`: the server accepts it only from a socket with that cap and only for the
+pending command's target (anything else is ignored), and `device_ui` waits
+`UI_RESULT_WAIT_MS` (2 s) for it, telling the model done, not done with the box's
+line, or sent with no answer (never done); the journal never carries `line`. A box
+without cap `ui_result` is not waited on: the send counts as done. A box with cap
+`os_settings` adds `mic_off`, `silent`, `dnd_until` and `personality` to
+`device_state`. Server → device: `transcript { text (0..200), final }` with
+`turn_ref` on the envelope, only to cap `transcript` (partials while the person
+talks when streaming STT is on, the final sentence right after STT, before the agent
+runs; never journaled); `ui { target, value? (1..110), confirm? }`, only to cap `ui`
+(the `device_ui` tool; `confirm: true` shows a confirm card, and its confirmed call
+is accepted only from a later turn within 10 s of the ask). `device_control` carries
+the Bob OS keys (`mic_off`, `silent`, `dnd_until`, `personality`, `night`,
+`notification_privacy`, `ambient`, `ambient_photos`) after the older keys, only to a
+socket with cap `os_settings`. The server never sends `mic_off: false` (only touch
+turns the mic back on), and a reconnect resends only the keys a web change left
+pending, never the whole stored set. A box whose settings say `silent` gets
+`reply_text` then `status idle` for a turn, never audio. The slideshow is HTTP, with
+the device bearer: `GET /v2/device/ambient` (built at most once every five minutes
+per box; a weak ETag answers If-None-Match with 304) and
+`GET /v2/device/ambient/photo/:id` (a message id: Bob's selfies, and the owner's chat
+uploads only once they set `ambient_photos` to `selfies_and_chat`).
 
 **Close code 4003** is the revoke close: `DELETE /api/devices/:id`
 (`apps/api/src/devices/http.ts`) revokes the device under `requireActiveSession`,

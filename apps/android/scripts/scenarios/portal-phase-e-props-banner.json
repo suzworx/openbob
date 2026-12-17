@@ -1,0 +1,18 @@
+{
+  "about": "E-32.3-h props on the Portal: offline (the droop and the offline banner) and a new banner (Bob's glance and point). The mode props (mic off earmuffs, Silent's shh, do not disturb's moon, push to talk's top-button glow) were taken by hand on the live box; the camera prop is the owner's selfie and is not driven.",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "os_settings": true } } },
+    { "os": "go meet:skip" },
+    { "wait": 1000 },
+    { "event": "socket_closed" },
+    { "wait": 1500 },
+    { "shot": "prop-offline" },
+    { "event": "socket_open" },
+    { "wait": 400 },
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "os_settings": true } } },
+    { "wait": 900 },
+    { "msg": { "type": "announce", "payload": { "announce_id": "an_rem_2001", "kind": "reminder", "title": "Bins out tonight", "ring": false } } },
+    { "wait": 700 },
+    { "shot": "prop-new-banner" }
+  ]
+}

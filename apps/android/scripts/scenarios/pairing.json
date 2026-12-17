@@ -1,0 +1,22 @@
+{
+  "about": "Pairing: a Bob nobody has paired shows his code. A person may step past it to an app; a touch on Bob brings it back, and Home never hides it. A sample code only; with the link off his real pairing is never touched.",
+  "steps": [
+    { "event": "socket_open" },
+    { "msg": { "type": "pairing_required", "payload": { "reason": "none" } } },
+    { "msg": { "type": "pair_code", "payload": { "pairing_id": "00000000-0000-4000-8000-000000000000", "user_code": "TEST-CODE", "verification_uri": "https://app.heybob.xyz/pair", "expires_in": 600 } } },
+    { "wait": 1500 },
+    { "shot": "pairing" },
+    { "note": "The dock's Timers pin: the app opens over the code, and Bob peeks from the corner." },
+    { "tap": [556, 744] },
+    { "wait": 1500 },
+    { "shot": "stepped-past" },
+    { "note": "A touch on Bob in the corner brings him and the code back." },
+    { "tap": [1160, 620] },
+    { "wait": 1800 },
+    { "shot": "code-again" },
+    { "note": "The dock's Home: this box's home is the code until it is paired." },
+    { "tap": [124, 744] },
+    { "wait": 1500 },
+    { "shot": "home-keeps-the-code" }
+  ]
+}

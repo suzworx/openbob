@@ -231,6 +231,37 @@ describe('MemoryPage row menu', () => {
     expect(remove).not.toHaveBeenCalled();
   });
 
+  it('says the earlier versions go too, only when the memory has some', async () => {
+    serve(listing([MEMORY, OLD, TEA]));
+    render(<MemoryPage />);
+    await pick("You're vegetarian.", 'Delete');
+    const dialog = await screen.findByRole('alertdialog');
+    expect(
+      within(dialog).getByText("Bob will forget this and its earlier versions. This can't be undone."),
+    ).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await pick('You prefer tea over coffee.', 'Delete');
+    const plain = await screen.findByRole('alertdialog');
+    expect(within(plain).getByText("Bob will forget this. This can't be undone.")).toBeTruthy();
+  });
+
+  it('drops the earlier versions from the page with the memory they led to', async () => {
+    const OLDER: Memory = { ...MEMORY, id: 'mem_7', content: 'User eats meat.', superseded_by: 'mem_4' };
+    serve({ ...listing([MEMORY, OLD, OLDER, TEA]), 'DELETE /api/memories/mem_1': () => new Response(null, { status: 204 }) });
+    render(<MemoryPage />);
+    await userEvent.click(await screen.findByText('Older versions (2)'));
+    expect(await screen.findByText('You eat fish.')).toBeTruthy();
+    expect(screen.getByText('You eat meat.')).toBeTruthy();
+    await pick("You're vegetarian.", 'Delete');
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(screen.queryByText("You're vegetarian.")).toBeNull());
+    expect(screen.queryByText(/Older versions/)).toBeNull();
+    expect(screen.queryByText('You eat fish.')).toBeNull();
+    expect(screen.queryByText('You eat meat.')).toBeNull();
+    expect(screen.getByText('You prefer tea over coffee.')).toBeTruthy();
+  });
+
   it('deletes after the dialog’s Delete and shows the empty state', async () => {
     const remove = vi.fn(() => new Response(null, { status: 204 }));
     serve({ ...listing([MEMORY]), 'DELETE /api/memories/mem_1': remove });

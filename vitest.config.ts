@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -21,6 +22,10 @@ export default defineConfig({
     // need under load, not a licence for slow tests.
     testTimeout: 30_000,
     hookTimeout: 60_000,
+    // closeTestDb leaves the drop to this main-process sweep: a DROP DATABASE
+    // forces a whole-cluster checkpoint, up to 82 s under a parallel run, which
+    // no afterAll or test should wait on. Absolute, so `--root apps/api` finds it.
+    globalSetup: [fileURLToPath(new URL('./apps/api/tests/support/test-db-sweep.ts', import.meta.url))],
     // CI runs on 4-vCPU runners: one worker per vCPU. Locally vitest picks.
     maxWorkers: process.env.CI ? 4 : undefined,
     server: {

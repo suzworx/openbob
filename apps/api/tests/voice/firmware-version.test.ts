@@ -63,13 +63,24 @@ describe('hello fw_version and caps (strict Zod, never fatal to the hello)', () 
   it('the old hello has neither field; malformed caps read as absent', () => {
     const old = ClientControlDtoSchema.parse(hello({ format_id: 1 }));
     expect(old.type === 'hello' && old.payload).toEqual({ format_id: 1 });
-    for (const caps of [['Reply Text'], 'reply_text', Array.from({ length: 17 }, () => 'announce')]) {
+    // 19 is one over FW_CAPS_MAX (18 since the `picture_ask` cap, plan 42.1 B1/B2): still past the ceiling, so absent.
+    for (const caps of [['Reply Text'], 'reply_text', Array.from({ length: 19 }, () => 'announce')]) {
       const parsed = ClientControlDtoSchema.parse(hello({ format_id: 2, caps }));
       expect(parsed.type === 'hello' && parsed.payload.caps).toBeUndefined();
     }
     // HELLO-COMPAT: an undeclared key is stripped, not fatal to the hello.
     const extra = ClientControlDtoSchema.parse(hello({ format_id: 2, extra: 1 }));
     expect(extra.type === 'hello' && extra.payload).toEqual({ format_id: 2 });
+  });
+
+  // The ceiling is a bound on a hostile or buggy box, not a target: 18 is what the box will
+  // advertise once it sends the `picture_ask` cap (plan 42.1 B1), so the hello keeps the whole list.
+  it('exactly FW_CAPS_MAX (18, the picture_ask cap) caps are kept, and one more reads as absent', () => {
+    const caps = Array.from({ length: 18 }, (_, n) => `cap_${n}`);
+    const atCeiling = ClientControlDtoSchema.parse(hello({ format_id: 2, caps }));
+    expect(atCeiling.type === 'hello' && atCeiling.payload.caps).toEqual(caps);
+    const overCeiling = ClientControlDtoSchema.parse(hello({ format_id: 2, caps: [...caps, 'cap_18'] }));
+    expect(overCeiling.type === 'hello' && overCeiling.payload.caps).toBeUndefined();
   });
 
   it('journals v2.hello with the version (or unknown/invalid) and caps_count only', async () => {
