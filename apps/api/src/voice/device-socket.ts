@@ -4,6 +4,7 @@ import { createDeviceAuthGuard } from '../devices/device-auth.ts';
 import { debugLog } from '@bob/ai';
 import { moduleJournal } from '../platform/logger.ts';
 import { createDeviceUpgradeGuard } from '../platform/http/rate-limit.ts';
+import { capWebSocketFrames } from '../platform/http/ws-frame-limit.ts';
 import { V2_PATH, parseClientControl, type SessionDto } from './protocol.ts';
 import { createSession, envPositiveInt, sendError, sessionUserId } from './session-handlers.ts';
 import { closeTurnRoot } from './turn/turn-root.ts';
@@ -19,6 +20,9 @@ const journal = moduleJournal('voice');
 export const deviceSocketModule: ApiModule = {
   name: 'device-socket',
   mount(app, deps) {
+    // One ws server serves both device sockets (this one and /v2/device/control): cap the inbound frame here, before
+    // the first upgrade, so a runaway sender is refused at 16 KiB rather than buffered to ws's 100 MiB default.
+    capWebSocketFrames(app);
     // A spoken announcement streams through the turn pipeline's MP3 path.
     deps.deviceSessions.setAnnouncementPlayer((socket, session, announcement) =>
       runAnnouncement(deps.turn, socket, session as SessionDto, announcement));

@@ -104,17 +104,24 @@ describe('tts_first_byte_ms on v2.turn_stage_tts_completed', () => {
       await sleep(text === 'One.' ? 20 : 80);
       return { mp3: Buffer.alloc(1_024) };
     });
-    const journal = await journaled(async () => {
-      const playback = createSentencePlayback(fakeDeps({ ttsMp3 }), asWs(fakeSocket()), session(), 'turn_1', Date.now());
-      playback.push('One. Two words here. ');
-      await playback.finish();
-    });
-    const completed = ttsCompleted(journal)!;
+    // The fake clock, so the 20 ms and 80 ms syntheses are exactly that long: on the wall clock a busy run read 136 ms.
+    vi.useFakeTimers();
+    let completed: Record<string, unknown>;
+    try {
+      const journal = journaled(async () => {
+        const playback = createSentencePlayback(fakeDeps({ ttsMp3 }), asWs(fakeSocket()), session(), 'turn_1', Date.now());
+        playback.push('One. Two words here. ');
+        await playback.finish();
+      });
+      await vi.advanceTimersByTimeAsync(1_000);
+      completed = ttsCompleted(await journal)!;
+    } finally {
+      vi.useRealTimers();
+    }
     expect(completed).toMatchObject({ sentences: 2, first_sentence_chars: 4 });
-    expect(completed.tts_first_byte_ms).toEqual(expect.any(Number));
-    expect(completed.first_sentence_ms).toEqual(expect.any(Number));
-    expect(completed.tts_first_byte_ms as number).toBeGreaterThanOrEqual(15);
-    expect(completed.tts_first_byte_ms as number).toBeLessThan(70);
+    // The first sentence's 20 ms call is the first byte; the second runs beside it and does not delay it.
+    expect(completed.tts_first_byte_ms).toBe(20);
+    expect(completed.first_sentence_ms).toBe(20);
     expect(JSON.stringify(completed)).not.toContain('One');
   });
 
@@ -134,6 +141,7 @@ describe('tts_first_byte_ms on v2.turn_stage_tts_completed', () => {
 });
 
 describe('a progressive MP3 clause (#1391)', () => {
+  afterEach(() => { vi.useRealTimers(); });
   const sequences = (socket: FakeSocket): number[] =>
     socket.send.mock.calls.filter(([data]) => typeof data !== 'string').map(([data]) => (data as Buffer).readUInt32BE(12));
   const messageTypes = (socket: FakeSocket): string[] =>
@@ -143,7 +151,7 @@ describe('a progressive MP3 clause (#1391)', () => {
     const timing = { decode_ms: 1, encode_ms: 2, encode_tail_ms: 12.4 };
     let release: (tail: Buffer) => void = () => undefined;
     const tail = new Promise<Buffer>((resolve) => { release = resolve; });
-    const ttsMp3 = vi.fn().mockResolvedValue({ mp3: Buffer.alloc(2_048), tail, timing });
+    const ttsMp3 = vi.fn().mockResolvedValue({ mp3: Buffer.alloc(2_048), tail: [tail], timing });
     const socket = fakeSocket();
     let headSequences: number[] = [];
     let typesBeforeTail: string[] = [];
@@ -168,7 +176,7 @@ describe('a progressive MP3 clause (#1391)', () => {
   it('a rejected tail ends with tts_failed and keeps the head frames', async () => {
     const tail = new Promise<Buffer>((_resolve, reject) => { setTimeout(() => reject(new Error('encode failed')), 30); });
     tail.catch(() => undefined);
-    const ttsMp3 = vi.fn().mockResolvedValue({ mp3: Buffer.alloc(2_048), tail });
+    const ttsMp3 = vi.fn().mockResolvedValue({ mp3: Buffer.alloc(2_048), tail: [tail] });
     const socket = fakeSocket();
     const playback = createSentencePlayback(fakeDeps({ ttsMp3 }), asWs(socket), session(), 'turn_1', Date.now());
     playback.push('One.');
@@ -176,6 +184,33 @@ describe('a progressive MP3 clause (#1391)', () => {
     expect(result.cut).toBe('tts_failed');
     expect(result.downFrames).toBeGreaterThan(0);
     expect(sequences(socket)).toHaveLength(result.downFrames);
+  });
+
+  it('streams each tail slice as soon as it resolves, while the later ones are still encoding', async () => {
+    vi.useFakeTimers();
+    const deferred = (): [Promise<Buffer>, (bytes: Buffer) => void] => {
+      let release: (bytes: Buffer) => void = () => undefined;
+      const slice = new Promise<Buffer>((resolve) => { release = resolve; });
+      return [slice, release];
+    };
+    const [first, releaseFirst] = deferred();
+    const [second, releaseSecond] = deferred();
+    const ttsMp3 = vi.fn().mockResolvedValue({ mp3: Buffer.alloc(1_024), tail: [first, second] });
+    const socket = fakeSocket();
+    const playback = createSentencePlayback(fakeDeps({ ttsMp3 }), asWs(socket), session(), 'turn_slices', Date.now());
+    playback.push('A complete synthetic sentence.');
+    const finished = playback.finish();
+    await vi.runAllTimersAsync();
+    const afterHead = sentAudio(socket);
+    releaseFirst(Buffer.alloc(1_024));
+    await vi.runAllTimersAsync();
+    const afterFirst = sentAudio(socket);
+    releaseSecond(Buffer.alloc(1_024));
+    await vi.runAllTimersAsync();
+    const result = await finished;
+    expect([afterHead, afterFirst, sentAudio(socket)]).toEqual([1, 2, 3]);
+    expect(sequences(socket)).toEqual([0, 1, 2]);
+    expect(result).toMatchObject({ cut: null, downFrames: 3, sentences: 1, heardChars: 'A complete synthetic sentence.'.length });
   });
 });
 
@@ -190,7 +225,7 @@ describe('progressive playback interruption boundaries', () => {
       if (typeof data !== 'string') controller.abort();
     });
     const tail = new Promise<Buffer>(() => undefined);
-    const ttsMp3 = vi.fn().mockResolvedValue({ mp3: Buffer.alloc(2_048), tail });
+    const ttsMp3 = vi.fn().mockResolvedValue({ mp3: Buffer.alloc(2_048), tail: [tail] });
     const playback = createSentencePlayback(fakeDeps({ ttsMp3 }), asWs(socket), session(), 'turn_cut_head', Date.now(), controller.signal);
     playback.push('A complete synthetic sentence.');
     const finished = playback.finish();
@@ -205,7 +240,7 @@ describe('progressive playback interruption boundaries', () => {
     const controller = new AbortController();
     const socket = fakeSocket();
     const tail = new Promise<Buffer>(() => undefined);
-    const ttsMp3 = vi.fn().mockResolvedValue({ mp3: Buffer.alloc(1_024), tail });
+    const ttsMp3 = vi.fn().mockResolvedValue({ mp3: Buffer.alloc(1_024), tail: [tail] });
     const playback = createSentencePlayback(fakeDeps({ ttsMp3 }), asWs(socket), session(), 'turn_cut_tail', Date.now(), controller.signal);
     playback.push('A complete synthetic sentence.');
     const finished = playback.finish();
@@ -221,7 +256,7 @@ describe('progressive playback interruption boundaries', () => {
   it('does not claim the whole sentence was heard when the tail exceeds the byte cap', async () => {
     vi.useFakeTimers();
     const socket = fakeSocket();
-    const ttsMp3 = vi.fn().mockResolvedValue({ mp3: Buffer.alloc(1_024), tail: Promise.resolve(Buffer.alloc(MAX_DOWNLINK_MP3_BYTES)) });
+    const ttsMp3 = vi.fn().mockResolvedValue({ mp3: Buffer.alloc(1_024), tail: [Promise.resolve(Buffer.alloc(MAX_DOWNLINK_MP3_BYTES))] });
     const playback = createSentencePlayback(fakeDeps({ ttsMp3 }), asWs(socket), session(), 'turn_tail_cap', Date.now());
     playback.push('A complete synthetic sentence.');
     const finished = playback.finish();
@@ -237,7 +272,7 @@ describe('progressive playback interruption boundaries', () => {
     const tail = Promise.reject<Buffer>(new Error('synthetic tail failure'));
     void tail.catch(() => undefined);
     const ttsMp3 = vi.fn()
-      .mockResolvedValueOnce({ mp3: Buffer.alloc(1_024), tail })
+      .mockResolvedValueOnce({ mp3: Buffer.alloc(1_024), tail: [tail] })
       .mockResolvedValueOnce({ mp3: Buffer.alloc(2_048) });
     const deps = fakeDeps({ ttsMp3 });
     const current = session();
@@ -257,7 +292,7 @@ describe('progressive playback interruption boundaries', () => {
     const controller = new AbortController();
     let releaseTail: (value: Buffer) => void = () => undefined;
     const tail = new Promise<Buffer>((resolve) => { releaseTail = resolve; });
-    const ttsMp3 = vi.fn().mockResolvedValue({ mp3: Buffer.alloc(1_024), tail });
+    const ttsMp3 = vi.fn().mockResolvedValue({ mp3: Buffer.alloc(1_024), tail: [tail] });
     const deps = fakeDeps({ ttsMp3 });
     const current = session();
     const socket = fakeSocket();

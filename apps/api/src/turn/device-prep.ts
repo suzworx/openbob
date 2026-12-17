@@ -1,10 +1,12 @@
 /**
  * Device prep: one paired device turn's reads (loadPrep), every one started at once, and what the model start may use.
- * Trigger: voice/turn/generate.ts generateReply (inline) and turn/early-prep.ts startEarlyPrep (at turn_start).
+ * Trigger: voice/turn/generate.ts generateReply (inline, and speculativePrep for a speculative run) and
+ *   turn/early-prep.ts startEarlyPrep (at turn_start).
  * Steps: start the capabilities (game scope + Space), the tool policy, the history, the memory pack and, beside the
  *   game, the Google and app tools (turn/early-prep.ts merges the pack with a settled partial recall).
- * Outcome: a TurnPrep keyed by its scope (prepScopeKey). It defines SpeculationIneligibleError, which generate.ts throws
- *   when a speculative run has no usable early history.
+ * Outcome: a TurnPrep keyed by its scope (prepScopeKey); a speculative run gets the early one itself (its own capabilities
+ *   only in an ACTIVE game). It defines SpeculationIneligibleError, which generate.ts throws when a speculative run has no
+ *   usable early history.
  * Journal: none (generate.ts journals the prep's timings).
  */
 import type { ModelMessage, Tool } from 'ai';
@@ -83,8 +85,21 @@ export function loadPrep(
   };
 }
 
+/** A speculative run's prep: the early prep itself. Its capabilities, policy and Google and app tools settled while the user
+ *  spoke and are the ones the real run offers, in the same order (the prompt-cache prefix); each tool still waits for the run's
+ *  commit gate (generate.ts). Only in an ACTIVE game does the run build its own capabilities, so a discarded run's game state
+ *  goes with it, with its Google and app tools beside them on `gate`. */
+export async function speculativePrep(
+  deps: TurnDeps, session: SessionDto, memory: TurnMemoryContext, early: TurnPrep, gate: Promise<void> | undefined, signal?: AbortSignal,
+): Promise<TurnPrep> {
+  if ((await early.capabilities.catch(() => null))?.game?.mode !== 'active') return early;
+  const timings: Record<string, number> = {};
+  const capabilities = started(() => timed(timings, 'capabilities_ms', buildTurnCapabilities(deps, session, memory)));
+  return { ...early, capabilities, timings, ...offeredTools(deps, memory, capabilities, timings, gate, signal) };
+}
+
 /** The Google and app tools, started together once the game scope is read: never offered in an ACTIVE game. */
-export function offeredTools(
+function offeredTools(
   deps: TurnDeps, memory: TurnMemoryContext, capabilities: Promise<TurnCapabilities>, timings: Record<string, number>,
   gate: Promise<void> | undefined, signal?: AbortSignal,
 ): Pick<TurnPrep, 'google' | 'appTools'> {

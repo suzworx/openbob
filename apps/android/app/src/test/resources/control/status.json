@@ -1,0 +1,1 @@
+{"v":1,"type":"status","id":"st_0123456789abcdef0123","payload":{"app_version":"0.1.0","version_code":1,"bob_in_front":true,"screen_on":true,"volume":4,"battery":{"percent":100,"charging":true},"permissions":{"mic":"granted","camera":"denied"},"wifi":{"rssi_dbm":-55,"level":3}}}

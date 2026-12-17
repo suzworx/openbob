@@ -53,12 +53,38 @@ export function withTtsTiming(base: typeof globalThis.fetch): typeof globalThis.
   }) as typeof globalThis.fetch;
 }
 
+/** The Gateway's default endpoint (what the SDK uses when no base URL is configured); the warm-up needs it spelled. */
+const GATEWAY_DEFAULT_BASE_URL = 'https://ai-gateway.vercel.sh/v4/ai';
+
+/** The provider's own fetch, kept so the warm-up reuses its pool (one DNS/TLS/handshake for both). */
+const gatewayFetch = withTtsTiming(keepAliveFetch(BOB_GATEWAY_KEEPALIVE_MS));
+
 /** Gateway provider instance created from the configured API key. Its fetch is always the timing wrapper. */
 export const gateway = createGateway({
   apiKey: AI_GATEWAY_API_KEY,
   ...(BOB_GATEWAY_BASE_URL ? { baseURL: BOB_GATEWAY_BASE_URL } : {}),
-  fetch: withTtsTiming(keepAliveFetch(BOB_GATEWAY_KEEPALIVE_MS)),
+  fetch: gatewayFetch,
 });
+
+/**
+ * Warms the Gateway's DNS/TLS/keep-alive path with the provider's own fetch and pool (plan 42.1, A2): a tiny GET of the
+ * provider's `/config`, the same endpoint the SDK reads at startup. No image or model bytes are kept; the response body
+ * is cancelled. Returns the request's ms, or null when no key is configured (system-test/stub mode).
+ */
+export async function warmGateway(signal?: AbortSignal): Promise<number | null> {
+  if (AI_GATEWAY_API_KEY === '') return null;
+  const started = performance.now();
+  try {
+    const response = await gatewayFetch(`${BOB_GATEWAY_BASE_URL || GATEWAY_DEFAULT_BASE_URL}/config`, {
+      headers: { Authorization: `Bearer ${AI_GATEWAY_API_KEY}` },
+      ...(signal === undefined ? {} : { signal }),
+    });
+    await response.body?.cancel();
+  } catch {
+    // Best effort: a warm-up failure never affects a turn, and the next cycle tries again.
+  }
+  return Math.round(performance.now() - started);
+}
 
 // STT passes string model ids, which the SDK resolves through this global
 // (else its own gateway), so it shares the pool, and it also

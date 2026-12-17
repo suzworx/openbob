@@ -4,7 +4,8 @@
  *   a code and waits on the socket. POST /api/pair/approve (route in devices/pairing-http.ts, behind requireActiveSession)
  *   approves the code (approvePairing).
  * Steps: WS half: 1. rate-limit the socket's pair_request by IP. 2. a resume that is still deliverable re-attaches the
- *   waiting socket; otherwise issue a fresh code and register the socket to receive the answer. HTTP half: 3. approve the
+ *   waiting socket; a still-pending one (client cap pair_resume) re-attaches it and answers pair_resumed, keeping the
+ *   old code; otherwise issue a fresh code and register the socket to receive the answer. HTTP half: 3. approve the
  *   pairing (creates the device row, delivers the token to a waiting socket, publishes device.changed). 4. resolve the
  *   device name (the one the client sent, else the stored name). 5. send the account's device_paired security notice.
  * Outcome: WS: the device holds a pairing code and is answered when the account decides it (paired or pair_denied;
@@ -23,6 +24,7 @@ import { hashIp } from '../platform/http/rate-limit.ts';
 import { issueCode, registerWaiting, resume, unregisterWaiting, type approve, type PairingPush } from '../devices/pairing-service.ts';
 import type { notifySecurityEvent } from '../notifications/notify.ts';
 import type { Db } from '../platform/db/db.ts';
+import { socketHasCap } from '../voice/device-caps.ts';
 import { messageId, V2_VERSION, type ClientControlDto } from '../voice/protocol.ts';
 import { sendDto, sendError, takePairRequestToken, type ControlContext } from '../voice/session-handlers.ts';
 
@@ -68,10 +70,15 @@ function pairingVerificationUri(): string {
   return process.env.BOB_PAIRING_URL ?? DEFAULT_PAIRING_VERIFICATION_URI;
 }
 
+const pairingSends = new WeakMap<WebSocket, (push: PairingPush) => void>();
+
 /** The registered socket's send callback: maps each typed service push to its
- *  wire envelope, so denied and expired stay apart. */
+ *  wire envelope, so denied and expired stay apart. One per socket, so it also
+ *  identifies the socket's registration (unregisterWaiting). */
 function pairingSend(socket: WebSocket): (push: PairingPush) => void {
-  return (push: PairingPush): void => {
+  const known = pairingSends.get(socket);
+  if (known !== undefined) return known;
+  const send = (push: PairingPush): void => {
     switch (push.kind) {
       case 'paired':
         sendDto(socket, {
@@ -84,6 +91,8 @@ function pairingSend(socket: WebSocket): (push: PairingPush) => void {
         return;
     }
   };
+  pairingSends.set(socket, send);
+  return send;
 }
 
 export async function handlePairRequest(ctx: ControlContext, dto: Extract<ClientControlDto, { type: 'pair_request' }>): Promise<void> {
@@ -102,16 +111,27 @@ export async function handlePairRequest(ctx: ControlContext, dto: Extract<Client
   // A new pair_request invalidates the previous code for this socket: the old
   // pairing can no longer be delivered here.
   if (session.pairingId !== undefined) {
-    unregisterWaiting(session.pairingId);
+    unregisterWaiting(session.pairingId, send);
     session.pairingId = undefined;
   }
   let db: Db;
   try { db = await deps.getDb(); } catch { return sendError(socket, session, 'INTERNAL'); }
   if (resumeId !== undefined) {
-    const delivered = await resume(db, resumeId, claim, { send, close });
-    if (delivered) return;
-    // Not deliverable now (pending/unknown/claim mismatch): fresh request.
-    unregisterWaiting(resumeId);
+    // A client that keeps its code text (cap pair_resume) keeps a still-pending pairing across a reconnect;
+    // older clients clear their code on reconnect, so they get a fresh one.
+    let resumed: Awaited<ReturnType<typeof resume>>;
+    try {
+      resumed = await resume(db, resumeId, claim, { send, close }, { keepPending: socketHasCap(socket, 'pair_resume') });
+    } catch { return sendError(socket, session, 'INTERNAL'); }
+    if (resumed.kind === 'delivered') return;
+    if (resumed.kind === 'pending') {
+      session.pairingId = resumeId;
+      return sendDto(socket, {
+        v: V2_VERSION, type: 'pair_resumed', id: messageId('presm'),
+        payload: { pairing_id: resumeId, expires_at: new Date(resumed.expiresAt).toISOString() },
+      });
+    }
+    // Unknown, expired, decided or claim mismatch: fresh request.
   }
   let result: Awaited<ReturnType<typeof issueCode>>;
   try { result = await issueCode(db, { model, fwVersion: fw_version, claim, ip }); } catch { return sendError(socket, session, 'INTERNAL'); }

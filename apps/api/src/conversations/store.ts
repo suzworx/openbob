@@ -10,6 +10,7 @@ import { isToolUIPart } from 'ai';
 import { StoreConflictError, StoreError, StoreNotFoundError, withUser, type Db } from '../platform/db/db.ts';
 import { jsonbParam } from '../platform/db/jsonb.ts';
 import { ensurePrivateSpace } from '../spaces/store.ts';
+import { holdsPhoto } from './schemas.ts';
 import { ownPrivateSpace, PRIVATE_SCOPE } from './space-scope.ts';
 
 export { StoreConflictError, StoreNotFoundError };
@@ -155,6 +156,13 @@ const TEXT_ONLY_PARTS = `CASE WHEN jsonb_typeof(v.parts) = 'array' THEN (
     FROM jsonb_array_elements(v.parts) WITH ORDINALITY AS e(p, ord)
   ) ELSE v.parts END`;
 
+/** A history row's parts: an assistant row's file parts are dropped in SQL, so a photo Bob posted (the Bob box
+ *  selfie) never leaves Postgres for the model; every other row's parts are `parts` (v.parts or TEXT_ONLY_PARTS). */
+const historyParts = (parts: string): string => `CASE WHEN r.role = 'assistant' AND jsonb_typeof(v.parts) = 'array' THEN (
+    SELECT COALESCE(jsonb_agg(e.p ORDER BY e.ord), '[]'::jsonb)
+    FROM jsonb_array_elements(v.parts) WITH ORDINALITY AS e(p, ord) WHERE e.p->>'type' IS DISTINCT FROM 'file'
+  ) ELSE ${parts} END`;
+
 /** A version's parts as a jsonb array: a driver that binds the JSON text as a
  *  jsonb string stores the array double-encoded, so it is decoded here. */
 export const DECODED_PARTS = `CASE jsonb_typeof(parts) WHEN 'string' THEN (parts #>> '{}')::jsonb ELSE parts END`;
@@ -178,6 +186,16 @@ function cutReplyParts(parts: unknown[], text: string): unknown[] {
   if (text === '') return kept;
   const last = kept.at(-1) as { type?: unknown } | undefined;
   return [...kept, ...(last?.type === 'step-start' ? [] : [{ type: 'step-start' }]), textPart];
+}
+
+/** I-42.8-dup: the marker part on a message copied into a fresh game stream as history (persist.ts seedStream). The
+ *  model still reads the copy (the SDK and the device history skip data parts, never their text); a display read
+ *  (getConversation) leaves the message out, since the parent already shows that exchange. */
+export const SEED_PART = { type: 'data-seed', data: true } as const;
+
+/** Whether a stored version's parts carry the seed marker. */
+function isSeeded(parts: readonly unknown[]): boolean {
+  return parts.some((part) => (part as { type?: unknown } | null)?.type === SEED_PART.type);
 }
 
 /** Concatenated text of every text part in a stored version (parts are opaque). */
@@ -329,6 +347,8 @@ export async function getConversationSummary(
  * getConversation's readers make. Reads at most `limit` message rows and
  * `limit` version rows however long the conversation is. With textOnly, file
  * parts come back without their url, so an inline image never leaves Postgres.
+ * Both readers build the model's history, so an assistant message never brings
+ * a file part (a photo Bob posted); its text stays. A user's file parts do.
  * An unknown or other-account id (RLS) answers [] -- or null with
  * requireConversation, whose row probe runs in the same transaction as the read.
  */
@@ -353,7 +373,7 @@ export async function loadRecentHistory(
   limit: number,
   opts?: { textOnly?: boolean; requireConversation?: boolean },
 ): Promise<RecentMessage[] | null> {
-  const parts = opts?.textOnly === true ? TEXT_ONLY_PARTS : 'v.parts';
+  const parts = historyParts(opts?.textOnly === true ? TEXT_ONLY_PARTS : 'v.parts');
   return withUser(db, userId, async (tx) => {
     if (opts?.requireConversation === true) {
       const found = await tx.query<{ one: unknown }>(
@@ -447,14 +467,21 @@ export async function getConversation(
       });
     }
 
-    return { ...rowToConversation(convRow), messages: [...byMessage.values()] };
+    // A seeded copy of the start exchange is the model's history only; the parent shows the real one.
+    const shown = [...byMessage.values()].filter((message) => !message.versions.some((version) => isSeeded(version.parts)));
+    return { ...rowToConversation(convRow), messages: shown };
   });
 }
+
+/** A game or app stream (plan 42.8): the conversation it was opened from and
+ *  the preset that runs in it. */
+export type ConversationStream = { parentConversationId: string | null; presetId: string | null };
 
 export async function createConversation(
   db: Db,
   userId: string,
   title: string,
+  stream?: { parentConversationId: string; presetId: string },
 ): Promise<StoredConversation> {
   const stamp = now();
   const record: StoredConversation = { id: newId('cnv'), title, createdAt: stamp, updatedAt: stamp };
@@ -465,12 +492,29 @@ export async function createConversation(
   await ensurePrivateSpace(db, userId).catch(() => undefined);
   await withUser(db, userId, async (tx) => {
     await tx.query(
-      `INSERT INTO bob.conversations (id, user_id, space_id, created_by, title, created_at, updated_at)
-       VALUES ($1, $2, ${ownPrivateSpace('$2')}, $2, $3, to_timestamp($4 / 1000.0), to_timestamp($4 / 1000.0))`,
-      [record.id, userId, record.title, stamp],
+      `INSERT INTO bob.conversations
+         (id, user_id, space_id, created_by, title, created_at, updated_at, parent_conversation_id, preset_id)
+       VALUES ($1, $2, ${ownPrivateSpace('$2')}, $2, $3, to_timestamp($4 / 1000.0), to_timestamp($4 / 1000.0), $5, $6)`,
+      [record.id, userId, record.title, stamp, stream?.parentConversationId ?? null, stream?.presetId ?? null],
     );
   });
   return record;
+}
+
+/** The conversation's stream columns, or null when it is absent or another account's. */
+export async function getConversationStream(
+  db: Db,
+  userId: string,
+  id: string,
+): Promise<ConversationStream | null> {
+  return withUser(db, userId, async (tx) => {
+    const rows = await tx.query<ConversationStream>(
+      `SELECT parent_conversation_id AS "parentConversationId", preset_id AS "presetId"
+       FROM bob.conversations WHERE id = $1 AND ${PRIVATE_SCOPE}`,
+      [id],
+    );
+    return rows[0] ?? null;
+  });
 }
 
 export async function renameConversation(
@@ -597,7 +641,9 @@ async function insertVersion(
 }
 
 /** Adds `parts` as the message's next version and selects it. Clear-then-select
- *  keeps exactly one selected row per message. */
+ *  keeps exactly one selected row per message. The photo flag follows the
+ *  selected version, so a regenerated selfie without an image leaves the Bob
+ *  box's slideshow. */
 async function addSelectedVersion(
   tx: Db,
   userId: string,
@@ -614,6 +660,7 @@ async function addSelectedVersion(
   if (!maxRow) throw new StoreError(`${caller}: no max row`);
   await tx.query(`UPDATE bob.message_versions SET is_selected = false WHERE message_id = $1`, [messageId]);
   await insertVersion(tx, userId, messageId, parts, Number(maxRow.next), true);
+  await tx.query(`UPDATE bob.messages SET photo = $2 WHERE id = $1`, [messageId, holdsPhoto(parts)]);
 }
 
 /** Appends a message with its initial (selected) version and bumps recency. */
@@ -671,11 +718,12 @@ async function appendMessageWithin(
     `UPDATE bob.conversations SET updated_at = to_timestamp($1 / 1000.0), last_sequence = $2 WHERE id = $3`,
     [createdAt, sequence, conversationId],
   );
+  // photo: the message holds an image part (a selfie, an upload), flagged as it is written for the Bob box's slideshow.
   await tx.query(
     `INSERT INTO bob.messages
-       (id, conversation_id, space_id, user_id, author_user_id, role, position, sequence, origin, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, to_timestamp($10 / 1000.0))`,
-    [id, conversationId, spaceId, userId, message.role === 'user' ? userId : null, message.role, position, sequence, origin, createdAt],
+       (id, conversation_id, space_id, user_id, author_user_id, role, position, sequence, origin, created_at, photo)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, to_timestamp($10 / 1000.0), $11)`,
+    [id, conversationId, spaceId, userId, message.role === 'user' ? userId : null, message.role, position, sequence, origin, createdAt, holdsPhoto(message.parts)],
   );
   await insertVersion(tx, userId, id, message.parts, 0, true);
   return {
@@ -789,23 +837,6 @@ export async function markReplyInterrupted(
     await tx.query(`UPDATE bob.messages SET interrupted = true WHERE id = $1`, [messageId]);
     await touchConversation(tx, conversationId);
     return { length: truncated.length, truncated: true };
-  });
-}
-
-export async function selectVersion(
-  db: Db,
-  userId: string,
-  messageId: string,
-  versionIndex: number,
-): Promise<void> {
-  await withUser(db, userId, async (tx) => {
-    const result = await tx.query<{ id: string }>(
-      `UPDATE bob.message_versions
-       SET is_selected = CASE WHEN version_index = $1 THEN true ELSE false END
-       WHERE message_id = $2 AND ${PRIVATE_SCOPE} RETURNING id`,
-      [versionIndex, messageId],
-    );
-    if (result.length === 0) throw new StoreNotFoundError(`message ${messageId} not found`);
   });
 }
 

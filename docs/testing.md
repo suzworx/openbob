@@ -15,7 +15,7 @@ Tests run on **real Postgres**: the local Supabase stack in Docker (`supabase_db
   through the `bob_private.ensure_test_session` definer. `withAdminAuth` is the only way a fixture
   may touch `auth.*` as the superuser. `asDb(testDb)` is the app's `Db` port over it
   (`setSharedDb(Promise.resolve(asDb(testDb)))` shares it with `getDb()`); it tracks every query
-  until it settles, and `closeTestDb` waits for them before it drops the database. Importing it sets
+  until it settles, and `closeTestDb` waits for them before it ends the connections. Importing it sets
   `BOB_DATABASE_URL`, when unset, to a loopback URL nothing listens on: the local-database gates
   (system-test sign-in, the dev account) pass, and a `getDb()` that bypassed `setSharedDb` fails
   loudly. `server.close()` on a `createV2Server()` server also drains its memory extraction worker.
@@ -50,7 +50,7 @@ runs many vitest workers.
 | --- | --- |
 | The template | `publishTemplate` holds a Postgres advisory lock keyed by the template name. The first process builds; the others block on the lock, then reuse the result. Different templates build in parallel. |
 | A half-built template | The build happens in `<name>_build` and is renamed into place atomically, so the final name never exists before its schema does. A `_build` found while holding the lock is a dead builder's leftover and is dropped. A failed build drops its own `_build`. |
-| Per-test databases | They are named `bob_test_<pid>_<rand>` and dropped on teardown. At startup each process drops leftovers whose pid is no longer running. It never drops a database a live run owns. |
+| Per-test databases | They are named `bob_test_<pid>_<rand>`. Teardown only ends their connections: a `DROP DATABASE` forces a checkpoint of the whole cluster (up to 82 s under a parallel run), so vitest's main process drops them instead (`test-db-sweep.ts`, a `globalSetup` in every config that clones), every few seconds during the run and for up to 15 s at its end, once the owning pid is no longer running; what is left the next run drops in the background. It never drops a database a live run owns. |
 | The `bob_server` password | It is one role for the whole cluster. The password lives in the **main checkout's** `data/offline.env` (`scripts/offline-env.mjs`), shared by all worktrees. The first writer creates it exclusively (`flag: 'wx'`). |
 
 Tests themselves must not assume timing: await the promise you started (e.g. keep the

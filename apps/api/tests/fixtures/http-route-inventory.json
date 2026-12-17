@@ -24,6 +24,54 @@
     "path": "/v2/firmware/:board/:file"
   },
   {
+    "method": "POST",
+    "path": "/v2/device/selfie"
+  },
+  {
+    "method": "POST",
+    "path": "/v2/device/selfie/:selfieId"
+  },
+  {
+    "method": "POST",
+    "path": "/v2/device/diagnostics"
+  },
+  {
+    "method": "GET",
+    "path": "/v2/device/ambient"
+  },
+  {
+    "method": "GET",
+    "path": "/v2/device/ambient/games"
+  },
+  {
+    "method": "GET",
+    "path": "/v2/device/ambient/photos"
+  },
+  {
+    "method": "GET",
+    "path": "/v2/device/ambient/photo/:id"
+  },
+  {
+    "method": "GET",
+    "path": "/v2/device/ambient/picture/:id"
+  },
+  {
+    "method": "POST",
+    "path": "/v2/device/mirror/frame"
+  },
+  {
+    "method": "DELETE",
+    "path": "/v2/device/timers/:id"
+  },
+  {
+    "method": "GET",
+    "path": "/v2/app/android"
+  },
+  {
+    "method": "GET",
+    "path": "/v2/app/android/download"
+  },
+  {
     "method": "GET",
     "path": "/api/operator/firmware"
   },
@@ -38,6 +86,14 @@
   {
     "method": "POST",
     "path": "/api/operator/firmware/ingest"
+  },
+  {
+    "method": "GET",
+    "path": "/api/operator/firmware/android"
+  },
+  {
+    "method": "POST",
+    "path": "/api/operator/firmware/android/halt"
   },
   {
     "method": "GET",
@@ -264,6 +320,22 @@
     "path": "/api/devices"
   },
   {
+    "method": "GET",
+    "path": "/api/devices/photo-folders"
+  },
+  {
+    "method": "POST",
+    "path": "/api/devices/photo-folders"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/devices/photo-folders/slideshow"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/devices/photo-folders/:folderId"
+  },
+  {
     "method": "PUT",
     "path": "/api/devices/active-space"
   },
@@ -282,6 +354,30 @@
   {
     "method": "POST",
     "path": "/api/devices/:id/announce"
+  },
+  {
+    "method": "GET",
+    "path": "/api/devices/:id/voice-catalog"
+  },
+  {
+    "method": "GET",
+    "path": "/api/devices/:id/control"
+  },
+  {
+    "method": "GET",
+    "path": "/api/devices/:id/control/logs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/devices/:id/control/diagnostics"
+  },
+  {
+    "method": "GET",
+    "path": "/api/devices/:id/mirror/frame"
+  },
+  {
+    "method": "POST",
+    "path": "/api/devices/:id/control/commands"
   },
   {
     "method": "PATCH",
@@ -764,6 +860,14 @@
     "path": "/api/notification-preferences"
   },
   {
+    "method": "GET",
+    "path": "/api/game-settings"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/game-settings"
+  },
+  {
     "method": "POST",
     "path": "/api/push/devices"
   },
@@ -978,5 +1082,145 @@
   {
     "method": "UNSUBSCRIBE",
     "path": "/v2/cardputer"
+  },
+  {
+    "method": "ACL",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "BIND",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "CHECKOUT",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "CONNECT",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "COPY",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "DELETE",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "GET",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "HEAD",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "LINK",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "LOCK",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "M-SEARCH",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "MERGE",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "MKACTIVITY",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "MKCALENDAR",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "MKCOL",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "MOVE",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "NOTIFY",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "OPTIONS",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "PATCH",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "POST",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "PROPFIND",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "PROPPATCH",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "PURGE",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "PUT",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "QUERY",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "REBIND",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "REPORT",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "SEARCH",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "SOURCE",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "SUBSCRIBE",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "TRACE",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "UNBIND",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "UNLINK",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "UNLOCK",
+    "path": "/v2/device/control"
+  },
+  {
+    "method": "UNSUBSCRIBE",
+    "path": "/v2/device/control"
   }
 ]

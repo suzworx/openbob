@@ -12,8 +12,16 @@ import { firstPartyToolGroups } from '../turn/tool-wiring.ts';
  *  mounted is picked up. */
 export type WebChatDeps = Pick<AppDeps, 'getDb' | 'agent' | 'deviceSessions' | 'timersChanged' | 'embedder' | 'memoryWorker' | 'recordTurnMetric' | 'googleTools'>;
 
-export function webTurnTools(deps: WebChatDeps, db: Db, userId: string, timeZone: string, spaceId: string | null): Record<string, Tool> {
-  const groups = webTurnToolGroups(deps, db, userId, timeZone, spaceId);
+/** The web turn the tools act against: an app record confirm is held per conversation, and a retried write in one
+ *  turn (the user message it answers) reuses its receipt. Absent when the caller builds groups outside a turn. */
+export interface WebTurnScope {
+  conversationId: string | null;
+  turnId: string | null;
+}
+const NO_TURN: WebTurnScope = { conversationId: null, turnId: null };
+
+export function webTurnTools(deps: WebChatDeps, db: Db, userId: string, timeZone: string, spaceId: string | null, turn: WebTurnScope = NO_TURN): Record<string, Tool> {
+  const groups = webTurnToolGroups(deps, db, userId, timeZone, spaceId, turn);
   return { ...groups.timers, ...groups.late };
 }
 
@@ -27,15 +35,18 @@ export function webTurnToolGroups(
   userId: string,
   timeZone: string,
   spaceId: string | null,
+  turn: WebTurnScope = NO_TURN,
 ): { timers: Record<string, Tool>; late: Record<string, Tool> } {
-  return firstPartyToolGroups(webToolContext(deps, db, userId, timeZone, spaceId));
+  return firstPartyToolGroups(webToolContext(deps, db, userId, timeZone, spaceId, turn));
 }
 
-/** The web turn's first-party context: device tools drive every connected device of the account. */
-export function webToolContext(deps: WebChatDeps, db: Db, userId: string, timeZone: string, spaceId: string | null): FirstPartyToolContext {
+/** The web turn's first-party context: device tools drive every connected device of the account. A web chat turn is
+ *  always the private Space (a shared thread takes the invocation path), so the app tools are offered there. */
+export function webToolContext(deps: WebChatDeps, db: Db, userId: string, timeZone: string, spaceId: string | null, turn: WebTurnScope = NO_TURN): FirstPartyToolContext {
   const registry = deps.deviceSessions;
   return {
-    db, userId, timeZone, spaceId, timersChanged: deps.timersChanged,
+    db, userId, timeZone, spaceId, spaceKind: 'private', conversationId: turn.conversationId, turnId: turn.turnId, surface: 'web',
+    timersChanged: deps.timersChanged,
     // Every connected device of the account, starting from the first one's state; none connected omits device tools.
     device: registry.forAccount(userId).length === 0
       ? undefined

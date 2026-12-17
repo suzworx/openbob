@@ -9,15 +9,25 @@ import {
   MEMORY_COLUMNS, clampListLimit, decodeCursor, encodeCursor, escapeLike, isConfidence, isEmbedding, isMemoryContent,
   isMemoryKind, rowToMemory, toKind, validateExtractionOps, validateSource, vectorLiteral,
   type AppliedOp, type ApplyExtractionOptions, type ExtractionOp, type ExtractionSource, type ListMemoriesOptions,
-  type MemoryCorrection, type MemoryEmbedding, type MemoryRow, type NewMemory, type StoredMemory,
+  type MemoryCorrection, type MemoryEmbedding, type MemoryRow, type MemoryWritePath, type NewMemory, type StoredMemory,
 } from './rows.ts';
 import { findByContentKey, findStoredDuplicate, lockAccountMemories } from './dedupe.ts';
-import { memorySpaceColumn } from './space-column.ts';
+import { memoryOriginColumn, memorySpaceColumn } from './space-column.ts';
 
 const journal = moduleJournal('memory');
 export type { AppliedOp, ApplyExtractionOptions, ExtractionOp, MatchRow, MemoryEmbedding, MemoryKind, MemoryMatch, MemoryRow, MemorySurface, StoredMemory } from './rows.ts';
 export { decodeCursor, encodeCursor, isMemoryContent, rowToMatch, rowToMemory, validateExtractionOps, vectorLiteral } from './rows.ts';
 export { findBestMatch, listStandingMemories, matchMemories, matchMemoriesFullText, nearestCurrentMemories } from './matching.ts';
+
+/** The leading columns a row writes only when given or when the store has them
+ *  (a hosted store can lag a migration), each with its value. */
+async function optionalMemoryColumns(tx: Db, memory: NewMemory): Promise<Array<[string, unknown]>> {
+  const optional: Array<[string, unknown]> = [];
+  if (memory.id !== undefined) optional.push(['id', memory.id]);
+  if (await memorySpaceColumn(tx)) optional.push(['space_id', memory.spaceId ?? null]);
+  if (memory.origin !== undefined && (await memoryOriginColumn(tx))) optional.push(['origin', memory.origin]);
+  return optional;
+}
 
 /** With skipDuplicate, a row whose content key a current row already holds is
  *  not inserted and null is returned. space_id is written only when the column
@@ -26,9 +36,8 @@ export { findBestMatch, listStandingMemories, matchMemories, matchMemoriesFullTe
 async function insertMemoryRow(tx: Db, userId: string, memory: NewMemory, skipDuplicate: true): Promise<MemoryRow | null>;
 async function insertMemoryRow(tx: Db, userId: string, memory: NewMemory): Promise<MemoryRow>;
 async function insertMemoryRow(tx: Db, userId: string, memory: NewMemory, skipDuplicate = false): Promise<MemoryRow | null> {
-  const withSpace = await memorySpaceColumn(tx);
-  const columns = memory.id !== undefined ? ['id'] : [];
-  if (withSpace) columns.push('space_id');
+  const optional = await optionalMemoryColumns(tx, memory);
+  const columns = optional.map(([column]) => column);
   columns.push(
     'user_id',
     'kind',
@@ -45,18 +54,16 @@ async function insertMemoryRow(tx: Db, userId: string, memory: NewMemory, skipDu
   );
   const embeddingPosition = columns.indexOf('embedding') + 1;
   const spacePosition = columns.indexOf('space_id') + 1;
+  const userPosition = columns.indexOf('user_id') + 1;
   const placeholders = columns.map((_, index) => {
     const position = index + 1;
     if (position === spacePosition) {
-      // user_id rides the next parameter.
       return `coalesce($${position}::uuid, (SELECT s.id FROM bob.spaces s
-        WHERE s.kind = 'private' AND s.owner_user_id = $${position + 1}::uuid))`;
+        WHERE s.kind = 'private' AND s.owner_user_id = $${userPosition}::uuid))`;
     }
     return position === embeddingPosition ? `$${position}::extensions.vector` : `$${position}`;
   });
-  const params: unknown[] = [];
-  if (memory.id !== undefined) params.push(memory.id);
-  if (withSpace) params.push(memory.spaceId ?? null);
+  const params: unknown[] = optional.map(([, value]) => value);
   params.push(
     userId,
     memory.kind,
@@ -149,6 +156,25 @@ export async function listMemories(
   const last = page[page.length - 1];
   const nextCursor = hasMore && last ? encodeCursor(Number(last.createdUs), String(last.id)) : null;
   return { memories: page.map(rowToMemory), nextCursor };
+}
+
+/** The count of current (not superseded) memories and the newest `limit` of
+ *  them, in one query; RLS keeps it to the account. */
+export async function recentCurrentMemories(
+  db: Db,
+  userId: string,
+  limit: number,
+): Promise<{ count: number; memories: StoredMemory[] }> {
+  const rows = await withUser(db, userId, async (tx) =>
+    tx.query<MemoryRow & { total: string | number }>(
+      `SELECT ${MEMORY_COLUMNS}, count(*) OVER () AS total FROM bob.memories
+       WHERE user_id = $1 AND superseded_by IS NULL
+       ORDER BY created_at DESC, id DESC
+       LIMIT $2`,
+      [userId, limit],
+    ),
+  );
+  return { count: Number(rows[0]?.total ?? 0), memories: rows.map(rowToMemory) };
 }
 
 /** Null for an unknown id (RLS hides other accounts). */
@@ -245,14 +271,43 @@ export async function correctMemory(
 }
 
 /** Idempotent; an unknown or other-account id answers false (no oracle). The
- *  action item cascades via the memory_id FK. */
+ *  rows it superseded go too, recursively, so forgetting a correction never
+ *  revives the fact it corrected (superseded_by is ON DELETE SET NULL; a revived
+ *  row could also hit the current-content unique index). Action items cascade
+ *  via the memory_id FK (D-13.3-b7). */
 export async function deleteMemory(db: Db, userId: string, id: string): Promise<boolean> {
   return withUser(db, userId, async (tx) => {
     const rows = await tx.query<{ id: string }>(
-      `DELETE FROM bob.memories WHERE id = $1 RETURNING id`,
-      [id],
+      `WITH RECURSIVE chain AS (
+         SELECT id FROM bob.memories WHERE id = $1 AND user_id = $2
+         UNION
+         SELECT m.id FROM bob.memories m JOIN chain c ON m.superseded_by = c.id
+         WHERE m.user_id = $2
+       )
+       DELETE FROM bob.memories WHERE user_id = $2 AND id IN (SELECT id FROM chain)
+       RETURNING id`,
+      [id, userId],
     );
-    return rows.length > 0;
+    return rows.some((row) => row.id === id);
+  });
+}
+
+/** The id of the newest current memory `remember` saved or re-said in this
+ *  conversation (updated_at: a claim or a correction bumps it, an embedding
+ *  backfill does not), or null; a row the extractor wrote is never it
+ *  (D-13.3-b3, b5). Before the
+ *  origin column lands (hosted lag) any current row of the conversation counts.
+ *  Under withUser, so another account's row is never seen. */
+export async function latestConversationMemoryId(db: Db, userId: string, conversationId: string): Promise<string | null> {
+  return withUser(db, userId, async (tx) => {
+    const byOrigin = (await memoryOriginColumn(tx)) ? ` AND origin = 'remember'` : '';
+    const rows = await tx.query<{ id: string }>(
+      `SELECT id FROM bob.memories
+        WHERE user_id = $1 AND conversation_id = $2 AND superseded_by IS NULL${byOrigin}
+        ORDER BY updated_at DESC, created_at DESC, id DESC LIMIT 1`,
+      [userId, conversationId],
+    );
+    return rows[0]?.id ?? null;
   });
 }
 
@@ -295,7 +350,7 @@ export async function applyExtractionOps(
     if (ops.some((op) => op.op !== 'noop')) await lockAccountMemories(tx, userId);
     const results: AppliedOp[] = [];
     for (const op of ops) {
-      results.push(await applyOne(tx, userId, op, source));
+      results.push(await applyOne(tx, userId, op, source, path));
     }
     if (markMessageId) {
       // RLS limits this to the account's own message (messages_update policy);
@@ -336,16 +391,24 @@ async function retire(tx: Db, id: string, by: string): Promise<void> {
   );
 }
 
-async function applyOne(tx: Db, userId: string, op: ExtractionOp, source: ExtractionSource): Promise<AppliedOp> {
+async function applyOne(tx: Db, userId: string, op: ExtractionOp, source: ExtractionSource, origin: MemoryWritePath): Promise<AppliedOp> {
+  const result = await applyOp(tx, userId, op, source, origin);
+  // Every noop on a held row (judge, find_duplicate, unique_index) is claimed
+  // here, once; claimForRemember does nothing outside a `remember`.
+  if (result.op === 'noop' && result.memoryId !== null) await claimForRemember(tx, result.memoryId, source, origin);
+  return result;
+}
+
+function applyOp(tx: Db, userId: string, op: ExtractionOp, source: ExtractionSource, origin: MemoryWritePath): Promise<AppliedOp> {
   switch (op.op) {
     case 'add':
-      return applyAdd(tx, userId, op, source);
+      return applyAdd(tx, userId, op, source, origin);
     case 'update':
-      return applyUpdate(tx, userId, op);
+      return applyUpdate(tx, userId, op, origin);
     case 'supersede':
-      return applySupersede(tx, userId, op, source);
+      return applySupersede(tx, userId, op, source, origin);
     case 'noop':
-      return op.judged ? noop(op.id, null, op.id, 'judge') : noop(op.id, op.id, null, 'none');
+      return Promise.resolve(op.judged ? noop(op.id, null, op.id, 'judge') : noop(op.id, op.id, null, 'none'));
   }
 }
 
@@ -354,6 +417,7 @@ async function applyAdd(
   userId: string,
   op: Extract<ExtractionOp, { op: 'add' }>,
   source: ExtractionSource,
+  origin: MemoryWritePath,
 ): Promise<AppliedOp> {
   const dup = await findStoredDuplicate(tx, userId, op.content, null);
   if (dup !== null) return noop(dup, null, dup, 'find_duplicate');
@@ -367,6 +431,7 @@ async function applyAdd(
     surface: source.surface,
     spaceId: source.spaceId,
     embedding: op.embedding,
+    origin,
   }, true);
   if (row === null) {
     const existing = await findByContentKey(tx, userId, op.content);
@@ -383,17 +448,36 @@ async function applyAdd(
   return { op: 'add', memoryId: id, targetId: null, dupOf: null, guard: 'none' };
 }
 
+/** A `remember` deduped onto a held row stamps it origin='remember' so "forget
+ *  that" targets it (D-13.3-b4), and bumps updated_at so it is the newest
+ *  remember of the conversation (D-13.3-b5). Only a row of this conversation, or
+ *  one with none (which then takes this conversation): a row another
+ *  conversation wrote keeps its attribution. */
+async function claimForRemember(tx: Db, id: string, source: ExtractionSource, origin: MemoryWritePath): Promise<void> {
+  if (origin !== 'remember' || !source.conversationId || !(await memoryOriginColumn(tx))) return;
+  await tx.query(
+    `UPDATE bob.memories SET origin = 'remember', updated_at = now(), conversation_id = COALESCE(conversation_id, $2)
+      WHERE id = $1 AND (conversation_id IS NULL OR conversation_id = $2)`,
+    [id, source.conversationId],
+  );
+}
+
 async function applyUpdate(
   tx: Db,
   userId: string,
   op: Extract<ExtractionOp, { op: 'update' }>,
+  origin: MemoryWritePath,
 ): Promise<AppliedOp> {
   const dup = await findStoredDuplicate(tx, userId, op.content, op.id);
   if (dup !== null) {
     await retire(tx, op.id, dup);
     return noop(dup, op.id, dup, 'find_duplicate');
   }
-  const set = ['content = $2', 'updated_at = now()'];
+  // A background refinement of a remembered row keeps its updated_at, which
+  // orders "forget that" (latestConversationMemoryId); only remember moves it.
+  // So /api/memories shows such a refined remember row with its older time.
+  const keepRememberTime = origin !== 'remember' && (await memoryOriginColumn(tx));
+  const set = ['content = $2', keepRememberTime ? `updated_at = CASE WHEN origin = 'remember' THEN updated_at ELSE now() END` : 'updated_at = now()'];
   const params: unknown[] = [op.id, op.content];
   if (op.confidence !== undefined) {
     set.push(`confidence = $${params.length + 1}`);
@@ -428,6 +512,7 @@ async function applySupersede(
   userId: string,
   op: Extract<ExtractionOp, { op: 'supersede' }>,
   source: ExtractionSource,
+  origin: MemoryWritePath,
 ): Promise<AppliedOp> {
   const old = await tx.query<{ kind: unknown; sensitive: unknown }>(
     `SELECT kind, sensitive FROM bob.memories WHERE id = $1`,
@@ -450,6 +535,7 @@ async function applySupersede(
     surface: source.surface,
     spaceId: source.spaceId,
     embedding: op.embedding,
+    origin,
   }, true);
   if (replacement === null) {
     // Same content key as a current row: the target itself (a re-spelling of

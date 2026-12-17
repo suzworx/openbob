@@ -82,6 +82,7 @@ function recordingCallbacks(results: {
       if (results.forget) return results.forget(input);
       return { deleted: 1, memory_id: 'mem_1' };
     },
+    listMemories: async () => ({ count: 0, recent: [] }),
   };
 }
 
@@ -147,6 +148,22 @@ describe('forgetInputSchema', () => {
     expect(() => forgetInputSchema.parse({})).toThrow(/exactly one/);
     expect(() => forgetInputSchema.parse({ query: '   ' })).toThrow();
     expect(() => forgetInputSchema.parse({ id: 'a', nope: true })).toThrow();
+  });
+
+  it('accepts recent: true alone, never with an id or query (D-13.3-b)', () => {
+    expect(forgetInputSchema.parse({ recent: true })).toEqual({ recent: true });
+    expect(() => forgetInputSchema.parse({ recent: true, query: 'that' })).toThrow(/exactly one/);
+    expect(() => forgetInputSchema.parse({ recent: false })).toThrow();
+  });
+});
+
+describe('forget the most recent memory (D-13.3-b)', () => {
+  it('passes recent to the server and says so when nothing was saved in this conversation', async () => {
+    const callbacks = recordingCallbacks({ forget: () => ({ deleted: 0, memory_id: null, none_recent: true }) });
+    const tools = createMemoryTools(callbacks) as unknown as MemoryTools;
+    const out = await forgetExecute(tools, { recent: true });
+    expect(callbacks.forgetInputs).toEqual([{ recent: true }]);
+    expect(out).toMatch(/nothing was forgotten/i);
   });
 });
 
@@ -351,6 +368,8 @@ describe('remember/forget journal carries no content (T-13, FR-013)', () => {
     const callbacks = createMemoryCallbacks(db, userId, {
       isAvailable: async () => true,
       journal: (event, fields) => journalLines.push(JSON.stringify({ event, ...fields })),
+      // D-24.2-d: forget needs a conversation to hold its ask.
+      turn: { conversationId: 'conv-journal', messageId: null, surface: 'web_text' },
     });
 
     const content = 'prefers chai over coffee';

@@ -94,6 +94,7 @@ export {
   unregisterGame,
   type GameMeta,
 } from './games/registry.ts';
+export { registerPreset, unregisterPreset, type Preset } from './games/presets/index.ts';
 export {
   mulberry32,
   rngAt,
@@ -111,6 +112,7 @@ export {
   forgetOutputSchema,
   listActionsInputSchema,
   listActionsOutputSchema,
+  listMemoriesOutputSchema,
   rememberInputSchema,
   rememberOutputSchema,
   type CompleteActionOutput,

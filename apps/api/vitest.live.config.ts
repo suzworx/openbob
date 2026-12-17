@@ -12,6 +12,8 @@ const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export default defineConfig({
   test: {
     root: rootDir,
+    // closeTestDb leaves each per-test database to this main-process sweep.
+    globalSetup: ['apps/api/tests/support/test-db-sweep.ts'],
     include: ['apps/api/tests/live/**/*.live.test.ts'],
     exclude: ['**/node_modules/**', '**/dist/**'],
     // The live suites run only here: a unit run that picks a file up skips it.

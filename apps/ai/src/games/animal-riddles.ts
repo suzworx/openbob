@@ -141,7 +141,7 @@ export function judgeGuess(guess: string, riddle: Pick<Riddle, 'answer' | 'alias
 
 // ---- State and reducer -----------------------------------------------------
 
-const riddlesStateSchema = z
+export const riddlesStateSchema = z
   .object({
     tone: bandSchema,                                     // the youngest band in the game: sets the copy
     riddles: z.array(z.string()).min(1),                  // riddle ids in play order

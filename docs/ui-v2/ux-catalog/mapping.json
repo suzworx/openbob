@@ -791,7 +791,10 @@
       ],
       "files": [
         "src/features/devices/devices-page.tsx",
-        "src/features/devices/now-talking-card.tsx"
+        "src/features/devices/now-talking-card.tsx",
+        "src/features/devices/portal-control.tsx",
+        "src/features/devices/voice-phrases.tsx",
+        "src/features/devices/slideshow-folder.tsx"
       ],
       "templates": [
         {
@@ -840,6 +843,22 @@
           "where": "devices-page.tsx:168-178",
           "fixes": "M5",
           "effort": "S"
+        },
+        {
+          "text": "Remote control (Bob box on a Portal): its status as a MetadataList like About, one row of secondary Buttons per command, the volume as the Settings Slider, each answer a toast.",
+          "use": "MetadataList + Button + Slider + useToast",
+          "ref": "incident-console page.tsx:423-439",
+          "where": "portal-control.tsx",
+          "fixes": "new",
+          "effort": "S"
+        },
+        {
+          "text": "Remote control v1.1, one Heading level 3 group each inside the same Section (layout docs: Section is the unit, groups by spacing): Updates as a MetadataList plus a ProgressBar while downloading, Logs as a plaintext CodeBlock with maxHeight (the CLI's pick for log text; never inside a scroll container), Diagnostics as supporting Text with a Timestamp, Recent crashes as a compact List with dividers and the time as endContent. Shown only for a Bob box, never on a board.",
+          "use": "Heading + MetadataList + ProgressBar + CodeBlock + List/ListItem + Timestamp",
+          "ref": "CodeBlockScrollableBlock; ListItemWithMetadata; ProgressBarWithValueLabel",
+          "where": "portal-control.tsx",
+          "fixes": "new",
+          "effort": "M"
         },
         {
           "text": "Empty state offers 'Pair a device'.",

@@ -1,0 +1,18 @@
+{
+  "about": "Reply hold: Bob has answered a voice turn and listens on for 8 s without the wake word (the follow-up window).",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true } } },
+    { "wait": 1500 },
+    { "event": "wake" },
+    { "wait": 800 },
+    { "event": "speech_end" },
+    { "wait": 600 },
+    { "msg": { "type": "playback_start" } },
+    { "msg": { "type": "reply_text", "payload": { "heard": "Set a pasta timer for ten minutes", "reply": "Ten minutes, then it's pasta time!" } } },
+    { "wait": 1200 },
+    { "msg": { "type": "playback_end" } },
+    { "event": "playback_drained" },
+    { "wait": 1500 },
+    { "shot": "reply-hold" }
+  ]
+}

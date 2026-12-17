@@ -1,0 +1,3 @@
+# Vendored TensorFlow microfrontend and kissfft, kept byte-identical to upstream: no whitespace rules.
+tensorflow/** -whitespace
+third_party/** -whitespace

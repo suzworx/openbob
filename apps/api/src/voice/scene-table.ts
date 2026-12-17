@@ -4,6 +4,7 @@
  * come from the call's input and result and are never journaled.
  */
 import { parseTimerDuration } from '@bob/ai';
+import { normalizeTimerLabel } from '../timers/store.ts';
 import { clipLabel } from './protocol-base.ts';
 import { SCENE_LABEL_MAX, type SceneName, type ScenePayload } from './protocol.ts';
 
@@ -38,6 +39,12 @@ function weatherScene(output: Record<string, unknown>): SceneName {
   return 'weather_cloud';
 }
 
+/** The label the timer store saves ("the pasta timer" -> "pasta"), which timers_state carries, so the
+ *  device can match this scene to the running timer. */
+function savedTimerLabel(label: unknown): string | null {
+  return typeof label === 'string' ? normalizeTimerLabel(label) : null;
+}
+
 /** The scene for one finished tool call, or null when it earns none (a failed
  *  result, a read-only tool, or a feeling other than music). */
 export function sceneForToolResult(toolName: string, input: unknown, output: unknown): ScenePayload | null {
@@ -50,7 +57,8 @@ export function sceneForToolResult(toolName: string, input: unknown, output: unk
   if (toolName === 'get_weather') scene = weatherScene(out);
   const payload: ScenePayload = { scene, seconds: SCENE_SECONDS[scene] ?? DEFAULT_SCENE_SECONDS };
   if (toolName === 'set_timer') {
-    if (typeof args.label === 'string' && args.label !== '') payload.label = clipLabel(args.label, SCENE_LABEL_MAX);
+    const label = savedTimerLabel(args.label);
+    if (label !== null) payload.label = clipLabel(label, SCENE_LABEL_MAX);
     const ms = typeof args.duration === 'string' || typeof args.duration === 'number' ? parseTimerDuration(args.duration) : null;
     if (ms !== null) payload.value = Math.round(ms / 1000);
   }

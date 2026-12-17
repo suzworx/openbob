@@ -121,6 +121,7 @@ describe('OpenAPI documentation', () => {
     app.get('/api/events', (_request, response) => { response.end(); });
     app.post('/api/speech', (_request, response) => { response.end(); });
     app.get('/v2/cardputer', (_request, response) => { response.end(); });
+    app.get('/v2/device/control', (_request, response) => { response.end(); });
     const paths = createOpenApiDocument(routes, webApiDocOverrides).paths as Record<string, Record<string, Record<string, unknown>>>;
     expect(paths['/api/invitations/{token}']?.get?.security).toEqual([]);
     expect(paths['/v2/firmware/{board}/{file}']?.get?.security).toEqual([{ deviceBearer: [] }]);
@@ -128,6 +129,7 @@ describe('OpenAPI documentation', () => {
     expect((paths['/api/events']?.get?.responses as Record<string, { content: object }>)['200']?.content).toHaveProperty('text/event-stream');
     expect((paths['/api/speech']?.post?.responses as Record<string, { content: object }>)['200']?.content).toHaveProperty('audio/mpeg');
     expect(paths).not.toHaveProperty('/v2/cardputer');
+    expect(paths).not.toHaveProperty('/v2/device/control');
   });
 
   it('publishes every registered HTTP API route with real request and success contracts', async () => {
@@ -151,9 +153,11 @@ describe('OpenAPI documentation', () => {
       const paths = document.paths as Record<string, Record<string, Record<string, unknown>>>;
       expect(created.httpRoutes.documentedRoutes().find(({ method, path }) => method === 'POST' && path === '/api/spaces/:spaceId/tasks')?.schemas?.body).toBeDefined();
       const docsRoutes = new Set(['/openapi.json', '/openapi-edge.json', '/docs', '/docs/edge', '/docs/assets/:name']);
+      // WebSocket upgrades: the device protocols document them, not OpenAPI.
+      const webSockets = new Set(['/v2/cardputer', '/v2/device/control']);
       const supportedMethods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
       const expectedOperations = created.httpRoutes.routes()
-        .filter(({ method, path }) => supportedMethods.has(method) && path !== '/v2/cardputer' && !docsRoutes.has(path))
+        .filter(({ method, path }) => supportedMethods.has(method) && !webSockets.has(path) && !docsRoutes.has(path))
         .map(({ method, path }) => `${method} ${path.replace(/:([A-Za-z][A-Za-z0-9_]*)/g, '{$1}')}`)
         .sort();
       const actualOperations = Object.entries(paths)
@@ -175,7 +179,7 @@ describe('OpenAPI documentation', () => {
           .map(([method]) => `${method.toUpperCase()} ${path}`));
       expect(genericAuthorizationDescriptions).toEqual([]);
       const registeredKeys = new Set(created.httpRoutes.routes()
-        .filter(({ method, path }) => supportedMethods.has(method) && path !== '/v2/cardputer' && !docsRoutes.has(path))
+        .filter(({ method, path }) => supportedMethods.has(method) && !webSockets.has(path) && !docsRoutes.has(path))
         .map(({ method, path }) => `${method} ${path}`));
       expect(created.httpRoutes.routes().filter(({ method, path }) => path.startsWith('/api/') && !overrides[`${method} ${path}`])).toEqual([]);
       expect(Object.keys(overrides).filter((key) => !registeredKeys.has(key))).toEqual([]);
@@ -188,6 +192,17 @@ describe('OpenAPI documentation', () => {
       expect(undocumentedBodies).toEqual([]);
       expect(paths['/api/conversations']?.get?.security).toEqual([{ accountBearer: [] }]);
       expect(paths['/api/public-config']?.get?.security).toEqual([]);
+      // The Bob box's device-bearer routes beside /v2/device/selfie (outside /api).
+      expect(paths['/v2/device/diagnostics']?.post).toMatchObject({
+        security: [{ deviceBearer: [] }],
+        requestBody: { content: { 'application/json': { schema: { required: expect.arrayContaining(['created_at', 'status', 'crashes', 'logs']) } } } },
+        responses: { '201': expect.any(Object), '400': expect.any(Object), '401': expect.any(Object), '413': expect.any(Object), '415': expect.any(Object) },
+      });
+      expect(paths['/v2/app/android']?.get).toMatchObject({
+        security: [{ deviceBearer: [] }],
+        parameters: [expect.objectContaining({ name: 'version_code', in: 'query', required: true })],
+        responses: { '200': expect.any(Object), '204': expect.any(Object), '400': expect.any(Object), '401': expect.any(Object), '503': expect.any(Object) },
+      });
       expect(paths['/api/google-accounts/callback']?.post).toMatchObject({
         security: [{ accountBearer: [] }],
         requestBody: { content: { 'application/json': { schema: { required: ['state'], additionalProperties: false } } } },

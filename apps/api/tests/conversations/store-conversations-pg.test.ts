@@ -20,7 +20,6 @@ import {
   getConversation,
   listConversations,
   renameConversation,
-  selectVersion,
   truncateAfterMessage,
 } from '../../src/conversations/store.ts';
 import {
@@ -96,14 +95,6 @@ describe('conversation store on the Db port (real Postgres)', () => {
         .filter((version) => version.selected)
         .map((version) => version.versionIndex),
     ).toEqual([2]); // newest selected
-
-    await selectVersion(db, accountA.userId, assistant.id, 0);
-    const repaged = (await getConversation(db, accountA.userId, conversation.id))!;
-    expect(
-      repaged.messages[1]!.versions
-        .filter((version) => version.selected)
-        .map((version) => version.versionIndex),
-    ).toEqual([0]); // still exactly one
   });
 
   it('appends a new assistant message when the last message is a user turn', async () => {
@@ -327,7 +318,6 @@ describe('guard: no store query touches bob outside withUser', () => {
     await addReplyVersion(db, account.userId, conversation.id, [{ type: 'text', text: 'v' }]);
     const detail = (await getConversation(db, account.userId, conversation.id))!;
     expect(detail.messages).toHaveLength(2);
-    await selectVersion(db, account.userId, detail.messages[1]!.id, 0);
     await truncateAfterMessage(db, account.userId, conversation.id, detail.messages[0]!.id);
     await renameConversation(db, account.userId, conversation.id, 'guard 2');
     expect(await countMessages(db, account.userId, conversation.id)).toBe(1);

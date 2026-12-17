@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bob's head, visor and eyes on ink: the launcher mark until real icon art lands. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFDF6" android:pathData="M54,24a30,30 0,1 1,0 60a30,30 0,1 1,0 -60z" />
+    <path android:fillColor="#12151A" android:pathData="M36,46h36a7,7 0,0 1,0 14h-36a7,7 0,0 1,0 -14z" />
+    <path android:fillColor="#F0C75E" android:pathData="M45,49.5a3.5,3.5 0,1 1,0 7a3.5,3.5 0,1 1,0 -7z" />
+    <path android:fillColor="#F0C75E" android:pathData="M63,49.5a3.5,3.5 0,1 1,0 7a3.5,3.5 0,1 1,0 -7z" />
+    <path android:fillColor="#F0C75E" android:pathData="M44,22h20a4,3 0,0 1,0 6h-20a4,3 0,0 1,0 -6z" />
+</vector>

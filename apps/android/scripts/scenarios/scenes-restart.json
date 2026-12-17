@@ -1,0 +1,9 @@
+{
+  "about": "E-9.1-h scenes, restart: after a real restart the Kitchen scene a person chose is still the scene (it is kept in the box's settings, not only in memory).",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "os_settings": true } } },
+    { "os": "go meet:skip" },
+    { "wait": 1200 },
+    { "shot": "scene-restart" }
+  ]
+}

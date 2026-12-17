@@ -37,12 +37,25 @@ const RULES = [
 
 const policyKey = (name, table) => `${name.replace(/"/g, '')} on ${table.replace(/"/g, '').replace(/^public\./, '')}`;
 
+/** A session-level timeout leaks into every later file the CLI applies on the
+ *  same session: SET LOCAL it inside begin/commit, or RESET it in the file.
+ *  Keeps `pending` as the timeouts set and not yet reset. */
+function trackSessionTimeout(pending, stmt, finding) {
+  const set = /^set\s+(?:session\s+)?(lock_timeout|statement_timeout)\b/.exec(stmt);
+  if (set) pending.set(set[1], finding);
+  const reset = /^reset\s+(lock_timeout|statement_timeout|all)\b/.exec(stmt);
+  if (!reset) return;
+  if (reset[1] === 'all') pending.clear();
+  else pending.delete(reset[1]);
+}
+
 /** Findings for one migration's SQL: [{ rule, line, statement }]. */
 export function lintMigrationSql(sql) {
   const clean = stripSql(sql).toLowerCase();
   const created = new Set();
   for (const m of sql.toLowerCase().matchAll(/\bcreate\s+policy\s+("[^"]+"|\w+)\s+on\s+([\w."]+)/g)) created.add(policyKey(m[1], m[2]));
   const findings = [];
+  const pendingTimeouts = new Map();
   let offset = 0;
   for (const piece of clean.split(';')) {
     const start = offset + piece.search(/\S|$/);
@@ -58,7 +71,9 @@ export function lintMigrationSql(sql) {
     if (drop && /\bdrop\s+policy\b/.test(stmt) && !created.has(policyKey(drop[1], drop[2]))) {
       findings.push({ rule: 'drop_policy_without_replacement', line, statement });
     }
+    trackSessionTimeout(pendingTimeouts, stmt, { rule: 'session_timeout_without_reset', line, statement });
   }
+  findings.push(...pendingTimeouts.values());
   return findings;
 }
 

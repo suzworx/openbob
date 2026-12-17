@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Lets Bob open himself after boot or a crash on Android 10+ once granted (adb appops, see Autostart.kt). -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- A development permission only `pm grant` gives (npm run portal:provision; portal:restore revokes it), and only
+         to an app that asks for it here: the screensaver kept off. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+
+    <!-- "Bob, take a selfie": asked for at run time on the first selfie, never at start and never by provision. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- The control service (control/ControlService.kt): a foreground service, its type on Android 14+, and the
+         Wi-Fi signal for its status (RSSI only: no location permission). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Bob's own updates (control/Updater.kt): a PackageInstaller session after a tap on "Bob update ready". Android
+         still asks the person to confirm, and needs "Install unknown apps" allowed for Bob; Bob never changes that.
+         Bob never asks to read other apps' logs: the log stream and diagnostics see only his own entries (ManifestTest). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <uses-feature android:name="android.hardware.microphone" android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
+
+    <!-- Android 11+ package visibility (targetSdk 36): os/InstalledApps.kt lists the launchable apps, reading only. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".BobApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="${bobLabel}"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.BobBox">
+
+        <!-- simpleperf on a release build on the Portal (Android 10+): only the shell may profile it, and it stays
+             non-debuggable, so its frame times are the household's own. -->
+        <profileable android:shell="true" />
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize|density|uiMode"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Plan 40.2: Bob in one half of a split (os/OsSplit.kt). A resizeable HOME task only gets Android 10's minimised
+             dock, so the half is this non-HOME activity in its own task: no launcher or HOME category, its own affinity,
+             resizeable, no fixed orientation. It shows the same Bob as MainActivity; finishing it is "back to full screen". -->
+        <activity
+            android:name=".SplitActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize|density|uiMode"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:taskAffinity="${applicationId}.split" />
+
+        <!-- Bob as the home screen. Off by default, so installing Bob never takes over HOME:
+             `npm run portal:provision` turns it on (through HomeAliasReceiver) and makes it the home activity,
+             `portal:restore` undoes both. -->
+        <activity-alias
+            android:name=".HomeAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Production Bob's device roles: boot and update relaunch, crash relaunch, the control service and the HOME
+             switch. The placeholder bobDeviceRoles is false in the local test build (-PbobLocal=true, build.gradle.kts), which must
+             never take the screen, HOME or the screensaver from the household's Bob. -->
+        <receiver
+            android:name=".BootReceiver"
+            android:directBootAware="false"
+            android:enabled="${bobDeviceRoles}"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".RelaunchReceiver"
+            android:enabled="${bobDeviceRoles}"
+            android:exported="false" />
+
+        <!-- The owner's control channel, in its own process so a crash of Bob's screen never ends it. Not exported:
+             only Bob starts it (BootReceiver, MainActivity). -->
+        <service
+            android:name=".control.ControlService"
+            android:enabled="${bobDeviceRoles}"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:process=":control">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Holds this Bob box's one outbound remote-control connection to its owner's account, so the owner can check on it and manage it from the companion app" />
+        </service>
+
+        <!-- D24 (O8/O26): Bob's one accessibility service. Only Home, Back and Recents over other apps, the foreground
+             package (memory only) and a coarse call signal; never window content, text or keys. Bob appends himself to
+             secure enabled_accessibility_services at every start (WRITE_SECURE_SETTINGS from portal:provision) and
+             portal:restore removes only his component; Meta's TouchEventAccessibilityService always stays. -->
+        <service
+            android:name=".access.BobAccessibilityService"
+            android:enabled="${bobDeviceRoles}"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service" />
+        </service>
+
+        <!-- Switches .HomeAlias for portal:provision / portal:restore: Android 10's shell may toggle only whole
+             packages. android.permission.DUMP is held by the shell, never by a third-party app. -->
+        <receiver
+            android:name=".HomeAliasReceiver"
+            android:enabled="${bobDeviceRoles}"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="fun.openbob.box.action.SET_HOME" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

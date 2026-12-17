@@ -1,5 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { StoreConflictError, type Db } from '../../src/platform/db/db.ts';
+import { StoreConflictError, StoreNotFoundError, type Db } from '../../src/platform/db/db.ts';
+import { AccountEvents, type AccountEvent } from '../../src/account/events-bus.ts';
+import { InvalidPhotoError, postAssistantPhoto } from '../../src/conversations/assistant-photo.ts';
+import { MAX_ATTACHMENT_BYTES } from '../../src/conversations/schemas.ts';
+import { createThread } from '../../src/conversations/thread-store.ts';
+import { createSpace } from '../../src/spaces/store.ts';
 import {
   addReplyVersion,
   appendMessage,
@@ -10,11 +15,11 @@ import {
   getConversation,
   listConversations,
   renameConversation,
-  selectVersion,
   truncateAfterMessage,
 } from '../../src/conversations/store.ts';
 import { resolveDevAccount } from '../../src/account/dev-account.ts';
 import {
+  addAccount,
   asDb,
   closeTestDb,
   createTestDb,
@@ -70,11 +75,6 @@ describe('conversation store', () => {
     ]);
     expect(assistant.versions.filter((version) => version.selected).map((version) => version.versionIndex))
       .toEqual([2]); // newest selected
-
-    await selectVersion(db, userId, assistant.id, 0);
-    const repaged = (await getConversation(db, userId, conversation.id))!;
-    expect(repaged.messages[1]!.versions.filter((version) => version.selected).map((version) => version.versionIndex))
-      .toEqual([0]); // still exactly one
   });
 
   it('appends a new assistant message when the last message is a user turn', async () => {
@@ -179,5 +179,66 @@ describe('conversation store', () => {
     expect(title.endsWith('word')).toBe(true); // cut on a word boundary, not mid-word
     expect(deriveTitle('exactly-a-long-single-word-without-spaces-that-keeps-going-and-going-and-going'))
       .toHaveLength(60);
+  });
+});
+
+describe('postAssistantPhoto (the Bob box selfie)', () => {
+  // A few JPEG-looking bytes: the attachment limits check size and type, not the picture.
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]);
+
+  function recorder(): { events: AccountEvents; seen: AccountEvent[] } {
+    const events = new AccountEvents();
+    const seen: AccountEvent[] = [];
+    events.subscribe(userId, (event) => seen.push(event));
+    return { events, seen };
+  }
+
+  it("appends Bob's message, text then the photo, publishes message.appended and returns its id", async () => {
+    const conversation = await createConversation(db, userId, 'selfie');
+    await appendMessage(db, userId, conversation.id, { role: 'user', parts: [{ type: 'text', text: 'Bob, take a selfie' }] });
+    const { events, seen } = recorder();
+
+    const id = await postAssistantPhoto(db, events, { userId, conversationId: conversation.id, jpeg });
+
+    const detail = (await getConversation(db, userId, conversation.id))!;
+    const posted = detail.messages.at(-1)!;
+    expect(posted.id).toBe(id);
+    expect(posted.role).toBe('assistant');
+    expect(posted.origin).toBe('device');
+    expect(posted.versions).toHaveLength(1);
+    expect(posted.versions[0]!.parts).toEqual([
+      { type: 'text', text: "Here's our selfie!" },
+      { type: 'file', mediaType: 'image/jpeg', filename: 'bob-selfie.jpg', url: `data:image/jpeg;base64,${jpeg.toString('base64')}` },
+    ]);
+    expect(seen).toEqual([
+      { type: 'message.appended', conversation_id: conversation.id, message_id: id, updated_at: expect.any(Number) },
+    ]);
+  });
+
+  it("refuses another account's conversation, a shared thread and an unknown id as not found, storing and publishing nothing", async () => {
+    const other = await addAccount(pg, {});
+    const theirs = await createConversation(db, other.userId, 'not yours');
+    const space = await createSpace(db, userId, { kind: 'group', name: 'Family' });
+    const thread = await createThread(db, userId, { spaceId: space.id, title: 'Shared' });
+    const { events, seen } = recorder();
+
+    for (const conversationId of [theirs.id, thread.id, 'cnv_does_not_exist']) {
+      await expect(postAssistantPhoto(db, events, { userId, conversationId, jpeg })).rejects.toThrow(StoreNotFoundError);
+    }
+    expect(await countMessages(db, other.userId, theirs.id)).toBe(0);
+    const threadRows = await pg.query<{ total: number }>('SELECT COUNT(*)::int AS total FROM bob.messages WHERE conversation_id = $1', [thread.id]);
+    expect(threadRows.rows[0]!.total).toBe(0);
+    expect(seen).toEqual([]);
+  });
+
+  it('refuses an empty or oversized photo by the attachment limits, storing and publishing nothing', async () => {
+    const conversation = await createConversation(db, userId, 'bad photo');
+    const { events, seen } = recorder();
+
+    for (const bad of [Buffer.alloc(0), Buffer.alloc(MAX_ATTACHMENT_BYTES + 1, 0xff)]) {
+      await expect(postAssistantPhoto(db, events, { userId, conversationId: conversation.id, jpeg: bad })).rejects.toThrow(InvalidPhotoError);
+    }
+    expect(await countMessages(db, userId, conversation.id)).toBe(0);
+    expect(seen).toEqual([]);
   });
 });

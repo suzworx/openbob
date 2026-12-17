@@ -1,0 +1,23 @@
+{
+  "about": "E-9.1-h Kitchen on the Portal: the Kitchen scene pinned (strip, one volume step up), with a live timer the Timers app in Kitchen shows the huge countdown, and normal mode gives Talk and the volume back. The automatic switch is scenes-auto.json (13:15).",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true, "os_settings": true } } },
+    { "os": "go meet:skip" },
+    { "wait": 900 },
+    { "os": "go scene kitchen" },
+    { "wait": 1000 },
+    { "msg": { "type": "timers_state", "payload": { "timers": [ { "id": "tm_soup", "kind": "timer", "label": "Soup", "fires_in_ms": 600000 } ] } } },
+    { "wait": 1300 },
+    { "shot": "kitchen-auto" },
+    { "os": "go app:time:timers" },
+    { "wait": 1000 },
+    { "shot": "kitchen-timers" },
+    { "os": "back" },
+    { "wait": 800 },
+    { "os": "go scene normal" },
+    { "wait": 900 },
+    { "msg": { "type": "timers_state", "payload": { "timers": [] } } },
+    { "wait": 700 },
+    { "shot": "kitchen-restored" }
+  ]
+}

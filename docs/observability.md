@@ -198,6 +198,7 @@ nowhere else) and starts for a signed-in session only when `/api/public-config` 
   with `BOB_SOURCEMAP=hidden` (byte-identical JS) and upload the maps to your RUM backend
   out of band; never deploy them.
 
+
 ### Metric dashboards
 
 Metrics are fixed numeric samples. Each one is an OTel instrument and also an

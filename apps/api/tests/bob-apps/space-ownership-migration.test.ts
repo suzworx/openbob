@@ -4,7 +4,6 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createMigratedDb } from '../support/pg-template.ts';
 import { addAccount, asDb, closeTestDb, type TestDb } from '../support/test-db.ts';
 import { asServer, withUser, type Db } from '../../src/platform/db/db.ts';
-import { createConversation } from '../../src/conversations/store.ts';
 import { ensurePrivateSpace } from '../../src/spaces/store.ts';
 import { createBobApp, deleteBobApp, getBobApp, mutateBobApp } from '../../src/bob-apps/store.ts';
 import { installMarketingPackage } from '../../src/bob-apps/marketing-install.ts';
@@ -49,7 +48,11 @@ async function snapshot(owner: string): Promise<unknown> {
 it('preserves populated personal data, package identity and old receipt fingerprints while backfilling generic identity', async () => {
   const owner = await addAccount(pg);
   const personalSpace = await ensurePrivateSpace(db, owner.userId);
-  const conversation = await withUser(db, owner.userId, (tx) => createConversation(tx, owner.userId, 'An existing campaign'));
+  // Seed at this migration's era, not through today's createConversation: that helper writes columns later
+  // migrations add (parent_conversation_id, preset_id from 20261202140000), which this database does not have yet.
+  const conversation = { id: `cnv_${randomUUID()}` };
+  await withUser(db, owner.userId, (tx) => tx.query('insert into bob.conversations(id,user_id,space_id,created_by,title) values($1,$2,$3,$2,$4)',
+    [conversation.id, owner.userId, personalSpace.id, 'An existing campaign']));
   const appId = randomUUID();
   const copyId = randomUUID();
   const deletedId = randomUUID();

@@ -37,6 +37,14 @@
   },
   {
     "method": "GET",
+    "path": "/api/operator/firmware/android"
+  },
+  {
+    "method": "POST",
+    "path": "/api/operator/firmware/android/halt"
+  },
+  {
+    "method": "GET",
     "path": "/api/bob-apps/marketing/package"
   },
   {
@@ -260,6 +268,22 @@
     "path": "/api/devices"
   },
   {
+    "method": "GET",
+    "path": "/api/devices/photo-folders"
+  },
+  {
+    "method": "POST",
+    "path": "/api/devices/photo-folders"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/devices/photo-folders/slideshow"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/devices/photo-folders/:folderId"
+  },
+  {
     "method": "PUT",
     "path": "/api/devices/active-space"
   },
@@ -278,6 +302,30 @@
   {
     "method": "POST",
     "path": "/api/devices/:id/announce"
+  },
+  {
+    "method": "GET",
+    "path": "/api/devices/:id/voice-catalog"
+  },
+  {
+    "method": "GET",
+    "path": "/api/devices/:id/control"
+  },
+  {
+    "method": "GET",
+    "path": "/api/devices/:id/control/logs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/devices/:id/control/diagnostics"
+  },
+  {
+    "method": "GET",
+    "path": "/api/devices/:id/mirror/frame"
+  },
+  {
+    "method": "POST",
+    "path": "/api/devices/:id/control/commands"
   },
   {
     "method": "PATCH",
@@ -758,6 +806,14 @@
   {
     "method": "PUT",
     "path": "/api/notification-preferences"
+  },
+  {
+    "method": "GET",
+    "path": "/api/game-settings"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/game-settings"
   },
   {
     "method": "POST",

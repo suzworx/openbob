@@ -81,6 +81,37 @@ describe('reply-style planning clause (PLAN-DAY c1)', () => {
   });
 });
 
+/**
+ * Bob OS row 30 ("Override any time: 'Bob, stop'"): a turn that only asks Bob to stop gets one or two words or
+ * nothing, never an ordinary answer, and a running game ends. Prompt guidance, not a phrase rule (owner rule);
+ * it lives in the per-turn voice line, so the cached instructions prefix stays byte-stable.
+ */
+describe('reply-style stop clause (row 30)', () => {
+  it('voice answers a stop-only turn with one or two words or nothing, and ends a running game', () => {
+    expect(REPLY_STYLE.voice).toContain('only asks you to stop, be quiet or never mind');
+    expect(REPLY_STYLE.voice).toContain('at most one or two words');
+    expect(REPLY_STYLE.voice).toContain('stop_game');
+  });
+
+  it('keeps the stop clause out of the cached instructions', () => {
+    expect(BOB_AGENT_INSTRUCTIONS).not.toContain('only asks you to stop');
+  });
+});
+
+/** D-13.3-c (O24): "what do you know about me" answers from list_memories (its output carries the sensitive-by-kind
+ *  snippets and the Memory page note); a memory-based "why" never names a sensitive item. */
+describe('memory prompt (D-13.3-c)', () => {
+  it('sends "what do you remember about me" to list_memories as a warm short summary with the count', () => {
+    expect(BOB_AGENT_INSTRUCTIONS).toContain('call list_memories');
+    expect(BOB_AGENT_INSTRUCTIONS).toContain('warm short summary with the count');
+  });
+
+  it('says why from memory but never a sensitive item, and drops the old verbatim wording', () => {
+    expect(BOB_AGENT_INSTRUCTIONS).toContain('never a sensitive item');
+    expect(BOB_AGENT_INSTRUCTIONS).not.toContain('quote it verbatim');
+  });
+});
+
 describe('createBobAgent reply style', () => {
   it("the 'device' row keeps instructions byte-stable and puts the voice line in the per-turn context message", () => {
     createBobAgent({ mode: 'device' });

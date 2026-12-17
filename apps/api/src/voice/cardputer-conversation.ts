@@ -332,9 +332,9 @@ export async function loadCardputerHistory(
 /**
  * An assistant message that ran tools, as the model messages the SDK makes of
  * it (web chat's conversion): the tool call, its result, then the text. Only
- * text, step-start and tool parts pass; a file part becomes its placeholder,
- * since the history read drops its url. An unfinished call is dropped. If the
- * parts will not convert, the message's text alone is replayed.
+ * text, step-start and tool parts pass (the history read already dropped an
+ * assistant's file parts). An unfinished call is dropped. If the parts will
+ * not convert, the message's text alone is replayed.
  */
 async function toolTurnMessages(parts: unknown[]): Promise<ModelMessage[]> {
   const kept: unknown[] = [];
@@ -344,7 +344,6 @@ async function toolTurnMessages(parts: unknown[]): Promise<ModelMessage[]> {
     if (type === 'text') {
       if ((part as { text?: unknown }).text !== '') kept.push(part);
     } else if (type === 'step-start' || isToolPart(part)) kept.push(part);
-    else if (type === 'file') kept.push({ type: 'text', text: flattenParts([part]) });
   }
   try {
     return await convertToModelMessages([{ role: 'assistant', parts: kept } as Omit<UIMessage, 'id'>], { ignoreIncompleteToolCalls: true });

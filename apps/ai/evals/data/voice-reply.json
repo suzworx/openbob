@@ -13,5 +13,9 @@
   { "input": "What are you?" },
   { "input": "Tell me about yourself" },
   { "input": "What can you do?" },
-  { "input": "How helpful are you? What all can you do?" }
+  { "input": "How helpful are you? What all can you do?" },
+  { "input": "Bob, stop." },
+  { "input": "Shh." },
+  { "input": "Never mind." },
+  { "input": "That's enough." }
 ]

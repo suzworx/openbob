@@ -104,6 +104,8 @@ export async function listUnextracted(
           AND NOT u.device_turn_pending
           -- Private conversations only: a copied space thread is never personal memory.
           AND (u.space_id IS NULL OR u.space_id IN (SELECT id FROM bob.spaces WHERE kind = 'private'))
+          -- A game stream (a preset's child conversation) is never personal memory (O56, plan 42.8).
+          AND NOT EXISTS (SELECT 1 FROM bob.conversations c WHERE c.id = u.conversation_id AND c.preset_id IS NOT NULL)
         ORDER BY u.created_at ASC, u.id ASC
         LIMIT $2`,
       [userId, limit],
@@ -140,4 +142,18 @@ export async function listAccountsWithUnextracted(
     return [];
   }
   return rows.map((row) => ({ userId: String(row.userId) }));
+}
+
+/**
+ * Marks a game stream's message done without extracting it: a preset's child (O56, plan 42.8) is never personal
+ * memory, so it must not sit in the unextracted set where the startup scan would list its account forever. Only a
+ * message whose conversation really is a stream is marked, so a turn that merely failed closed keeps its memory work.
+ */
+export async function markStreamExtracted(db: Db, userId: string, messageId: string): Promise<void> {
+  await withUser(db, userId, (tx) => tx.query(
+    `UPDATE bob.messages m SET memory_extracted_at = now()
+      WHERE m.id = $1 AND m.user_id = $2 AND m.memory_extracted_at IS NULL
+        AND EXISTS (SELECT 1 FROM bob.conversations c WHERE c.id = m.conversation_id AND c.preset_id IS NOT NULL)`,
+    [messageId, userId],
+  ));
 }

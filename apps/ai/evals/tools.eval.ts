@@ -1,7 +1,10 @@
 /**
  * Tool-selection eval suite (spec 009 US3; #410, epic #394 X1): the per-turn
- * agent production builds for a memory-on device turn (buildToolEvalAgent)
- * should call the tool a request needs, and no tool when none is needed.
+ * agent production builds for a memory-on device turn (buildToolEvalAgent on
+ * the `device` row, so with the voice reply style and the specialists) should
+ * call the tool a request needs, and no tool when none is needed. It runs on
+ * production's chat model (production-model.ts, imported first), not the
+ * developer .env's: take_selfie once passed on the local model only.
  *
  * Selection is scored on step 1 only (stub tool results shape later steps);
  * later steps feed overCall alone. Each scorer is also recorded per fixture
@@ -9,13 +12,15 @@
  * the local summary carries per-category means (the runner drops null
  * scores instead of coercing them to 0). Local reporting via eval-runner.ts
  * (task outputs carry tool names and inputs only, never reply text or
- * secrets).
+ * secrets); the model that answered and each missed fixture (its fixture
+ * input and tool names) are printed after the means.
  * `ownZoneDateTimeCall`
  * records whether currentDateTime was called on own-zone fixtures (02 open
  * question 6). Run 3x with `npm run eval:tools` (M10: ±2 points).
  */
+import './production-model.ts';
 import { runEvalSuite } from './eval-runner.ts';
-import type { ModelMessage } from 'ai';
+import type { ModelMessage, ToolLoopAgent } from 'ai';
 import {
   firstToolMatch,
   noToolFalseCall,
@@ -25,7 +30,7 @@ import {
   type ToolCallLike,
 } from '../src/eval-scorers.ts';
 import { assertEvalPreconditions, loadFixtures, toolCaseSchema, type ToolCase } from './fixtures.ts';
-import { buildToolEvalAgent } from './tool-agent.ts';
+import { boxCatalog, buildToolEvalAgent } from './tool-agent.ts';
 
 assertEvalPreconditions();
 
@@ -37,12 +42,24 @@ interface ToolEvalOutput {
   allToolNames: string[];
 }
 
-const agent = buildToolEvalAgent();
+/** One device-turn agent per set of tools left out (a device without a camera) and per device kind (a Bob box offers
+ *  device_ui over its catalog), built on first use. */
+const agents = new Map<string, ToolLoopAgent>();
+function agentFor(fixture: ToolCase): ToolLoopAgent {
+  const without = fixture.without ?? [];
+  const key = `${fixture.box === true ? 'box' : 'device'}:${without.join(',')}`;
+  const built = agents.get(key) ?? buildToolEvalAgent({ mode: 'device', without, ...(fixture.box ? { uiTargets: boxCatalog() } : {}) });
+  agents.set(key, built);
+  return built;
+}
+
 const data = loadFixtures('tools', toolCaseSchema).map((fixture) => ({
   input: fixture,
   expected: fixture.expected,
   metadata: { category: fixture.category },
 }));
+const models = new Set<string>();
+const misses: string[] = [];
 
 /** The prior turns followed by the request, as the model sees them. */
 function messagesOf(fixture: ToolCase): ModelMessage[] {
@@ -92,6 +109,14 @@ function scoreFixture(fixture: ToolCase, output: ToolEvalOutput): OptionalScorer
   ];
 }
 
+/** Records a fixture whose first step picked the wrong tool (or one where none was wanted): names only. */
+function noteMiss(fixture: ToolCase, output: ToolEvalOutput, results: OptionalScorerResult[]): void {
+  const missed = results.some((result) => (result.name === 'firstToolMatch' || result.name === 'noToolFalseCall') && result.score === 0);
+  if (!missed) return;
+  const called = output.firstStepCalls.map((call) => call.toolName).join('+') || 'none';
+  misses.push(`${fixture.category}: ${JSON.stringify(fixture.input)} expected ${fixture.expected.join('+') || 'none'}, called ${called}`);
+}
+
 /** The overall score plus one `<name>.<category>` score per category (null elsewhere). */
 function withCategories(results: OptionalScorerResult[], category: ToolCase['category']): OptionalScorerResult[] {
   return results.flatMap((result) => [
@@ -105,7 +130,8 @@ await runEvalSuite({
   data,
   maxConcurrency: 8,
   task: async (fixture: ToolCase): Promise<ToolEvalOutput> => {
-    const result = await agent.generate({ messages: messagesOf(fixture) });
+    const result = await agentFor(fixture).generate({ messages: messagesOf(fixture) });
+    models.add(result.response.modelId);
     const firstStep = result.steps[0];
     return {
       firstStepCalls: (firstStep?.toolCalls ?? []).map((call) => ({ toolName: call.toolName, input: call.input })),
@@ -113,7 +139,11 @@ await runEvalSuite({
     };
   },
   scores: [
-    ({ input, output }): OptionalScorerResult[] => withCategories(scoreFixture(input, output), input.category),
+    ({ input, output }): OptionalScorerResult[] => {
+      const results = scoreFixture(input, output);
+      noteMiss(input, output, results);
+      return withCategories(results, input.category);
+    },
     ({ input, output }): OptionalScorerResult => ({
       name: 'ownZoneDateTimeCall',
       score: input.own_zone === true
@@ -122,3 +152,6 @@ await runEvalSuite({
     }),
   ],
 });
+console.log(`  model: ${[...models].join(', ')}`);
+console.log(`  misses (${misses.length}):`);
+for (const miss of misses.sort()) console.log(`    ${miss}`);

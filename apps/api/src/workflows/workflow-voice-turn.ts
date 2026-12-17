@@ -7,8 +7,10 @@
  *      takeSpeculation takes the reply the server's end of turn started on the streamed hypothesis (speculate.ts). A path that
  *      does not commit it discards it (no_transcript, aborted, error); the finally discards any live one.
  *   2. Start the memory context: the early prep from turn_start if one ran (takeEarlyPrep), else resolveTurnMemory.
- *   3. Empty, too-short or silent audio skips STT and closes the STT stream. Otherwise transcribeTurn runs: a clip the STT
- *      provider rejects becomes an empty turn, any other STT error fails the turn (failTurn 'stt') and returns.
+ *   3. A typed turn (turn_start.text, cap typed_turn) takes its words as the transcript and runs no STT.
+ *      Empty, too-short or silent audio skips STT and closes the STT stream. Otherwise transcribeTurn runs: a clip the STT
+ *      provider rejects becomes an empty turn, any other STT error fails the turn (failTurn 'stt') and returns. A device
+ *      with cap `transcript` then gets the final `transcript` ('' when nothing was heard) before the agent runs.
  *   4. A hands-free turn with no transcript ends with an empty reply_text and status idle, and returns.
  *   5. Await the memory context. With a transcript and a signal not yet aborted, prepareTurn writes the anchor message
  *      while the agent runs.
@@ -16,7 +18,8 @@
  *      the anchor write awaited after it); otherwise it is discarded (mismatch, or aborted), or a committed run ended not
  *      eligible, and generateReply runs with the early prep. An MP3 device hears each sentence as the agent writes it
  *      (createSentencePlayback); otherwise the reply is batch. With no transcript the reply is EMPTY_TURN_REPLY.
- *   7. Playback: a streamed reply finishes its stream. Otherwise reply_text is sent and streamPlayback runs batch TTS.
+ *   7. Playback: a streamed reply finishes its stream. A silent Bob OS box (its settings say silent: nothing streams for
+ *      it) gets reply_text and status idle only, with no TTS call. Otherwise reply_text is sent and streamPlayback runs batch TTS.
  *      A streamed reply whose TTS fails after audio started is a speech cut (journalSpeechCut) and playback_end still
  *      ends the turn. A streamed reply whose TTS fails before any audio played, and a batch TTS error, fail the turn
  *      (failTurn 'tts': INTERNAL, or the out-of-credit card; no playback_end).
@@ -38,7 +41,8 @@
  * Journal (every event this file emits directly, or through the steps it calls):
  *   Direct: v2.turn_too_short (pcm_bytes); v2.turn_cancelled (stage stt | agent | tts | stream); v2.turn_completed;
  *     v2.turn_stage_input_completed (empty turn, via journalTurnStage). debugLog turn.completed (debug log, not journal).
- *   Via steps: v2.turn_stage_stt_started / _completed (transcribeTurn); v2.turn_stt_rejected (journalSttRejectedAudio);
+ *   Via steps: v2.turn_stage_stt_started / _completed (transcribeTurn); v2.transcript_final (sendTranscriptFinal);
+ *     v2.turn_stt_rejected (journalSttRejectedAudio);
  *     v2.turn_stage_prep_started / _completed, v2.agent_tools, v2.agent_tools_degraded (generateReply);
  *     v2.turn_stage_agent_started / _completed; v2.turn_stage_tts_started / _completed, v2.downlink_started,
  *     v2.downlink_trimmed (playback); v2.downlink_aborted (pacing.ts); v2.turn_stage_<stage>_failed (failTurn,
@@ -76,7 +80,7 @@ import {
 } from '../voice/turn-core.ts';
 import { journalTurnStage } from '../voice/turn-journal.ts';
 import { type MemoryExtractionWorker } from '../memory/extract.ts';
-import { transcribeTurn } from '../voice/turn/transcribe.ts';
+import { sendTranscriptFinal, transcribeTurn } from '../voice/turn/transcribe.ts';
 import { abortSttStream, endOfTurnEvidence } from '../voice/turn/stream-stt.ts';
 import { eotJournalFields } from '../voice/turn/end-of-turn.ts';
 import { resolveTurnMemory, type TurnMemoryContext } from '../voice/turn/context.ts';
@@ -93,6 +97,9 @@ import { createTurnMetrics, recordTurnMetrics } from '../voice/turn/metrics.ts';
 const journal = moduleJournal('voice');
 
 const EMPTY_TURN_REPLY = 'I did not hear anything. Please try again.';
+
+/** A silent turn's playback: nothing went out. */
+const SILENT_PLAYBACK: PlaybackResult = { downFrames: 0, replyBytes: 0, totalFrames: 0, firstAudioAt: null };
 
 /**
  * Runs one full turn: STT (if audio) -> agent -> TTS -> downlink frame stream.
@@ -111,11 +118,16 @@ export async function runTurn(
   // Before anything can abort the STT stream: its 'drop' would end the speculative reply.
   const speculation: Speculation = takeSpeculation(session, turnRef);
   sendStatus(socket, session, 'thinking', turnRef);
+  // A typed turn's words (turn_start.text) are its transcript: taken once, so the next turn is a spoken one again.
+  const typed = session.typedText;
+  session.typedText = undefined;
   const pcm = assemblePcm16(session.audioChunks);
-  const hasAudio = !isEmptyTurn(session.audioChunks);
-  const tooShort = isTooShortTurn(session.audioChunks);
+  const hasAudio = typed === undefined && !isEmptyTurn(session.audioChunks);
+  const tooShort = typed === undefined && isTooShortTurn(session.audioChunks);
   const handsFree = session.deviceState?.mode === 'wake';
   const clearSilence = handsFree && !hasPcmSignal(pcm);
+  // A Bob OS box set to silent answers on screen only: no speech, so no TTS call at all.
+  const silent = session.deviceState?.silent === true;
   session.audioChunks = [];
   session.totalAudioBytes = 0;
   const turnStartedAt = Date.now();
@@ -152,7 +164,7 @@ export async function runTurn(
   };
   try {
     let replyText: string;
-    let transcriptText: string | null = null;
+    let transcriptText: string | null = typed ?? null;
     let actions: AgentActionOutcome = NO_AGENT_ACTION;
     // The tools the agent finished, saved with the reply so the next turn sees them.
     let toolParts: Array<Record<string, unknown>> = [];
@@ -176,6 +188,8 @@ export async function runTurn(
       } finally {
         m.stt(Date.now() - sttStartedAt);
       }
+      // The sentence Bob understood, on screen before he thinks (a device with cap `transcript`).
+      sendTranscriptFinal(socket, session, turnRef, transcriptText, turnStartedAt);
     }
     if (transcriptText === null) speculation.discard('no_transcript');
     // Unattended no-input must not speak a retry prompt back into the mic.
@@ -209,7 +223,7 @@ export async function runTurn(
     const live: { playback: SentencePlayback | null } = { playback: null };
     let streamedText = '';
     let firstTokenMs: number | undefined;
-    const onText = transcriptText !== null && session.formatId === MP3_16K_MONO_FORMAT
+    const onText = transcriptText !== null && session.formatId === MP3_16K_MONO_FORMAT && !silent
       ? (delta: string): void => {
         streamedText += delta;
         firstTokenMs ??= Date.now() - turnStartedAt;
@@ -292,6 +306,11 @@ export async function runTurn(
     let playback: PlaybackResult;
     if (stream !== null) {
       playback = stream;
+    } else if (silent) {
+      // The screen's copy only, then idle: nothing is synthesized or streamed.
+      sendDto(socket, replyTextDto(turnRef, transcriptText ?? '', replyText));
+      sendStatus(socket, session, 'idle', turnRef);
+      playback = SILENT_PLAYBACK;
     } else {
       // The screen's copy of the turn, always before playback_start
       // (a streamed reply that fell back here already sent it).
@@ -349,6 +368,8 @@ export async function runTurn(
       // Who closed capture, inferred from message order and the turn_end lag (basis order); device-timing may refine it.
       ...eotJournalFields(endOfTurnEvidence(session, turnRef)),
       ...(firstAudioAt !== null ? { first_audio_ms: firstAudioAt - turnStartedAt } : {}),
+      // A silent Bob OS box: the reply went to the screen only.
+      ...(silent ? { silent: true } : {}),
       // Counts and ms only, never sentence text.
       // `streamed` is the live stream only; a finished reply played sentence by sentence reports the rest too.
       ...(stream !== null

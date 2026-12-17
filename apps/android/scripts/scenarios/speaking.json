@@ -1,0 +1,18 @@
+{
+  "about": "Speaking: Bob says a sample reply. No audio comes (the speaker gets no frames), so the caption holds the reply's first line; playback_end lets him finish at once.",
+  "steps": [
+    { "msg": { "type": "welcome", "payload": { "assistant_name": true } } },
+    { "wait": 1500 },
+    { "event": "wake" },
+    { "wait": 800 },
+    { "event": "speech_end" },
+    { "wait": 600 },
+    { "msg": { "type": "playback_start" } },
+    { "msg": { "type": "reply_text", "payload": { "heard": "Set a pasta timer for ten minutes", "reply": "Ten minutes, then it's pasta time!" } } },
+    { "wait": 1500 },
+    { "shot": "speaking" },
+    { "msg": { "type": "playback_end" } },
+    { "event": "playback_drained" },
+    { "wait": 500 }
+  ]
+}

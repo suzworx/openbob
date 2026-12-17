@@ -6,9 +6,11 @@
  * fake id). Selection is scored on step 1, so the stubs only need to keep the
  * tool loop well-formed. Mirrors docs/perf/394/evidence/measure-prompt.mts.
  */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { Tool, ToolLoopAgent } from 'ai';
 import { assistantTools, createBobAgent, type TurnMode } from '../src/agents.ts';
-import { createDeviceTools, type DeviceCallbacks } from '../src/device-tools.ts';
+import { createDeviceTools, type DeviceCallbacks, type UiToolTarget } from '../src/device-tools.ts';
 import { createMemoryTools, type MemoryToolCallbacks } from '../src/memory-tools.ts';
 import {
   createProductivityTools,
@@ -28,6 +30,7 @@ const memoryStubs: MemoryToolCallbacks = {
   completeAction: async () => ({ completed: true, action_item_id: FAKE_ID }),
   remember: async () => ({ stored: true, memory_id: FAKE_ID, sensitive: false }),
   forget: async () => ({ deleted: 1, memory_id: FAKE_ID }),
+  listMemories: async () => ({ count: 0, recent: [] }),
 };
 
 /** Tasks/agenda a planning fixture seeds into list_tasks/list_agenda, shaped like the real tools'
@@ -81,7 +84,19 @@ const deviceStubs: DeviceCallbacks = {
   setVolume: async (input) => ({ volume: input.level ?? 5, muted: input.mute ?? false }),
   setMode: async (input) => ({ mode: input.mode }),
   express: async () => undefined,
+  // A Bob box with a camera: take_selfie succeeds, as it does on a device that declared `selfie`.
+  selfie: async () => undefined,
+  // device_ui is offered only with a box's catalog (`uiTargets`); the box acts on every call.
+  ui: async () => ({ ok: true }),
+  // photo_folder (D-40.4-c): every folder named exists and every call succeeds.
+  photoFolder: async (input) => ({ status: input.action === 'create' ? 'created' : input.action === 'add' ? 'added' : 'playing', name: input.name }),
 };
+
+/** The Bob box's voice catalog (its ui_catalog, Catalog.wire), as the box's JVM test commits it. */
+export function boxCatalog(): UiToolTarget[] {
+  const file = fileURLToPath(new URL('../../android/app/src/test/resources/os/ui_catalog.json', import.meta.url));
+  return JSON.parse(readFileSync(file, 'utf8')) as UiToolTarget[];
+}
 
 /** Memory tools, as createMemoryTools builds them for a memory-on account. */
 function evalMemoryTools(): Record<string, Tool> {
@@ -98,12 +113,24 @@ function evalCapabilityTools(seed?: ToolEvalSeed): Record<string, Tool> {
   };
 }
 
-/** The conditional tools a device turn adds last, after memory: voice, then device. */
-function evalLateTools(): Record<string, Tool> {
+/** The conditional tools a device turn adds last, after memory: voice, then device. On a Bob box (`uiTargets`, its
+ *  catalog) device_ui is the one UI tool, as tool-providers.ts offers it: no set_volume or set_mode beside it. */
+function evalLateTools(uiTargets?: readonly UiToolTarget[]): Record<string, Tool> {
+  const device = createDeviceTools(deviceStubs, { uiTargets });
+  const { set_volume: _volume, set_mode: _mode, ...boxTools } = device;
   return {
     ...createVoiceTools(voiceStubs),
-    ...createDeviceTools(deviceStubs),
+    ...(uiTargets === undefined ? device : boxTools),
   };
+}
+
+/** `late` plus `extra`, throwing on a name clash the way production's mergeTools (agents.ts) does, so an extra
+ *  tool never silently replaces a suite tool. */
+function withExtraTools(late: Record<string, Tool>, extra?: Record<string, Tool>): Record<string, Tool> {
+  for (const name of Object.keys(extra ?? {})) {
+    if (Object.hasOwn(late, name)) throw new Error(`Tool "${name}" clashes with an existing eval tool`);
+  }
+  return { ...late, ...extra };
 }
 
 /**
@@ -111,27 +138,37 @@ function evalLateTools(): Record<string, Tool> {
  * UTC unless `timeZone` is given; `memoryContext` is the `[BOB MEMORY …]`
  * block production retrieval would add; `mode` is the TURN_PROFILES row (and
  * so the reply style) the turn uses, `unpaired` (no style) by default; `seed`
- * is what list_tasks/list_agenda return (PLAN-SEED), empty by default.
+ * is what list_tasks/list_agenda return (PLAN-SEED), empty by default;
+ * `without` names tools this turn does not offer (a device with no camera has
+ * no take_selfie), removed the way the turn's tool policy removes a tool;
+ * `uiTargets` puts the turn on a Bob box that sent this catalog (`boxCatalog()`).
  */
 export function buildToolEvalAgent(
-  opts: { memoryContext?: string; timeZone?: string; mode?: TurnMode; seed?: ToolEvalSeed } = {},
+  opts: {
+    memoryContext?: string; timeZone?: string; mode?: TurnMode; seed?: ToolEvalSeed; without?: readonly string[];
+    uiTargets?: readonly UiToolTarget[]; extraTools?: Record<string, Tool>;
+  } = {},
 ): ToolLoopAgent {
+  const without = opts.without ?? [];
   return createBobAgent({
     memoryTools: evalMemoryTools(),
     capabilityTools: evalCapabilityTools(opts.seed),
-    lateTools: evalLateTools(),
+    lateTools: withExtraTools(evalLateTools(opts.uiTargets), opts.extraTools),
     timeZone: opts.timeZone ?? 'UTC',
     ...(opts.memoryContext ? { memoryContext: opts.memoryContext } : {}),
     ...(opts.mode ? { mode: opts.mode } : {}),
+    ...(without.length > 0
+      ? { filterTools: (tools: Record<string, Tool>) => Object.fromEntries(Object.entries(tools).filter(([name]) => !without.includes(name))) }
+      : {}),
   });
 }
 
-/** Tool names in production order: base, capability, memory, then the late tools. */
-export function toolEvalRegistry(): string[] {
-  return Object.keys(toolEvalTools());
+/** Tool names in production order: base, capability, memory, then the late tools (a Bob box's with `uiTargets`). */
+export function toolEvalRegistry(uiTargets?: readonly UiToolTarget[]): string[] {
+  return Object.keys(toolEvalTools(uiTargets));
 }
 
 /** The registry tools with their input schemas, for offline fixture checks. */
-export function toolEvalTools(): Record<string, Tool> {
-  return { ...assistantTools, ...evalCapabilityTools(), ...evalMemoryTools(), ...evalLateTools() };
+export function toolEvalTools(uiTargets?: readonly UiToolTarget[]): Record<string, Tool> {
+  return { ...assistantTools, ...evalCapabilityTools(), ...evalMemoryTools(), ...evalLateTools(uiTargets) };
 }

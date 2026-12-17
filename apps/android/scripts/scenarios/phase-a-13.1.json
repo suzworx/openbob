@@ -1,0 +1,64 @@
+{
+  "about": "Row 13.1: the privacy dot over another app. Portal settings (asked by name, the sum 2, 8) opens over Bob (on an emulator, Android's Settings), and a small pill in the top right says whether any app on the box uses the mic or a camera (the log says privacy overlay mic=... camera=...); Back brings Bob in front and the pill goes.",
+  "steps": [
+    {
+      "msg": {
+        "type": "welcome",
+        "payload": {
+          "assistant_name": true,
+          "device": {
+            "name": "Bob"
+          }
+        }
+      }
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "shot": "home"
+    },
+    {
+      "os": "go portal"
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "portal-asks"
+    },
+    {
+      "tap": [
+        640,
+        377
+      ]
+    },
+    {
+      "wait": 300
+    },
+    {
+      "tap": [
+        640,
+        545
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "over": "dot-over-settings"
+    },
+    {
+      "key": "BACK"
+    },
+    {
+      "wait": 2000
+    },
+    {
+      "shot": "back"
+    }
+  ]
+}

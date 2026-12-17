@@ -1,0 +1,18 @@
+--------- beginning of main
+         1796488682.853  4473  4473 I BobBox  : wake word heard verified=true took_ms=120
+         1796488682.855  4473  4473 I BobBox  : state Ready -> Listening
+         1796488683.900  4473  4473 I BobBox  : turn capture ended by=SpeechEnded frames=30 peak=0.2
+         1796488683.902  4473  4473 I BobBox  : state Listening -> Thinking
+         1796488684.290  4473  4566 I BobBox  : picture_fetch_ms=180 picture_decode_ms=45 bytes=84000 cache=miss
+         1796488684.420  4473  4473 I BobBox  : state Thinking -> Speaking
+         1796488684.500  4473  4473 I BobBox  : picture_shown ms=210
+         1796488688.000  4473  4473 I BobBox  : state Speaking -> Reply
+         1796488689.500  4473  4473 I BobBox  : state Reply -> Ready
+--------- beginning of system
+         1796488692.000  4473  4473 I BobBox  : wake word heard verified=true took_ms=118
+         1796488692.002  4473  4473 I BobBox  : state Ready -> Listening
+         1796488693.100  4473  4473 I BobBox  : turn capture ended by=EndOfTurn frames=22 peak=0.19
+         1796488693.102  4473  4473 I BobBox  : state Listening -> Thinking
+         1796488694.500  4473  4473 I BobBox  : state Thinking -> Speaking
+         1796488697.000  4473  4473 I BobBox  : state Speaking -> Reply
+         1796488698.200  4473  4473 I BobBox  : state Reply -> Ready
