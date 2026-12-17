@@ -72,7 +72,7 @@ const dto = (type: string, payload: Record<string, unknown> = {}, extra: Record<
 const sendFrame = (sequence: number): void => {
   const payload = Buffer.alloc(320, sequence + 1);
   device.sendAudioFrame({
-    header: { magic: 'OLX2', version: V2_VERSION, kind: 'audio_up', formatId: PCM16_16K_MONO_FORMAT, channels: 1, turnHandle: 1, sequence, payloadBytes: payload.length },
+    header: { magic: 'BOB2', version: V2_VERSION, kind: 'audio_up', formatId: PCM16_16K_MONO_FORMAT, channels: 1, turnHandle: 1, sequence, payloadBytes: payload.length },
     payload,
   });
 };

@@ -2,7 +2,7 @@
  * POST /v2/device/diagnostics: a Bob box uploads the diagnostics bundle collect_diagnostics asked it for, and the
  * owner downloads it from the companion app (GET /api/devices/:id/control/diagnostics, devices/http.ts).
  * Trigger: the box's upload once it has built the bundle: JSON, `Content-Type: application/json`, at most
- *   DIAGNOSTICS_MAX_BYTES, authenticated by its olxd_ bearer (the token its device socket uses).
+ *   DIAGNOSTICS_MAX_BYTES, authenticated by its bobd_ bearer (the token its device socket uses).
  * Steps: 1. the bearer names an active paired device (401). 2. application/json only (415). 3. at most 2 MiB
  *   (413). 4. the strict bundle schema (400). 5. its log lines are redacted again, and it replaces the box's last
  *   bundle in the control registry, which keeps it in memory for 24 h.

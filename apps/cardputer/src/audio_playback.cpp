@@ -751,7 +751,7 @@ void AudioPlayback::beginPlayback(AudioFormat format, bool finishAnnouncementCue
   }
 }
 
-void AudioPlayback::pushDownlink(const Olx2Header& header, const uint8_t* payload) {
+void AudioPlayback::pushDownlink(const Bob2Header& header, const uint8_t* payload) {
   if (!active_) {
     return;
   }

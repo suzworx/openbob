@@ -16,7 +16,7 @@ import type { Db } from '../../src/platform/db/db.ts';
 
 const USER = '00000000-0000-4000-8000-000000000001';
 const DEVICE = '00000000-0000-4000-8000-0000000000b0';
-const TOKEN = `olxd_${'a'.repeat(43)}`;
+const TOKEN = `bobd_${'a'.repeat(43)}`;
 
 const statements: string[] = [];
 let failRoutines = false;

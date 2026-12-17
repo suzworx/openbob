@@ -1,6 +1,6 @@
 /**
  * Vitest suite for audio.ts: PCM16 uplink assembly, turn emptiness checks,
- * STT/TTS orchestration through the @bob/ai adapters, and downlink OLX2
+ * STT/TTS orchestration through the @bob/ai adapters, and downlink BOB2
  * frame generation. Runs through the root vitest.config.ts.
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -102,7 +102,7 @@ describe('createReplySplitter (#317)', () => {
 });
 
 describe('downlinkMp3Frames firstSequence (#317)', () => {
-  it('continues the OLX2 sequence numbers from firstSequence', () => {
+  it('continues the BOB2 sequence numbers from firstSequence', () => {
     const frames = downlinkMp3Frames(Buffer.alloc(DOWNLINK_MP3_CHUNK_BYTES * 2 + 1), 1, 7);
     expect(frames.map((frame) => frame.readUInt32BE(12))).toEqual([7, 8, 9]);
     expect(downlinkMp3Frames(Buffer.alloc(10)).map((frame) => frame.readUInt32BE(12))).toEqual([0]);
@@ -136,7 +136,7 @@ describe('downlinkFrames', () => {
     const frames = downlinkFrames(pcm);
     expect(frames).toHaveLength(3);
     frames.forEach((frame, index) => {
-      expect(frame.subarray(0, 4).toString('ascii')).toBe('OLX2');
+      expect(frame.subarray(0, 4).toString('ascii')).toBe('BOB2');
       expect(frame.readUInt8(4)).toBe(1); // version
       expect(frame.readUInt8(5)).toBe(2); // kind audio_down
       expect(frame.readUInt8(6)).toBe(1); // PCM16 16 kHz mono
@@ -286,7 +286,7 @@ describe('downlinkMp3Frames', () => {
     const frames = downlinkMp3Frames(mp3);
     expect(frames).toHaveLength(3);
     frames.forEach((frame, index) => {
-      expect(frame.subarray(0, 4).toString('ascii')).toBe('OLX2');
+      expect(frame.subarray(0, 4).toString('ascii')).toBe('BOB2');
       expect(frame.readUInt8(4)).toBe(1); // version
       expect(frame.readUInt8(5)).toBe(2); // kind audio_down
       expect(frame.readUInt8(6)).toBe(MP3_16K_MONO_FORMAT); // MP3

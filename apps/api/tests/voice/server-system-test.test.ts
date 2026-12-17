@@ -12,9 +12,9 @@ import { messageId, V2_VERSION } from '../../src/voice/protocol.ts';
 import { SimDevice } from '../helpers/sim-device.ts';
 import { asDb, closeTestDb, createTestDb, TEST_DATABASE_URL, type TestDb } from '../support/test-db.ts';
 
-/** A well-shaped random device token (olxd_ + 43 base64url chars). */
+/** A well-shaped random device token (bobd_ + 43 base64url chars). */
 function randomDeviceToken(): string {
-  return `olxd_${randomBytes(32).toString('base64url')}`;
+  return `bobd_${randomBytes(32).toString('base64url')}`;
 }
 
 describe('system-test server boot', () => {
@@ -49,7 +49,7 @@ describe('system-test server boot', () => {
     const baseUrl = `http://127.0.0.1:${port}`;
     const wsUrl = `ws://127.0.0.1:${port}/v2/cardputer`;
     try {
-      // An unknown olxd_ token is unpaired with reason 'unknown' — never 503.
+      // An unknown bobd_ token is unpaired with reason 'unknown' — never 503.
       const device = new SimDevice(wsUrl, { auth: randomDeviceToken() });
       expect((await device.open()).connected).toBe(true);
       device.sendControl({

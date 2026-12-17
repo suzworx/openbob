@@ -4,8 +4,8 @@ import { LOCK_STALE_MS } from './portal.mjs';
 
 const NOW = Date.parse('2026-12-01T12:00:00Z');
 const VOLUME_GET = 'shell media volume --stream 3 --get';
-const DRIVE = 'shell am broadcast --include-stopped-packages --receiver-foreground -a fun.openbob.box.DEBUG_DRIVE -n fun.openbob.box.local/fun.openbob.box.DebugDriver';
-const answer = (code, data) => `Broadcasting: Intent { act=fun.openbob.box.DEBUG_DRIVE }\r\nBroadcast completed: result=${code}${data ? `, data="${data}"` : ''}\r\n`;
+const DRIVE = 'shell am broadcast --include-stopped-packages --receiver-foreground -a org.openbob.box.DEBUG_DRIVE -n org.openbob.box.local/org.openbob.box.DebugDriver';
+const answer = (code, data) => `Broadcasting: Intent { act=org.openbob.box.DEBUG_DRIVE }\r\nBroadcast completed: result=${code}${data ? `, data="${data}"` : ''}\r\n`;
 const BADGING = (pkg) => `package: name='${pkg}' versionCode='1' versionName='0.1.0'\r\napplication-debuggable\r\n`;
 /** Bob's log as `logcat -v uid` prints it: the local Bob (uid 10200) and the household's (10146) side by side. */
 const LOG = '11-30 14:00:01.000 10146  900  900 I BobBox  : device_state volume=5 muted=false mode=wake dnd=false mic_off=false silent=false dnd_timed=false guest=false sent=true\r\n' +
@@ -104,9 +104,9 @@ describe('up', () => {
       `shell pm grant ${LOCAL} android.permission.RECORD_AUDIO`,
       `${DRIVE} --ez link_off false`,
       `shell am force-stop ${LOCAL}`,
-      `shell am start -n ${LOCAL}/fun.openbob.box.MainActivity`,
+      `shell am start -n ${LOCAL}/org.openbob.box.MainActivity`,
     ]);
-    for (const call of box.calls) expect(call).not.toMatch(/(^|\s)fun\.openbob\.box(\s|\/|$)/);
+    for (const call of box.calls) expect(call).not.toMatch(/(^|\s)org\.openbob\.box(\s|\/|$)/);
     expect(box.started()).toBe(0);
     expect(box.printed.join('\n')).toMatch(/portal:local --workspace @bob\/android -- pair/);
   });
@@ -129,8 +129,8 @@ describe('up', () => {
   });
 
   test('refuses an APK that is not the local build, before installing anything', async () => {
-    const box = fake({ apk: 'fun.openbob.box' });
-    await expect(up(parseArgs(['up']), box.ctx)).rejects.toThrow(/it is fun\.openbob\.box, not fun\.openbob\.box\.local/);
+    const box = fake({ apk: 'org.openbob.box' });
+    await expect(up(parseArgs(['up']), box.ctx)).rejects.toThrow(/it is org\.openbob\.box, not org\.openbob\.box\.local/);
     expect(box.calls.some((c) => c.startsWith('install'))).toBe(false);
   });
 

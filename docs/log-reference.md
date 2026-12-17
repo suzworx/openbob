@@ -177,7 +177,7 @@ is reported once if that fails). The opt-in debug log never goes through it.
 | `v2.selfie_posted` | POST `/v2/device/selfie/:selfie_id` posted the box's photo into the owner's private chat as Bob's message (201) | `device_id`, `bytes` (the JPEG size), `wait_ms` (since the request). Never the image, token, URL or text |
 | `v2.selfie_minted` | POST `/v2/device/selfie` (no id): the Bob box's Camera app asked for a pending selfie for its own shot, under the same private-chat rule as `take_selfie` (201 with the id, or 409 `no_private_chat`) | `device_id`, `ok`; a refusal adds `reason` (`shared_thread`, `no_conversation`). Never the selfie id, conversation, token or image |
 | `v2.selfie_rejected` | The selfie upload was refused. A 201, or a 400/404 once the pending selfie matched, uses it up; 401, 413, 415 and 500 leave it until it expires | `status`, `reason` (`unauthorized` 401, `unsupported_type` 415, `too_large` 413 over 1 MiB, `not_found` 404 unknown, expired, used or another device's, `not_jpeg` 400, `invalid_photo` 400, `conversation_gone` 404, `failed` 500). Never the token, image or ids |
-| `v2.control_connected` | A Bob box opened its control socket at `/v2/device/control` (its `olxd_` bearer checked before the upgrade). A second socket for the same box replaces the first, which closes 4001 `replaced` | `device_id` |
+| `v2.control_connected` | A Bob box opened its control socket at `/v2/device/control` (its `bobd_` bearer checked before the upgrade). A second socket for the same box replaces the first, which closes 4001 `replaced` | `device_id` |
 | `v2.control_closed` | A Bob box control socket closed: `1000`/`1001` the box closed it, `4001` replaced by its newer socket, `1006` gone without a close frame or terminated after 75 s of silence (no frame, ping or pong), `1008` closed on its 5th bad frame, `1009` a frame over the 16 KiB cap | `device_id`, `code` |
 | `v2.control_refused` | A control socket upgrade was refused before accept; no socket opened | `reason` (`invalid_token` 401: no, malformed, unknown or revoked token, or a disabled account; `store_unavailable` 503). Never the token |
 | `v2.control_dropped` | An inbound control frame was dropped unread; the socket stays open until its 5th bad frame | `device_id`, `reason` (`binary`, `too_large` over 4096 bytes, `not_json`, `invalid` off the strict schema; `unmatched_ack` = an ack for no waiting command, e.g. after its 10 s timeout, which is not counted as bad). Never the frame's text |
@@ -655,7 +655,7 @@ operator-facing contract.
 Label rules: every label admits only the allowlisted values below. A value
 outside the set throws under vitest and is dropped to the reserved `unknown`
 label in production, so cardinality cannot grow with data. Identifiers are
-never label values — a uuid, an email, a token prefix (`olxd_`, `sk-`, `sb_`)
+never label values — a uuid, an email, a token prefix (`bobd_`, `sk-`, `sb_`)
 or a URL is rejected the same way (FR-036, issue #145 AC2).
 
 | Metric | Measures | Labels (allowlisted values) |
@@ -785,7 +785,7 @@ libraries into `.pio/libdeps-pristine` and sets `-DNODEBUG_WEBSOCKETS`
 | `mp3_drain_timeout` | Decoder wedged past the drain budget | `ring_avail` |
 | `mp3_task_abandoned` | Decoder task never exited; its objects are leaked | `ring_avail` |
 | `tone_play` | `BOB_TONE_TEST` speaker-clock probe | `ms`, `expect` or `alloc_failed` |
-| `audio_down_bad` | A binary frame failed the OLX2 header parse | `bytes` |
+| `audio_down_bad` | A binary frame failed the BOB2 header parse | `bytes` |
 | `audio_down_seq_gap` | Frame sequence not +1 from the previous one (once per reply) | `seq`, `expected` |
 | `audio_down_ignored` | Downlink frames while nothing is playing (a stopped turn's stream still arriving, even during the next turn's capture): dropped before any sequence bookkeeping, one line per reply | `bytes` (of the first one) |
 | `pairing_required` | Server asked the device to pair | `reason` |
@@ -926,7 +926,7 @@ clean end of a stopped reply.
 
 ### Bob box (Android) - `adb logcat -s BobBox`
 
-The Portal app (`apps/android`, `fun.openbob.box`) logs counts and states only, never a picture, its id, its caption,
+The Portal app (`apps/android`, `org.openbob.box`) logs counts and states only, never a picture, its id, its caption,
 its source or a URL. A shown picture writes `picture_fetch_ms=<ms> picture_decode_ms=<ms> bytes=<n> cache=<hit|miss>` when
 its bytes arrive (`ui/os/apps/GalleryRepo.kt`), then `picture_shown ms=<ms>` on the first frame after the `picture`
 message (`BoxController.kt`); a failed fetch writes `picture_failed`. Plan 42.1 Lever A added the fetch/decode split and

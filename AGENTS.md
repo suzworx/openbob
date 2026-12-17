@@ -101,7 +101,7 @@ To cut complexity, extract a named function, return early, and flatten nesting. 
 
 ## Device Voice Contract
 
-`ws://<host>:7444/v2/cardputer` carries JSON control messages and binary `OLX2` audio frames on one socket. Frame = 20-byte header (magic `OLX2`, version, kind `audio_up`/`audio_down`, format, channels, turn handle, sequence, payload bytes) + payload. The client negotiates the format in `hello`: `format_id` 1 is PCM16 16 kHz mono (uplink and PCM downlink frames carry 320-byte / 10 ms payloads), `format_id` 2 is MP3 (downlink chunks are 1024-byte compressed frames decoded on-device). Uplink frames ≤ 4096 bytes. Client lifecycle: `hello` → `turn_start` → `audio_up` frames → `turn_end` → server streams `playback_start` / `audio_down` / `playback_end`. `turn_start.payload` may carry `conversation_id` (an opaque id, 8..64 of `[A-Za-z0-9_-]`): the conversation the device shows; firmware advertises hello cap `turn_conversation`, the server answers `welcome.turn_conversation: true`, and only then does firmware send it (when it has an active conversation; omitted otherwise). Older firmware never sends it and an older server never answers the cap, whose strict `turn_start` would refuse the key. The server pins the turn to it (root span, journal, persisted messages; the account's pointer is not moved) only after the picker's access check passes; otherwise the server's own resolution stands and `v2.turn_conversation_ignored` is journaled. It authorizes nothing else. Uplink is bounded by `ACCUMULATE_MAX_BYTES` (1 MB, `QUEUE_FULL` beyond it); the server caps PCM replies to the 320 KB device playback buffer and MP3 replies to 3 MB. Once per turn, after its reply drained, was stopped or failed, firmware that advertised hello cap `turn_timing` and got `welcome.turn_timing: true` sends one `turn_timing` control (schema and field order in `apps/api/src/voice/protocol-timing.ts`): enums plus bounded device-clock offsets from capture start (a number is measured, `null` skipped, absent unknown), never answered by the server and never compared with server time; see docs/observability.md "Device turn timing". The authoritative contract is `apps/api/src/voice/protocol.ts`.
+`ws://<host>:7444/v2/cardputer` carries JSON control messages and binary `BOB2` audio frames on one socket. Frame = 20-byte header (magic `BOB2`, version, kind `audio_up`/`audio_down`, format, channels, turn handle, sequence, payload bytes) + payload. The client negotiates the format in `hello`: `format_id` 1 is PCM16 16 kHz mono (uplink and PCM downlink frames carry 320-byte / 10 ms payloads), `format_id` 2 is MP3 (downlink chunks are 1024-byte compressed frames decoded on-device). Uplink frames ≤ 4096 bytes. Client lifecycle: `hello` → `turn_start` → `audio_up` frames → `turn_end` → server streams `playback_start` / `audio_down` / `playback_end`. `turn_start.payload` may carry `conversation_id` (an opaque id, 8..64 of `[A-Za-z0-9_-]`): the conversation the device shows; firmware advertises hello cap `turn_conversation`, the server answers `welcome.turn_conversation: true`, and only then does firmware send it (when it has an active conversation; omitted otherwise). Older firmware never sends it and an older server never answers the cap, whose strict `turn_start` would refuse the key. The server pins the turn to it (root span, journal, persisted messages; the account's pointer is not moved) only after the picker's access check passes; otherwise the server's own resolution stands and `v2.turn_conversation_ignored` is journaled. It authorizes nothing else. Uplink is bounded by `ACCUMULATE_MAX_BYTES` (1 MB, `QUEUE_FULL` beyond it); the server caps PCM replies to the 320 KB device playback buffer and MP3 replies to 3 MB. Once per turn, after its reply drained, was stopped or failed, firmware that advertised hello cap `turn_timing` and got `welcome.turn_timing: true` sends one `turn_timing` control (schema and field order in `apps/api/src/voice/protocol-timing.ts`): enums plus bounded device-clock offsets from capture start (a number is measured, `null` skipped, absent unknown), never answered by the server and never compared with server time; see docs/observability.md "Device turn timing". The authoritative contract is `apps/api/src/voice/protocol.ts`.
 
 ### Upgrade authentication
 
@@ -109,7 +109,7 @@ The WebSocket upgrade itself now decides the session kind from the
 `Authorization` header (`apps/api/src/devices/device-auth.ts`), before any session
 exists:
 
-- `Bearer olxd_<43>` — a paired device. Unknown, revoked, or disabled tokens
+- `Bearer bobd_<43>` — a paired device. Unknown, revoked, or disabled tokens
   are accepted as **unpaired** (answered `pairing_required` at hello), never 401.
 - `Bearer <DEVICE_SHARED_SECRET>` — legacy shared-secret path, only when
   `BOB_LEGACY_DEVICE_OWNER` is set; the session acts as that account
@@ -130,7 +130,7 @@ other control gets the `UNPAIRED` error), and are idle-closed after 11 minutes
 Server → device, additive: `pairing_required { reason: none|unknown|revoked }`
 (answers a hello from an unpaired socket), `pair_code { pairing_id, user_code
 XXXX-XXXX, verification_uri, expires_in: 600 }`, `paired { device_id,
-device_token olxd_..., name }`, `pair_expired { pairing_id }` (defined, but the server never sends it: an expired code is refused when looked up), `pair_denied
+device_token bobd_..., name }`, `pair_expired { pairing_id }` (defined, but the server never sends it: an expired code is refused when looked up), `pair_denied
 { pairing_id }`, `pair_resumed { pairing_id, expires_at }` (sent only to a socket whose hello caps list
 `pair_resume`: its `pair_request` resumed a pairing that is still pending, so the code it already shows stays valid
 and no new code is issued; a client without the cap gets a fresh `pair_code`), and `active_conversation { id, title }` — whose **null form**
@@ -238,7 +238,7 @@ uploads only once they set `ambient_photos` to `selfies_and_chat`).
 closes its live socket with 4003 via `voice/device-sessions.ts closeDevice`, and
 the device reconnects immediately with its stored token and is answered
 `pairing_required { reason: 'revoked' }`. **NVS erase rule**:
-the device erases its stored `olxd_` token only on an explicit
+the device erases its stored `bobd_` token only on an explicit
 `pairing_required { reason: unknown|revoked }` — never on close code 4003, a
 401 upgrade rejection, reboot, or `pair_expired`
 (`apps/cardputer/src/state_pairing.cpp`).

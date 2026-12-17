@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node scripts/gradlew.mjs assembleDebug",
     "test": "node scripts/gradlew.mjs testDebugUnitTest",
-    "install:device": "node scripts/portal.mjs check-apk && adb install -r app/build/outputs/apk/debug/app-debug.apk && adb shell appops set fun.openbob.box SYSTEM_ALERT_WINDOW allow && adb shell am broadcast --include-stopped-packages --receiver-foreground -a fun.openbob.box.DEBUG_DRIVE -n fun.openbob.box/.DebugDriver --ez link_off false && adb shell am start -n fun.openbob.box/.MainActivity",
+    "install:device": "node scripts/portal.mjs check-apk && adb install -r app/build/outputs/apk/debug/app-debug.apk && adb shell appops set org.openbob.box SYSTEM_ALERT_WINDOW allow && adb shell am broadcast --include-stopped-packages --receiver-foreground -a org.openbob.box.DEBUG_DRIVE -n org.openbob.box/.DebugDriver --ez link_off false && adb shell am start -n org.openbob.box/.MainActivity",
     "logs": "adb logcat -s BobBox:* AndroidRuntime:E",
     "portal:converse": "node scripts/converse.mjs",
     "portal:install": "node scripts/portal.mjs install",

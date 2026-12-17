@@ -10,7 +10,7 @@ import type { Db } from '../../src/platform/db/db.ts';
 import { adminDatabaseUrl, withAdmin } from '../support/pg-template.ts';
 import { addAccount, asDb, closeTestDb, createTestDb, type TestDb } from '../support/test-db.ts';
 
-const token = `olxd_${randomBytes(32).toString('base64url')}`;
+const token = `bobd_${randomBytes(32).toString('base64url')}`;
 
 describe('Bob box release health', () => {
   let pg: TestDb;

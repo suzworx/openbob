@@ -102,13 +102,13 @@ against a stack that is already running, and starts nothing. In this mode:
 
 `e2e/support/fake-cardputer.ts` is a Node WebSocket client that plays a
 Cardputer against the suite's own API (`BOB_E2E_API_PORT`, never 7444). It
-uses the wire contract in `apps/api/src/schemas.ts` directly: its OLX2 codec
+uses the wire contract in `apps/api/src/schemas.ts` directly: its BOB2 codec
 builds the uplink audio, and every frame the server sends is checked against
 its DTO schemas (`violations` lists any that fail).
 
 - `pairFakeCardputer(port, approve)` pairs the way a real device does: hello,
   `pair_request`, then `approve(userCode)` calls `POST /api/pair/lookup` and
-  `/api/pair/approve` as the account. It returns the `olxd_` token.
+  `/api/pair/approve` as the account. It returns the `bobd_` token.
 - `FakeCardputer.connect(port, token)` then `hello()` gives a paired session.
   `send(type, payload)`, `waitFor(type, match, since)` and `mark()` drive and
   read it; `voiceTurn()` runs one push-to-talk turn to `playback_end`.

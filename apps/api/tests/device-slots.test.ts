@@ -120,7 +120,7 @@ describe('device session slots (#708)', () => {
   }, 30000);
 
   /**
-   * An olxd_ token awaits the store before auth admits it as unpaired and the
+   * An bobd_ token awaits the store before auth admits it as unpaired and the
    * concurrency guard takes a slot. This holds that await (a pending shared Db),
    * kills the upgrade socket, then lets auth finish, so every slot-taking step
    * after auth always runs on a dead socket.
@@ -137,7 +137,7 @@ describe('device session slots (#708)', () => {
     let releaseDb!: () => void;
     holdDb(new Promise<void>((resolve) => { releaseDb = resolve; }).then(() => db));
     try {
-      await rawUpgrade('after-request', `olxd_${'A'.repeat(43)}`);
+      await rawUpgrade('after-request', `bobd_${'A'.repeat(43)}`);
       const deadline = Date.now() + 5000;
       while (seen.length === 0) {
         if (Date.now() > deadline) throw new Error('the server never received the upgrade');

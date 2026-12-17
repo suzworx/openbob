@@ -12,19 +12,19 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../..');
 const GFX = readFileSync(resolve(here, 'fixtures/gfxinfo-framestats.txt'), 'utf8');
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
-const DRIVE = 'shell am broadcast --include-stopped-packages --receiver-foreground -a fun.openbob.box.DEBUG_DRIVE -n fun.openbob.box/.DebugDriver';
+const DRIVE = 'shell am broadcast --include-stopped-packages --receiver-foreground -a org.openbob.box.DEBUG_DRIVE -n org.openbob.box/.DebugDriver';
 const LINK_OFF = `${DRIVE} --ez link_off true`;
 const LINK_ON = `${DRIVE} --ez link_off false`;
 const QUERY_HOME = 'shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME';
-const RESTART = ['shell am force-stop fun.openbob.box', 'shell am start -n fun.openbob.box/.MainActivity'];
-const RESTART_HOME = ['shell am force-stop fun.openbob.box', 'shell am start -a android.intent.action.MAIN -c android.intent.category.HOME'];
+const RESTART = ['shell am force-stop org.openbob.box', 'shell am start -n org.openbob.box/.MainActivity'];
+const RESTART_HOME = ['shell am force-stop org.openbob.box', 'shell am start -a android.intent.action.MAIN -c android.intent.category.HOME'];
 const PRECONFIRM = "shell settings put global policy_control 'immersive.preconfirms=*'";
-const GRANT_MIC = 'shell pm grant fun.openbob.box android.permission.RECORD_AUDIO';
+const GRANT_MIC = 'shell pm grant org.openbob.box android.permission.RECORD_AUDIO';
 const FRONT = 'shell dumpsys activity activities';
 /** `dumpsys activity activities` with `component` in front, as Android 10 prints it. */
 const resumed = (component) => `  Stack #0: type=home mode=fullscreen\r\n    mResumedActivity: ActivityRecord{1a2b3c4 u0 ${component} t12}\r\n` +
   `  ResumedActivity: ActivityRecord{1a2b3c4 u0 ${component} t12}\r\n`;
-const answer = (code, data) => `Broadcasting: Intent { act=fun.openbob.box.DEBUG_DRIVE }\r\nBroadcast completed: result=${code}${data ? `, data="${data}"` : ''}\r\n`;
+const answer = (code, data) => `Broadcasting: Intent { act=org.openbob.box.DEBUG_DRIVE }\r\nBroadcast completed: result=${code}${data ? `, data="${data}"` : ''}\r\n`;
 
 /** An out dir under the git-ignored data/, removed after `fn`. */
 async function withOut(fn) {
@@ -54,7 +54,7 @@ const stateLine = (change) => `11-28 16:40:13.000  6702  6702 I BobBox  : state 
  * (16:40:12, a weekday afternoon) instead of waiting.
  */
 function fakeBox({ home = false, notStartedFor = 0, refuse = {}, kind = 'emulator', at = new Date(2026, 10, 28, 16, 40, 12), npmFails = null,
-  log = stateLine('Connecting -> Ready'), logFails = null, front = 'fun.openbob.box/.MainActivity', replies = {} } = {}) {
+  log = stateLine('Connecting -> Ready'), logFails = null, front = 'org.openbob.box/.MainActivity', replies = {} } = {}) {
   let clock = at.getTime();
   let probes = 0;
   const calls = [];
@@ -62,9 +62,9 @@ function fakeBox({ home = false, notStartedFor = 0, refuse = {}, kind = 'emulato
   const fixed = (cmd) => ({
     'exec-out screencap -p': PNG,
     [FRONT]: front === null ? 'Can\'t find service: activity\r\n' : resumed(front),
-    [QUERY_HOME]: home ? '  fun.openbob.box/.HomeAlias\r\n' : '  com.android.launcher3/.Launcher\r\n',
+    [QUERY_HOME]: home ? '  org.openbob.box/.HomeAlias\r\n' : '  com.android.launcher3/.Launcher\r\n',
     'shell date +%s.%N': `${(clock / 1000).toFixed(9)}\r\n`,
-    'shell dumpsys gfxinfo fun.openbob.box framestats': GFX,
+    'shell dumpsys gfxinfo org.openbob.box framestats': GFX,
   })[cmd];
   const driver = (cmd) => {
     if (cmd.endsWith('--es event brighten') && probes++ < notStartedFor) return answer(2, 'Bob is not started');
@@ -203,7 +203,7 @@ describe('scenarios', () => {
   });
 
   test('the event names are DebugBus\'s (the driver refuses any other)', () => {
-    const bus = readFileSync(resolve(here, '../app/src/main/java/fun/openbob/box/DebugBus.kt'), 'utf8');
+    const bus = readFileSync(resolve(here, '../app/src/main/java/org/openbob/box/DebugBus.kt'), 'utf8');
     expect(EVENTS).toEqual([...bus.matchAll(/"(\w+)" to BoxEvent\./g)].map((m) => m[1]));
   });
 });
@@ -277,18 +277,18 @@ describe('portal:shots run', () => {
   });
 
   test('--package drives another build by its own activity and driver; --live keeps his link on and skips the msg steps', async () => {
-    const local = 'fun.openbob.box.local';
-    const driveLocal = DRIVE.replace('-n fun.openbob.box/.DebugDriver', `-n ${local}/fun.openbob.box.DebugDriver`);
-    const restartLocal = [`shell am force-stop ${local}`, `shell am start -n ${local}/fun.openbob.box.MainActivity`];
+    const local = 'org.openbob.box.local';
+    const driveLocal = DRIVE.replace('-n org.openbob.box/.DebugDriver', `-n ${local}/org.openbob.box.DebugDriver`);
+    const restartLocal = [`shell am force-stop ${local}`, `shell am start -n ${local}/org.openbob.box.MainActivity`];
     const mine = ['11-30 14:00:02.000 10200 1200 1200 I BobBox  : state Connecting -> Ready',
       '11-30 14:00:02.100 10200 1200 1200 I BobBox  : device_state volume=5 guest=true sent=true'];
     const log = `11-30 14:00:01.000 10146  900  900 I BobBox  : state Connecting -> Ready\r\n${mine.join('\r\n')}\r\n`;
     expect(parseArgs(['run', 'os-guest', '--package', local, '--live'], { cwd: root })).toMatchObject({ box: local, live: true });
-    expect(parseArgs(['logs'], { cwd: root }).box).toBe('fun.openbob.box');
+    expect(parseArgs(['logs'], { cwd: root }).box).toBe('org.openbob.box');
     expect(() => parseArgs(['logs', '--live'], { cwd: root })).toThrow(/unknown option --live/);
     expect(() => parseArgs(['logs', '--package', "x'; reboot"], { cwd: root })).toThrow(/not a package name/);
     await withOut(async (out) => {
-      const box = fakeBox({ front: `${local}/fun.openbob.box.MainActivity`, log });
+      const box = fakeBox({ front: `${local}/org.openbob.box.MainActivity`, log });
       const adb = box.ctx.adb;
       box.ctx.adb = (args) => (args.join(' ') === `shell pm list packages -U ${local}` ? `package:${local} uid:10200\r\n` : adb(args));
       const file = scenarioFile(out, [{ msg: { type: 'welcome', payload: { os_settings: true } } }, { event: 'wake' }, { shot: 'live' }]);
@@ -303,11 +303,11 @@ describe('portal:shots run', () => {
       const index = readFileSync(join(out, 'index.md'), 'utf8');
       expect(index).toMatch(/link on \(the server's own messages/);
       expect(index).toMatch(/msg `welcome` \(skipped: live\)/);
-      expect(index).toMatch(/Package: fun\.openbob\.box\.local/);
+      expect(index).toMatch(/Package: org\.openbob\.box\.local/);
     });
     // A live Bob the server never welcomes (only the household's Bob is Ready): the run stops before its steps.
     await withOut(async (out) => {
-      const box = fakeBox({ front: `${local}/fun.openbob.box.MainActivity`, log: '11-30 14:00:01.000 10146  900  900 I BobBox  : state Connecting -> Ready\r\n' });
+      const box = fakeBox({ front: `${local}/org.openbob.box.MainActivity`, log: '11-30 14:00:01.000 10146  900  900 I BobBox  : state Connecting -> Ready\r\n' });
       const adb = box.ctx.adb;
       box.ctx.adb = (args) => (args.join(' ') === `shell pm list packages -U ${local}` ? `package:${local} uid:10200\r\n` : adb(args));
       const file = scenarioFile(out, [{ tap: [1, 2] }]);
@@ -319,9 +319,9 @@ describe('portal:shots run', () => {
   });
 
   test('a shot is taken only while Bob is in front: a key that closed him (Back at his home) fails the run', async () => {
-    expect(frontActivity(resumed('fun.openbob.box/.MainActivity'))).toBe('fun.openbob.box/.MainActivity');
+    expect(frontActivity(resumed('org.openbob.box/.MainActivity'))).toBe('org.openbob.box/.MainActivity');
     expect(frontActivity(resumed('com.android.launcher3/.Launcher'))).toBe('com.android.launcher3/.Launcher');
-    expect(frontActivity('    topResumedActivity=ActivityRecord{9f8e7d6 u0 fun.openbob.box/.MainActivity t3}\n')).toBe('fun.openbob.box/.MainActivity');
+    expect(frontActivity('    topResumedActivity=ActivityRecord{9f8e7d6 u0 org.openbob.box/.MainActivity t3}\n')).toBe('org.openbob.box/.MainActivity');
     // An answer it cannot read names nobody, and the shot is taken as before.
     expect(frontActivity('')).toBeNull();
     await withOut(async (out) => {
@@ -431,9 +431,9 @@ describe('portal:shots run', () => {
   });
 
   test('a hardware run under --live keeps the link on and never asks for the real speaker, yet still saves and gives back', async () => {
-    const local = 'fun.openbob.box.local';
+    const local = 'org.openbob.box.local';
     await withOut(async (out) => {
-      const box = fakeBox({ front: `${local}/fun.openbob.box.MainActivity`, log: '11-30 14:00:02.000 10200 1200 1200 I BobBox  : state Connecting -> Ready\r\n',
+      const box = fakeBox({ front: `${local}/org.openbob.box.MainActivity`, log: '11-30 14:00:02.000 10200 1200 1200 I BobBox  : state Connecting -> Ready\r\n',
         replies: { 'shell media volume --stream 3 --get': 'volume is 5 in range [0..15]\r\n' } });
       const adb = box.ctx.adb;
       box.ctx.adb = (args) => (args.join(' ') === `shell pm list packages -U ${local}` ? `package:${local} uid:10200\r\n` : adb(args));
@@ -517,7 +517,7 @@ describe('portal:shots run', () => {
     await withOut(async (out) => {
       const { ctx, calls, printed } = fakeBox();
       await run({ scenario: scenarioFile(out, [{ event: 'wake' }, { wait: 3000 }, { shot: 'a' }]), out, frames: true }, ctx);
-      const reset = calls.indexOf('shell dumpsys gfxinfo fun.openbob.box reset');
+      const reset = calls.indexOf('shell dumpsys gfxinfo org.openbob.box reset');
       expect(reset).toBeGreaterThan(calls.lastIndexOf(`${DRIVE} --es event brighten`));
       expect(reset).toBeLessThan(calls.indexOf(`${DRIVE} --es event wake`));
       const reads = calls.map((c, i) => (c.endsWith('framestats') ? i : -1)).filter((i) => i >= 0);

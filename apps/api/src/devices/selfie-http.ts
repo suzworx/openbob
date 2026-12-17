@@ -4,7 +4,7 @@
  * active private chat under the same private-chat rule (pendSelfie), 201 {"selfie_id"}, or 409 no_private_chat; the
  * box checks its Camera switch, privacy and guest mode before it asks. Journal: v2.selfie_minted (device id, ok, reason).
  * Trigger: the box's upload after its countdown: the JPEG bytes as the body, `Content-Type: image/jpeg`, at most
- *   SELFIE_MAX_BYTES, authenticated by its olxd_ bearer (the token its device socket uses).
+ *   SELFIE_MAX_BYTES, authenticated by its bobd_ bearer (the token its device socket uses).
  * Steps: 1. the bearer names an active paired device (401). 2. image/jpeg only (415), at most 1 MiB (413). 3. the
  *   pending selfie is taken: live, unused and sent to this device (404). 4. the bytes start like a JPEG (400).
  *   5. postAssistantPhoto appends it to the turn's conversation (gone: 404).

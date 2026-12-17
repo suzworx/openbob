@@ -59,10 +59,10 @@ function control(type: string, extra: Record<string, unknown> = {}): ClientContr
   return { v: V2_VERSION, type, id: 'test_ctrl_000001', payload: {}, ...extra } as unknown as ClientControlDto;
 }
 
-/** Builds a valid 20-byte-header OLX2 uplink frame with the given sequence. */
+/** Builds a valid 20-byte-header BOB2 uplink frame with the given sequence. */
 function uplinkFrame(sequence: number, payloadBytes = 320): Buffer {
   const frame = Buffer.alloc(AUDIO_HEADER_BYTES + payloadBytes);
-  frame.write('OLX2', 0, 'ascii');
+  frame.write('BOB2', 0, 'ascii');
   frame.writeUInt8(V2_VERSION, 4);
   frame.writeUInt8(1, 5); // kind audio_up
   frame.writeUInt8(1, 6); // PCM16 16 kHz mono

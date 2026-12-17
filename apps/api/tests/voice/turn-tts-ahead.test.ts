@@ -108,7 +108,7 @@ describe('createSentencePlayback: TTS lookahead (#898)', () => {
     pending[0]!({ mp3: Buffer.alloc(80, 1) });
     await playback.finish();
 
-    // Byte 20 is the first payload byte, past the 20-byte OLX2 frame header.
+    // Byte 20 is the first payload byte, past the 20-byte BOB2 frame header.
     const frames = binaryFrames(socket);
     expect(frames.length).toBeGreaterThan(0);
     expect(frames[0]![20]).toBe(1); // sentence 1's byte fill, played first

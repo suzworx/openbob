@@ -39,7 +39,7 @@ function fake({ running = false, avd = AVD, installed = true, home = LAUNCHER, l
         'emu avd name': () => `${avd}\r\nOK\r\n`,
         'shell getprop sys.boot_completed': () => '1\r\n',
         'shell getprop ro.serialno': () => `${HW}\r\n`,
-        'shell pm path fun.openbob.box': () => (installed ? 'package:/data/app/base.apk\r\n' : ''),
+        'shell pm path org.openbob.box': () => (installed ? 'package:/data/app/base.apk\r\n' : ''),
         [RESOLVE_HOME.join(' ')]: () => `priority=0 preferredOrder=0\r\n${homeNow}\r\n`,
       };
       return Object.hasOwn(answers, key) ? answers[key]() : '';
@@ -157,7 +157,7 @@ describe('up', () => {
   test('boots, waits, makes Bob HOME under the device lock and records its pids', async () => {
     const { io, calls, lines, store } = fake();
     await up(opts(), io);
-    expect(calls).toEqual([`READ ${CONFIG}`, `WRITE ${CONFIG}`, START, 'shell getprop sys.boot_completed', 'shell pm path fun.openbob.box', RESOLVE_HOME.join(' '), ...HOME_CALLS,
+    expect(calls).toEqual([`READ ${CONFIG}`, `WRITE ${CONFIG}`, START, 'shell getprop sys.boot_completed', 'shell pm path org.openbob.box', RESOLVE_HOME.join(' '), ...HOME_CALLS,
       RESOLVE_HOME.join(' ')]);
     expect(HOME_STEPS[1]).toEqual(['shell', 'cmd', 'package', 'set-home-activity', HOME_ALIAS]);
     expect(store.lock).toMatchObject({ holder: 'me', started: true, pid: 4242, qemuPid: 4343, previousHome: null });

@@ -8,7 +8,7 @@
  * and counts only, never labels.
  *
  * DELETE /v2/device/timers/:id is the same cancel for a Bob box's Timers app
- * Stop (Bob OS row 39.3): its olxd_ device bearer names the account, and no
+ * Stop (Bob OS row 39.3): its bobd_ device bearer names the account, and no
  * model turn runs. The onChange push of timers_state takes the row off the box.
  */
 import { Router, type Request, type Response } from 'express';

@@ -7,7 +7,7 @@ import { pttTurn } from './steps.mjs';
 // is answered pairing_required(none) and shows a pair code. The harness then
 // approves that pairing through the web's own POST /api/pair/approve (auto-
 // approval off, `T server pair manual`), the device receives `paired`, saves
-// its olxd_ token, reconnects with it (auth=2) and is welcomed. One push-to-
+// its bobd_ token, reconnects with it (auth=2) and is welcomed. One push-to-
 // talk turn proves the new pairing is a working session. In `finally`, which
 // runs even when a step failed, the owner's token goes back and the device
 // reboots onto it, so a run never leaves the device paired only to this

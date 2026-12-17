@@ -40,7 +40,7 @@
 // drops a tap sent from a later adb call, so gate-confirm taps its yes or no in the digits' own shell command.
 // Out: data/portal/qa/os-walk-<yyyymmdd-hhmmss>/ unless --out.
 //
-// --package drives another build of Bob: fun.openbob.box.local, the local test build that npm run portal:local installs
+// --package drives another build of Bob: org.openbob.box.local, the local test build that npm run portal:local installs
 // (it is never HOME, so he is always restarted by his own activity, and `install` is portal:local's `up`). --live keeps
 // his link on: the server's own messages reach him (a paired local Bob against the PC's server), so the scenario's
 // `msg` steps are skipped and listed as such; everything else runs as usual.

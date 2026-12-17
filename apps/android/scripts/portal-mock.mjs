@@ -45,8 +45,8 @@
 // (`chooser` when there was no single default) and `down` gives it back: that HOME again, then Bob's alias off (for the
 // chooser only the alias off, so Android asks again), as portal:restore does; a HOME that is already Bob is left alone.
 //
-// It installs nothing: with fun.openbob.box there it turns Bob's HOME alias on and makes it the home activity (`cmd
-// package set-home-activity fun.openbob.box/.HomeAlias`, as portal:provision does), under portal.mjs's device lock for
+// It installs nothing: with org.openbob.box there it turns Bob's HOME alias on and makes it the home activity (`cmd
+// package set-home-activity org.openbob.box/.HomeAlias`, as portal:provision does), under portal.mjs's device lock for
 // the emulator (keyed by portal.mjs's deviceKey: its hardware serial, as every Portal command keys it); else it says
 // "install first". Last a ready line: `portal mock ready serial=emulator-5554 avd=portal_go started=true|false
 // home=bob|stock`.

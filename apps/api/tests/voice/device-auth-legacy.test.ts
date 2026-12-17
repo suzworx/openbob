@@ -249,10 +249,10 @@ describe('legacy shared-secret device (T036)', () => {
     closeHandlers.forEach((handler) => handler());
   });
 
-  it('an olxd_ token always takes the pairing path even with legacy configured', async () => {
+  it('an bobd_ token always takes the pairing path even with legacy configured', async () => {
     process.env.BOB_LEGACY_DEVICE_OWNER = account.userId;
     const closeHandlers: Array<() => void> = [];
-    const request = guardRequest(`Bearer olxd_${randomBytes(32).toString('base64url')}`, '203.0.113.4', closeHandlers);
+    const request = guardRequest(`Bearer bobd_${randomBytes(32).toString('base64url')}`, '203.0.113.4', closeHandlers);
     const next = vi.fn();
     await createDeviceAuthGuard(LEGACY_SECRET, appDeps.getDb)(request as never, wsResponse(), next);
     expect(next).toHaveBeenCalledOnce();

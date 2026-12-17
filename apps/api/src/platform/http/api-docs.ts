@@ -122,12 +122,12 @@ export function createOpenApiDocument(inventory: HttpRouteInventory, overrides: 
   }
   return {
     openapi: '3.1.0',
-    info: { title: 'Bob HTTP API', version: '1.0.0', description: 'Live HTTP routes. Authenticate browser APIs with a Supabase access token. Device firmware uses a paired device token. The Cardputer WebSocket, its OLX2 binary frames and the Bob box control WebSocket are documented in the repository device protocols, not as HTTP operations.' },
+    info: { title: 'Bob HTTP API', version: '1.0.0', description: 'Live HTTP routes. Authenticate browser APIs with a Supabase access token. Device firmware uses a paired device token. The Cardputer WebSocket, its BOB2 binary frames and the Bob box control WebSocket are documented in the repository device protocols, not as HTTP operations.' },
     servers: [{ url: '/' }],
     paths,
     components: { securitySchemes: {
       accountBearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'Supabase account access token.' },
-      deviceBearer: { type: 'http', scheme: 'bearer', description: 'Paired olxd_ device token.' },
+      deviceBearer: { type: 'http', scheme: 'bearer', description: 'Paired bobd_ device token.' },
     } },
   };
 }

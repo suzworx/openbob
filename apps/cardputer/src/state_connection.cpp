@@ -318,8 +318,8 @@ void onSocketEvent(WStype_t type, uint8_t* payload, size_t length) {
     }
 
     case WStype_BIN: {
-      Olx2Header header;
-      if (!parseOlx2Header(payload, length, &header)) {
+      Bob2Header header;
+      if (!parseBob2Header(payload, length, &header)) {
         journalEvent("audio_down_bad",
                      String("bytes=") + length);
         break;

@@ -102,7 +102,7 @@ describe('device control e2e', () => {
     device.sendControl(dto('turn_start', {}, { turn_ref: 'turn_e2e_vol1' }));
     const payload = Buffer.alloc(320, 7);
     device.sendAudioFrame({
-      header: { magic: 'OLX2', version: V2_VERSION, kind: 'audio_up', formatId: PCM16_16K_MONO_FORMAT, channels: 1, turnHandle: 1, sequence: 0, payloadBytes: payload.length },
+      header: { magic: 'BOB2', version: V2_VERSION, kind: 'audio_up', formatId: PCM16_16K_MONO_FORMAT, channels: 1, turnHandle: 1, sequence: 0, payloadBytes: payload.length },
       payload,
     });
     device.sendControl(dto('turn_end', {}, { turn_ref: 'turn_e2e_vol1', seq: 0 }));

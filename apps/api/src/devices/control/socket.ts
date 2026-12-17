@@ -1,6 +1,6 @@
 /**
  * GET /v2/device/control (WebSocket): the Bob box's one outbound control connection, beside its voice socket.
- * Trigger: the box's control service connects with `Authorization: Bearer <olxd_ device token>`, the token its
+ * Trigger: the box's control service connects with `Authorization: Bearer <bobd_ device token>`, the token its
  *   voice socket uses.
  * Steps: 1. the bearer must name an active paired device (deviceForBearer), checked BEFORE the upgrade completes:
  *   anything else is refused with HTTP 401 `invalid_token`, a store outage with 503 `auth_unavailable`. A burst of

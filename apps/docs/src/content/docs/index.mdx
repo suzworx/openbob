@@ -74,7 +74,7 @@ printed code. [Full walkthrough →](/start/quickstart/)
 
 ```mermaid
 flowchart LR
-  Dev["ESP32 device<br/>Cardputer · Waveshare"] -->|"WebSocket<br/>OLX2 audio + JSON"| API
+  Dev["ESP32 device<br/>Cardputer · Waveshare"] -->|"WebSocket<br/>BOB2 audio + JSON"| API
   Web["Web app"] -->|"HTTP + SSE"| API
   IOS["iPhone app"] -->|"HTTP"| API
   subgraph API["API server · apps/api"]
@@ -88,7 +88,7 @@ flowchart LR
 <CardGrid>
   <LinkCard title="Architecture" description="Bob Core, its clients, and the boundaries between them." href="/concepts/architecture/" />
   <LinkCard title="Life of a voice turn" description="Every stage from the button press to the saved conversation." href="/concepts/life-of-a-voice-turn/" />
-  <LinkCard title="The device protocol" description="One WebSocket, JSON control messages and OLX2 audio frames." href="/concepts/voice-protocol/" />
+  <LinkCard title="The device protocol" description="One WebSocket, JSON control messages and BOB2 audio frames." href="/concepts/voice-protocol/" />
   <LinkCard title="Reference" description="Environment variables, protocol messages, HTTP API, tables." href="/reference/configuration/" />
 </CardGrid>
 

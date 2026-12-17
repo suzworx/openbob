@@ -16,7 +16,7 @@ the agent implementation.
 flowchart TB
   Core["Bob Core<br/>Vercel AI SDK agent · tools · memory · STT/TTS"]
   Core --- HTTP["HTTP streaming"]
-  Core --- WS["WebSocket (OLX2 frames)"]
+  Core --- WS["WebSocket (BOB2 frames)"]
   Core -.- LK["LiveKit (planned, not built)"]
   HTTP --- Chat["Web and iPhone apps"]
   WS --- Dev["Cardputer / Waveshare devices"]

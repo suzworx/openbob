@@ -183,7 +183,7 @@ function controlDto(
   return { v: V2_VERSION, type, id: messageId(type), ...extra, payload };
 }
 
-/** Non-empty PCM16 16 kHz mono sine as uplink OLX2 frames with contiguous seq. */
+/** Non-empty PCM16 16 kHz mono sine as uplink BOB2 frames with contiguous seq. */
 function sinePcmFrames(frameBytes: number, frameCount: number): AudioFrameDto[] {
   const frames: AudioFrameDto[] = [];
   const samplesPerFrame = frameBytes / 2;
@@ -196,7 +196,7 @@ function sinePcmFrames(frameBytes: number, frameCount: number): AudioFrameDto[] 
     }
     frames.push({
       header: {
-        magic: 'OLX2',
+        magic: 'BOB2',
         version: V2_VERSION,
         kind: 'audio_up',
         formatId: 1,
@@ -749,7 +749,7 @@ describe('device e2e flow', () => {
       const payload = pairedDto.payload as { device_id: string; device_token: string; name: string };
       expect(payload.device_id).toBe(approved.device_id);
       expect(payload.name).toBe('Test Card');
-      expect(payload.device_token).toMatch(/^olxd_[A-Za-z0-9_-]{43}$/);
+      expect(payload.device_token).toMatch(/^bobd_[A-Za-z0-9_-]{43}$/);
       paired = { token: payload.device_token, deviceId: payload.device_id, name: payload.name };
       unpaired.close();
 
@@ -758,7 +758,7 @@ describe('device e2e flow', () => {
       expect((await device.open()).connected).toBe(true);
     }, 30000);
 
-    it('a paired olxd_ token is answered welcome with device.name and active_conversation', async () => {
+    it('a paired bobd_ token is answered welcome with device.name and active_conversation', async () => {
       const conversation = await createConversation(db, fresh.userId, 'welcome pointer');
       await withUser(db, fresh.userId, (tx) => setActive(tx, fresh.userId, conversation.id, 'activate'));
       device.sendControl(controlDto('hello', { format_id: MP3_16K_MONO_FORMAT }));

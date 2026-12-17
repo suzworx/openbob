@@ -10,7 +10,7 @@
 //
 // up: the local API on :7444 (npm run dev:offline started in the background when nothing answers, its output in
 // data/portal/local-api.log), `adb reverse tcp:7444 tcp:<n>` (pair sets it too), the local build (`assembleDebug -PbobLocal=true` into
-// app/build-local, unless --no-build) checked to be fun.openbob.box.local and installed, his mic granted, and Bob (local)
+// app/build-local, unless --no-build) checked to be org.openbob.box.local and installed, his mic granted, and Bob (local)
 // started in front. pair: reads the code Bob (local) shows through his debug driver (never printed or written), signs
 // the dev account (dev@bob.local) in on the LOCAL Supabase only, and approves the code through the local server's own
 // pairing API (POST /api/pair/lookup, /api/pair/approve), then waits for his welcome: a device_state with Bob OS's keys
@@ -21,9 +21,9 @@
 // checkout, kept by a second up) and down sets it back before HOME. A record over 2 h old (LOCK_STALE_MS) or without
 // savedAt counts as absent: up replaces it, down ignores it.
 //
-// It never touches fun.openbob.box: not his data, pairing, settings, HOME alias or grants. The local build has none of his
+// It never touches org.openbob.box: not his data, pairing, settings, HOME alias or grants. The local build has none of his
 // device roles (no HOME, boot or crash relaunch, control service or screensaver guard: app/build.gradle.kts). Drive it
-// with npm run portal:shots --workspace @bob/android -- run <scenario> --package fun.openbob.box.local [--live].
+// with npm run portal:shots --workspace @bob/android -- run <scenario> --package org.openbob.box.local [--live].
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -35,7 +35,7 @@ import { adbRunner, badging, component, debugDrive, firstLine, holdPortalLock, L
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../..');
-export const LOCAL = 'fun.openbob.box.local';
+export const LOCAL = 'org.openbob.box.local';
 export const LOCAL_APK = resolve(HERE, '../app/build-local/outputs/apk/debug/app-debug.apk');
 export const PORT = 7444;
 export const apiOf = (port = PORT) => `http://127.0.0.1:${port}`;

@@ -58,7 +58,7 @@ class AudioPlayback {
   // Pushes one audio_down payload into the playback pipeline.
   // For PCM: copies into the bounded PCM ring and feeds free speaker slots.
   // For MP3: copies into the ring buffer for the decode task.
-  void pushDownlink(const Olx2Header& header, const uint8_t* payload);
+  void pushDownlink(const Bob2Header& header, const uint8_t* payload);
 
   // The server sent playback_end: close the stream and let the buffered audio
   // drain. Non-blocking; loop() finishes the teardown once the speaker is idle,

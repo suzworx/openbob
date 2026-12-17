@@ -63,7 +63,7 @@ const STATUS_PAYLOAD = {
   app_version: '0.1.0', version_code: 1, bob_in_front: true, screen_on: true, volume: 4,
   battery: { percent: 100, charging: true }, permissions: { mic: 'granted', camera: 'denied' }, wifi: { rssi_dbm: -55, level: 3 },
 };
-const CRASH = { at: '2026-11-26T22:31:43.000Z', process: 'ui', exception: 'IllegalStateException', frame: 'fun.openbob.box.BoxController.dispatch:240' };
+const CRASH = { at: '2026-11-26T22:31:43.000Z', process: 'ui', exception: 'IllegalStateException', frame: 'org.openbob.box.BoxController.dispatch:240' };
 
 describe('Bob box control fixtures (apps/android)', () => {
   it('has the status, an ack per v1 command and a command frame per v1 command', () => {
@@ -261,7 +261,7 @@ describe('the remote notice (remote, remote_stop)', () => {
 });
 
 const BOX = { userId: '11111111-1111-4111-8111-111111111111', deviceId: '22222222-2222-4222-8222-222222222222' };
-const TOKEN = `olxd_${'a'.repeat(43)}`;
+const TOKEN = `bobd_${'a'.repeat(43)}`;
 const SUPABASE = 'http://supabase.test';
 const STABLE = { version_code: 4, version_name: '0.2.0', size: 1234, sha256: 'b'.repeat(64), path: '4/bob-box-0.2.0.apk', notes: 'Bob got faster.' };
 const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });

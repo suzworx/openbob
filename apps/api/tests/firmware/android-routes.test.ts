@@ -14,7 +14,7 @@ import { adminDatabaseUrl, withAdmin } from '../support/pg-template.ts';
 import { asDb, addAccount, closeTestDb, createTestDb, type TestDb } from '../support/test-db.ts';
 
 const SUPABASE = 'http://supabase.test';
-const token = `olxd_${randomBytes(32).toString('base64url')}`;
+const token = `bobd_${randomBytes(32).toString('base64url')}`;
 const STABLE = { version_code: 4, version_name: '0.2.0', size: 1234, sha256: 'b'.repeat(64), path: '4/bob-box-0.2.0.apk', notes: 'Bob got faster.' };
 const BETA = { ...STABLE, version_code: 5, version_name: '0.3.0-beta', path: '5/bob-box-0.3.0-beta.apk' };
 
@@ -253,7 +253,7 @@ describe('Bob box release route', () => {
   });
 
   it('answers 401 without a valid, active device token', async () => {
-    for (const bearer of [null, 'not-a-device-token', `olxd_${randomBytes(32).toString('base64url')}`]) {
+    for (const bearer of [null, 'not-a-device-token', `bobd_${randomBytes(32).toString('base64url')}`]) {
       const response = await get('?version_code=1', bearer);
       expect(response.status).toBe(401);
       expect(await response.json()).toEqual({ error: { code: 'unauthorized' } });

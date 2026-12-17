@@ -1,4 +1,4 @@
-// Uplink assembly, STT/TTS through @bob/ai, and downlink OLX2 framing.
+// Uplink assembly, STT/TTS through @bob/ai, and downlink BOB2 framing.
 import { Mp3Encoder } from '@breezystack/lamejs';
 import { debugLog, synthesizeSpeech, transcribeAudio, BOB_STT_LANGUAGE } from '@bob/ai';
 import type { SpeechProviderFns, SttResult, TtsMp3Result, TtsResult } from '../speech-port.ts';
@@ -212,7 +212,7 @@ export function downlinkFrames(pcm: Buffer, turnHandle = 1): Buffer[] {
   for (let offset = 0; offset < pcm.length; offset += DOWNLINK_FRAME_BYTES) {
     const chunk = pcm.subarray(offset, Math.min(offset + DOWNLINK_FRAME_BYTES, pcm.length));
     const frame: AudioFrameDto = {
-      header: { magic: 'OLX2', version: 1, kind: 'audio_down', formatId: PCM16_16K_MONO_FORMAT, channels: 1, turnHandle, sequence, payloadBytes: chunk.length },
+      header: { magic: 'BOB2', version: 1, kind: 'audio_down', formatId: PCM16_16K_MONO_FORMAT, channels: 1, turnHandle, sequence, payloadBytes: chunk.length },
       payload: Buffer.from(chunk),
     };
     frames.push(serializeAudioFrame(frame));
@@ -328,7 +328,7 @@ export function createReplySplitter(): ReplySplitter {
   };
 }
 
-/** Splits downlink MP3 into serialized OLX2 audio frames. `firstSequence`
+/** Splits downlink MP3 into serialized BOB2 audio frames. `firstSequence`
  *  continues the numbering when a streamed reply appends another sentence to
  *  the same audio_down stream. */
 export function downlinkMp3Frames(mp3: Buffer, turnHandle = 1, firstSequence = 0): Buffer[] {
@@ -345,7 +345,7 @@ export function downlinkMp3Frames(mp3: Buffer, turnHandle = 1, firstSequence = 0
   for (let offset = 0; offset < capped.length; offset += DOWNLINK_MP3_CHUNK_BYTES) {
     const chunk = capped.subarray(offset, Math.min(offset + DOWNLINK_MP3_CHUNK_BYTES, capped.length));
     const frame: AudioFrameDto = {
-      header: { magic: 'OLX2', version: 1, kind: 'audio_down', formatId: MP3_16K_MONO_FORMAT, channels: 1, turnHandle, sequence, payloadBytes: chunk.length },
+      header: { magic: 'BOB2', version: 1, kind: 'audio_down', formatId: MP3_16K_MONO_FORMAT, channels: 1, turnHandle, sequence, payloadBytes: chunk.length },
       payload: Buffer.from(chunk),
     };
     frames.push(serializeAudioFrame(frame));

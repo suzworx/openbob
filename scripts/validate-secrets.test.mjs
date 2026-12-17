@@ -8,10 +8,10 @@ import { SECRET_ENV_NAMES, scanSecrets, secretPatterns } from './validate.mjs';
 
 // Runtime-only builders — every fragment below is inert on its own.
 const sbKey = 'sb' + '_secret_' + 'A'.repeat(20);
-const olxdOk = 'olxd' + '_' + 'A'.repeat(43);
-const olxd44 = 'olxd' + '_' + 'A'.repeat(44);
-const olxd42 = 'olxd' + '_' + 'A'.repeat(42);
-const olxdPlaceholder = 'olxd' + '_' + '<43 base64url chars>';
+const bobdOk = 'bobd' + '_' + 'A'.repeat(43);
+const bobd44 = 'bobd' + '_' + 'A'.repeat(44);
+const bobd42 = 'bobd' + '_' + 'A'.repeat(42);
+const bobdPlaceholder = 'bobd' + '_' + '<43 base64url chars>';
 const pgOk = 'postgresql://' + 'bob_server' + ':' + 'dev-only' + '@db.example.com:5432/bob';
 const pgShortPass = 'postgresql://' + 'u' + ':' + 'abcde' + '@h';
 const pgYourPassword = 'postgresql://' + 'u' + ':' + 'your_password' + '@h';
@@ -45,15 +45,15 @@ describe('secret scan — Supabase secret keys', () => {
 });
 
 describe('secret scan — Bob device tokens', () => {
-  const pattern = findPattern('olxd_');
-  it('flags an olxd_ token of exactly 43 base64url chars', () => {
-    expect(pattern.test(olxdOk)).toBe(true);
-    expect(scanSecrets(olxdOk).length).toBeGreaterThan(0);
+  const pattern = findPattern('bobd_');
+  it('flags an bobd_ token of exactly 43 base64url chars', () => {
+    expect(pattern.test(bobdOk)).toBe(true);
+    expect(scanSecrets(bobdOk).length).toBeGreaterThan(0);
   });
   it('rejects 42, 44, and the <43 base64url chars> placeholder', () => {
-    expect(pattern.test(olxd42)).toBe(false);
-    expect(pattern.test(olxd44)).toBe(false);
-    expect(pattern.test(olxdPlaceholder)).toBe(false);
+    expect(pattern.test(bobd42)).toBe(false);
+    expect(pattern.test(bobd44)).toBe(false);
+    expect(pattern.test(bobdPlaceholder)).toBe(false);
   });
 });
 

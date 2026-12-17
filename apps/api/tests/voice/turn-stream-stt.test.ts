@@ -338,7 +338,7 @@ describe('watchSttPartials: every changed hypothesis while the person speaks', (
 /** One uplink frame carrying `pcm`, numbered `sequence`. */
 function pcmFrame(sequence: number, pcm: Buffer): Buffer {
   const frame = Buffer.alloc(AUDIO_HEADER_BYTES + pcm.length);
-  frame.write('OLX2', 0, 'ascii');
+  frame.write('BOB2', 0, 'ascii');
   frame.writeUInt8(V2_VERSION, 4);
   frame.writeUInt8(1, 5);
   frame.writeUInt8(1, 6);

@@ -65,7 +65,7 @@ TEST_CASE("paired: device token and display name") {
   char token[bob::kDeviceTokenBytes];
   char name[bob::kDeviceNameBytes];
   REQUIRE(bob::parsePaired(fixture("paired"), token, sizeof(token), name, sizeof(name)));
-  CHECK(std::string(token) == "olxd_TESTTOKENtesttokenTESTTOKENtesttokenTESTT1-");
+  CHECK(std::string(token) == "bobd_TESTTOKENtesttokenTESTTOKENtesttokenTESTT1-");
   CHECK(std::strlen(token) == bob::kDeviceTokenBytes - 1);
   CHECK(std::string(name) == "Kitchen Card");
   CHECK_FALSE(bob::parsePaired(fixture("pair_denied"), token, sizeof(token), name, sizeof(name)));

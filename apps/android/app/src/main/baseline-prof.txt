@@ -3,6 +3,6 @@
 # Bob's code was in the APK's profile (assets/dexopt/baseline.prof), so a surface he opens rarely (an app, Recents,
 # quick settings) ran interpreted or JIT-compiled on the Portal, and its first frames were the slow ones.
 # AGP packs it into every non-debuggable build; profileinstaller writes it on the box at the first start, and Android
-# compiles it at the next background dexopt (or at once: adb shell cmd package compile -m speed-profile -f fun.openbob.box).
-HSPLfun/openbob/box/**->**(**)**
-Lfun/openbob/box/**;
+# compiles it at the next background dexopt (or at once: adb shell cmd package compile -m speed-profile -f org.openbob.box).
+HSPLorg/openbob/box/**->**(**)**
+Lorg/openbob/box/**;

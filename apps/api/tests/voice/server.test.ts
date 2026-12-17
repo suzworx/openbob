@@ -1,5 +1,5 @@
 /**
- * Vitest suite for the v2 wire contract: typed DTO parsing, OLX2 frame
+ * Vitest suite for the v2 wire contract: typed DTO parsing, BOB2 frame
  * codecs, and sequence/credit validation. Runs through the root
  * vitest.config.ts.
  */
@@ -28,11 +28,11 @@ const session: SessionDto = {
   formatId: PCM16_16K_MONO_FORMAT,
 };
 
-/** Builds a valid OLX2 uplink frame with the given sequence and payload size. */
+/** Builds a valid BOB2 uplink frame with the given sequence and payload size. */
 function audioUp(sequence = 0, payloadBytes = 320): Buffer {
   const payload = Buffer.alloc(payloadBytes);
   const frame = Buffer.alloc(AUDIO_HEADER_BYTES + payload.length);
-  frame.write('OLX2', 0, 'ascii');
+  frame.write('BOB2', 0, 'ascii');
   frame.writeUInt8(V2_VERSION, 4);
   frame.writeUInt8(1, 5);
   frame.writeUInt8(1, 6);
@@ -72,7 +72,7 @@ describe('v2 typed DTO contract', () => {
 
   it('serializes a fully typed downlink header', () => {
     const frame = serializeAudioFrame(encodeAudioDown(7, 3));
-    expect(frame.subarray(0, 4).toString('ascii')).toBe('OLX2');
+    expect(frame.subarray(0, 4).toString('ascii')).toBe('BOB2');
     expect(frame.readUInt8(4)).toBe(1);
     expect(frame.readUInt8(5)).toBe(2);
     expect(frame.readUInt32BE(8)).toBe(7);

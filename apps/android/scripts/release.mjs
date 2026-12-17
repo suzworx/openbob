@@ -55,7 +55,7 @@ export const CHANNELS = ['dev', 'beta', 'stable'];
 export const ABIS = ['arm64-v8a', 'armeabi-v7a', 'x86_64'];
 const TARGETS = ['local', 'prod', 'github'];
 const SIGNING_ENV = ['BOB_ANDROID_KEYSTORE', 'BOB_ANDROID_KEYSTORE_PASSWORD', 'BOB_ANDROID_KEY_ALIAS', 'BOB_ANDROID_KEY_PASSWORD'];
-const BOX = 'fun.openbob.box';
+const BOX = 'org.openbob.box';
 const APK_TYPE = 'application/vnd.android.package-archive';
 /** x.y.z with an optional -suffix: safe in an object path and within the control status's 32 characters. */
 const VERSION_NAME = /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/;

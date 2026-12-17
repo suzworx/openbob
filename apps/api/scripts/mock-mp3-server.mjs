@@ -1,5 +1,5 @@
 // Minimal mock v2 server: on hello, immediately streams a static local MP3
-// file down as OLX2 audio_down frames (same chunk size/pacing as the real
+// file down as BOB2 audio_down frames (same chunk size/pacing as the real
 // server's downlinkMp3Frames), skipping STT/agent/TTS entirely. Used to
 // isolate whether the wire transport (server chunking -> WS binary frames ->
 // client reassembly) preserves bytes faithfully, independent of TTS content
@@ -34,9 +34,9 @@ const mp3 = readFileSync(FILE);
 const wss = new WebSocketServer({ host: '0.0.0.0', port: PORT, path: '/v2/cardputer' });
 console.log(`mock-mp3-server listening on ${PORT}, streaming ${FILE} (${mp3.length}B)`);
 
-function olx2Frame(kind, format, seq, payload) {
+function bob2Frame(kind, format, seq, payload) {
   const buf = Buffer.alloc(20 + payload.length);
-  buf.write('OLX2', 0, 'ascii');
+  buf.write('BOB2', 0, 'ascii');
   buf.writeUInt8(1, 4); // version
   buf.writeUInt8(kind, 5);
   buf.writeUInt8(format, 6);
@@ -93,7 +93,7 @@ wss.on('connection', (ws) => {
           return;
         }
         const chunk = mp3.subarray(off, Math.min(off + CHUNK_BYTES, mp3.length));
-        ws.send(olx2Frame(2, 2, seq, chunk));
+        ws.send(bob2Frame(2, 2, seq, chunk));
         seq += 1;
         await new Promise((r) => setTimeout(r, CHUNK_INTERVAL_MS));
       }

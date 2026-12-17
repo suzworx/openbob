@@ -5,8 +5,8 @@
  *
  * | Header                          | Result                       |
  * |---------------------------------|------------------------------|
- * | `Bearer olxd_<43>` active device| device { userId, deviceId }  |
- * | `Bearer olxd_<43>` unknown/rev  | unpaired { reason }          |
+ * | `Bearer bobd_<43>` active device| device { userId, deviceId }  |
+ * | `Bearer bobd_<43>` unknown/rev  | unpaired { reason }          |
  * | `Bearer <secret>` + legacy owner| legacy { userId }            |
  * | `Bearer <other>` any other case | 401                          |
  * | no header                       | unpaired { reason: 'none' }  |
@@ -25,7 +25,7 @@ import { clientIp, hashIp, holdForSocketLife } from '../platform/http/rate-limit
 
 const journal = moduleJournal('devices');
 
-const DEVICE_TOKEN_PREFIX = 'olxd_';
+const DEVICE_TOKEN_PREFIX = 'bobd_';
 const UNPAIRED_MAX_SOCKETS_PER_IP = 3;
 
 type UnpairedReason = 'none' | 'unknown' | 'revoked';
@@ -58,10 +58,10 @@ function tokenHash(token: string): Uint8Array {
   return createHash('sha256').update(token, 'utf8').digest();
 }
 
-const DEVICE_TOKEN_RE = /^olxd_[A-Za-z0-9_-]{43}$/;
+const DEVICE_TOKEN_RE = /^bobd_[A-Za-z0-9_-]{43}$/;
 
 /**
- * The active paired device behind an HTTP `Authorization: Bearer olxd_...` header (a device route outside the
+ * The active paired device behind an HTTP `Authorization: Bearer bobd_...` header (a device route outside the
  * socket, e.g. the selfie upload); null for no or a malformed bearer, an unknown token, a revoked device or a
  * disabled account. A store failure throws.
  */

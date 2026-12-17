@@ -1,13 +1,13 @@
 ---
 title: The device protocol
-description: "How devices talk to the server: one WebSocket with JSON control messages and OLX2 audio frames."
+description: "How devices talk to the server: one WebSocket with JSON control messages and BOB2 audio frames."
 ---
 
 Devices talk to the server over **one WebSocket** at `ws(s)://<host>:7444/v2/cardputer`. The socket carries
 two kinds of message:
 
 - **JSON control messages** in a small envelope (text frames, at most 1024 bytes each);
-- **binary `OLX2` audio frames**: a 20-byte header plus a payload.
+- **binary `BOB2` audio frames**: a 20-byte header plus a payload.
 
 The single authoritative contract is `apps/api/src/voice/protocol.ts` (with `protocol-base.ts`,
 `protocol-ota.ts` and `protocol-timing.ts`). Every message has a Zod schema there, and the firmware side is
@@ -23,8 +23,8 @@ The upgrade request's `Authorization` header decides the session kind before any
 
 | Header | Result |
 | --- | --- |
-| `Bearer olxd_<43 chars>`, a known paired device | A **device** session |
-| `Bearer olxd_…`, unknown, revoked or disabled | Accepted as **unpaired**; the `hello` is answered with `pairing_required` (never a 401) |
+| `Bearer bobd_<43 chars>`, a known paired device | A **device** session |
+| `Bearer bobd_…`, unknown, revoked or disabled | Accepted as **unpaired**; the `hello` is answered with `pairing_required` (never a 401) |
 | `Bearer <DEVICE_SHARED_SECRET>` | A **legacy** session, only when `BOB_LEGACY_DEVICE_OWNER` is set |
 | Any other bearer | **401** `invalid_token` at the upgrade |
 | No header | **Unpaired** (`reason: none`) |
@@ -52,11 +52,11 @@ Payloads are strict: an unknown key is refused, except in `hello`, which strips 
 firmware still gets a `welcome`. Some server payloads must keep their key order, because the firmware
 parser is order-sensitive.
 
-## The OLX2 audio frame
+## The BOB2 audio frame
 
 ```text
 offset  size  field
-0       4     magic        "OLX2" (ASCII)
+0       4     magic        "BOB2" (ASCII)
 4       1     version      1
 5       1     kind         1 = audio_up (device → server), 2 = audio_down (server → device)
 6       1     format       1 = PCM16 16 kHz mono, 2 = MP3 16 kHz mono
@@ -136,7 +136,7 @@ and replayed on reconnect until acknowledged (`announce_ack`) or expired.
 
 `DELETE /api/devices/:id` closes the device's socket with close code **4003**. The device reconnects with
 its stored token and is answered `pairing_required { reason: revoked }`. The device erases its stored
-`olxd_` token **only** on an explicit `pairing_required` with reason `unknown` or `revoked`
+`bobd_` token **only** on an explicit `pairing_required` with reason `unknown` or `revoked`
 (`apps/cardputer/src/state_pairing.cpp`).
 
 ## Firmware updates over the socket
@@ -158,7 +158,7 @@ and are verified against public keys compiled into the firmware. See `docs/cardp
 
 If you build a new device client:
 
-1. open the socket with `Authorization: Bearer <olxd_ token>`, or with no header to pair;
+1. open the socket with `Authorization: Bearer <bobd_ token>`, or with no header to pair;
 2. send `hello` with the format you can play (`format_id` 1 or 2) and the capabilities you support;
 3. handle `pairing_required` by sending `pair_request` and showing the `pair_code.user_code`;
 4. store the `paired.device_token` and reconnect with it;

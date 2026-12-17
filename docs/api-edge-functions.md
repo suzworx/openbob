@@ -13,4 +13,4 @@ The [OpenAPI document](../apps/api/src/web-edge-api-docs.json) covers the four f
 
 The three service operations are for server callers. `/docs/edge` disables Try it out; browser requests are not their intended call path.
 
-The OpenAPI document describes callable HTTP operations. Supabase Auth and PostgREST are vendor APIs with their own contracts, and the Cardputer WebSocket uses the OLX2 protocol in `apps/api/src/voice/protocol.ts`.
+The OpenAPI document describes callable HTTP operations. Supabase Auth and PostgREST are vendor APIs with their own contracts, and the Cardputer WebSocket uses the BOB2 protocol in `apps/api/src/voice/protocol.ts`.

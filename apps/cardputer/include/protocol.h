@@ -1,5 +1,5 @@
 // Bob Cardputer v2 — wire protocol helpers.
-// Builds JSON control messages and parses OLX2 binary audio frames.
+// Builds JSON control messages and parses BOB2 binary audio frames.
 #pragma once
 
 #include <cstddef>
@@ -22,7 +22,7 @@ struct HelloOta {
   int slot = -1;
 };
 
-// Big-endian 32-bit write into an OLX2 frame header at `offset`.
+// Big-endian 32-bit write into an BOB2 frame header at `offset`.
 void writeU32(uint8_t* output, size_t offset, uint32_t value);
 
 // Unique control-message id: <prefix>_<uptime_ms>_v2.
@@ -245,8 +245,8 @@ const char* announceActionName(AnnounceAction action);
 // Human-readable name for a ServerStage, used by journal().
 const char* serverStageName(ServerStage value);
 
-// Parses a 20-byte OLX2 header from `payload`. Returns true if the magic and
+// Parses a 20-byte BOB2 header from `payload`. Returns true if the magic and
 // version match and the format id is recognized.
-bool parseOlx2Header(const uint8_t* payload, size_t length, Olx2Header* out);
+bool parseBob2Header(const uint8_t* payload, size_t length, Bob2Header* out);
 
 }  // namespace bob

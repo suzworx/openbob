@@ -29,9 +29,9 @@ const UUID = '6f9f2b2e-7c1a-4d3e-9a5b-0c1d2e3f4a5b';
 const OPAQUE_ID = 'conv_9f2b2e7c1a4d3e9a5b0c1d2e3f4a5b6c7d';
 const CLAIM = '4f1c2b3a9e8d7c6b5a4f3e2d1c0b9a8f';
 const SESSION_ID = 'session_pairing_test_01';
-// Built at runtime on purpose: a literal `olxd_` + 43 base64url chars in a
+// Built at runtime on purpose: a literal `bobd_` + 43 base64url chars in a
 // source file would trip the repo secret scan (scripts/validate.mjs).
-const DEVICE_TOKEN = `olxd_${'A'.repeat(43)}`;
+const DEVICE_TOKEN = `bobd_${'A'.repeat(43)}`;
 
 function roundTrip<T>(schema: ZodType<T>, value: unknown): T {
   const parsed = schema.parse(value);

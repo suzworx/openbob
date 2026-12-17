@@ -16,7 +16,7 @@ vi.mock('../../src/devices/pairing-store.ts', async (original) => ({
   deviceForToken: vi.fn(),
 }));
 
-const TOKEN = `olxd_${'a'.repeat(43)}`;
+const TOKEN = `bobd_${'a'.repeat(43)}`;
 const DEVICE = '22222222-2222-4222-8222-222222222222';
 const NOW = Date.UTC(2026, 10, 30, 21, 0);
 

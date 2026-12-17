@@ -1,6 +1,6 @@
 /**
  * Wire contract for the v2 cardputer protocol: Zod DTOs for client and server
- * control messages, protocol constants, the OLX2 PCM frame codec, and session
+ * control messages, protocol constants, the BOB2 PCM frame codec, and session
  * types. The authoritative reference for both the server and device firmware.
  */
 import { randomUUID } from 'node:crypto';
@@ -471,7 +471,7 @@ export const PairedDtoSchema = EnvelopeSchema.extend({
   seq: z.undefined().optional(),
   payload: z.object({
     device_id: z.string().uuid(),
-    device_token: z.string().regex(/^olxd_[A-Za-z0-9_-]{43}$/),
+    device_token: z.string().regex(/^bobd_[A-Za-z0-9_-]{43}$/),
     name: z.string().min(1).max(40),
   }).strict(),
 });
@@ -889,7 +889,7 @@ export type DeviceSettingsState = Pick<DeviceState, 'volume' | 'muted' | 'mode' 
   & Partial<OsSettings>;
 
 interface AudioFrameHeaderDto {
-  magic: 'OLX2';
+  magic: 'BOB2';
   version: typeof V2_VERSION;
   kind: 'audio_up' | 'audio_down';
   formatId: FormatId;
@@ -922,11 +922,11 @@ export function parseClientControl(raw: RawData): DtoParseResult<ClientControlDt
 export function parseAudioUp(raw: RawData, session: SessionDto): DtoParseResult<AudioFrameDto> {
   const frame = Buffer.from(raw as Buffer);
   if (frame.length < AUDIO_HEADER_BYTES || frame.length > AUDIO_HEADER_BYTES + AUDIO_PAYLOAD_LIMIT_BYTES) return { ok: false, code: 'FRAME_TOO_LARGE' };
-  if (frame.subarray(0, 4).toString('ascii') !== 'OLX2' || frame.readUInt8(4) !== V2_VERSION || frame.readUInt8(5) !== 1) return { ok: false, code: 'BAD_AUDIO' };
+  if (frame.subarray(0, 4).toString('ascii') !== 'BOB2' || frame.readUInt8(4) !== V2_VERSION || frame.readUInt8(5) !== 1) return { ok: false, code: 'BAD_AUDIO' };
   const rawFormatId = frame.readUInt8(6);
   if (rawFormatId !== PCM16_16K_MONO_FORMAT && rawFormatId !== MP3_16K_MONO_FORMAT) return { ok: false, code: 'BAD_AUDIO' };
   const header: AudioFrameHeaderDto = {
-    magic: 'OLX2', version: V2_VERSION, kind: 'audio_up', formatId: rawFormatId,
+    magic: 'BOB2', version: V2_VERSION, kind: 'audio_up', formatId: rawFormatId,
     channels: frame.readUInt8(7) as 1, turnHandle: frame.readUInt32BE(8), sequence: frame.readUInt32BE(12), payloadBytes: frame.readUInt32BE(16),
   };
   if (header.formatId !== PCM16_16K_MONO_FORMAT || header.channels !== 1 || header.payloadBytes !== frame.length - AUDIO_HEADER_BYTES) return { ok: false, code: 'BAD_AUDIO' };
@@ -939,10 +939,10 @@ export function parseAudioUp(raw: RawData, session: SessionDto): DtoParseResult<
 /** Builds a silent 10 ms downlink PCM frame DTO with the given handle and sequence. */
 export function encodeAudioDown(turnHandle: number, sequence: number): AudioFrameDto {
   const payload = Buffer.alloc(320); // 10 ms silent PCM16 at 16 kHz mono.
-  return { header: { magic: 'OLX2', version: V2_VERSION, kind: 'audio_down', formatId: PCM16_16K_MONO_FORMAT, channels: 1, turnHandle, sequence, payloadBytes: payload.length }, payload };
+  return { header: { magic: 'BOB2', version: V2_VERSION, kind: 'audio_down', formatId: PCM16_16K_MONO_FORMAT, channels: 1, turnHandle, sequence, payloadBytes: payload.length }, payload };
 }
 
-/** Serializes an audio frame DTO into the 20-byte-header OLX2 binary layout. */
+/** Serializes an audio frame DTO into the 20-byte-header BOB2 binary layout. */
 export function serializeAudioFrame(frame: AudioFrameDto): Buffer {
   const output = Buffer.alloc(AUDIO_HEADER_BYTES + frame.payload.length);
   output.write(frame.header.magic, 0, 'ascii'); output.writeUInt8(frame.header.version, 4);

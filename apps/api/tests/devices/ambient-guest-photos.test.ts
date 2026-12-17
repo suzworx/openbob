@@ -41,7 +41,7 @@ describe('a guest at the box sees only the slideshow folder', () => {
   let deviceId = '';
   let server: Server;
   let base = '';
-  const token = `olxd_${randomBytes(32).toString('base64url')}`;
+  const token = `bobd_${randomBytes(32).toString('base64url')}`;
   const ids = { folder: '', selfie: '', outside: '', stranger: '' };
   let folderId = '';
   const stops: Array<() => void> = [];

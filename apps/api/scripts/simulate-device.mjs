@@ -24,7 +24,7 @@ const ctl = (type, extra = {}) => JSON.stringify({ v: V, type, id: id(type), pay
 function audioFrame(sequence) {
   const payload = Buffer.alloc(320); // silent PCM16
   const buf = Buffer.alloc(20 + payload.length);
-  buf.write('OLX2', 0, 'ascii');
+  buf.write('BOB2', 0, 'ascii');
   buf.writeUInt8(1, 4); // version
   buf.writeUInt8(1, 5); // kind audio_up
   buf.writeUInt8(1, 6); // format PCM16
@@ -37,7 +37,7 @@ function audioFrame(sequence) {
 }
 
 function parseDown(buf) {
-  if (buf.length < 20 || buf.toString('ascii', 0, 4) !== 'OLX2') return null;
+  if (buf.length < 20 || buf.toString('ascii', 0, 4) !== 'BOB2') return null;
   return {
     kind: buf.readUInt8(5) === 2 ? 'audio_down' : 'audio_up',
     format: buf.readUInt8(6),

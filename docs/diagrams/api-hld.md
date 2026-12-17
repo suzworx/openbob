@@ -41,7 +41,7 @@ flowchart LR
     end
 
     Browser --> Guarded
-    Cardputer["Cardputer<br/>OLX2 WS"] -.->|"Auth header<br/>Bearer olxd_ / shared secret"| Ws
+    Cardputer["Cardputer<br/>BOB2 WS"] -.->|"Auth header<br/>Bearer bobd_ / shared secret"| Ws
 ```
 
 Notes:
@@ -60,7 +60,7 @@ Notes:
 
 ```mermaid
 flowchart LR
-    Card["Cardputer"] -->|"ws:// /v2/cardputer<br/>Authorization: Bearer olxd_ or shared secret"| UA["createDeviceAuthGuard<br/>(decides session kind at upgrade)"]
+    Card["Cardputer"] -->|"ws:// /v2/cardputer<br/>Authorization: Bearer bobd_ or shared secret"| UA["createDeviceAuthGuard<br/>(decides session kind at upgrade)"]
     UA -->|"paired device token"| UP1["Upgrade guard<br/>device kind"]
     UA -->|"legacy shared secret"| UP2["Upgrade guard<br/>legacy kind"]
     UA -->|"unknown/revoked token"| UP3["Upgrade guard<br/>unpaired (answered pairing_required)"]
@@ -71,7 +71,7 @@ flowchart LR
     UP4 --> Session
 
     Session -->|"JSON control DTOs"| Ctrl["handleControl<br/>(session.ts)"]
-    Session -->|"OLX2 binary frames"| Bin["handleBinary<br/>(session.ts)"]
+    Session -->|"BOB2 binary frames"| Bin["handleBinary<br/>(session.ts)"]
     Ctrl --> Turn["processTurn<br/>(turn.ts)"]
     Turn --> AI["@bob/ai agent"]
 ```

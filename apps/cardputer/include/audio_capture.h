@@ -10,7 +10,7 @@
 
 namespace bob {
 
-// Callback used to send one complete OLX2 audio_up frame.
+// Callback used to send one complete BOB2 audio_up frame.
 using SendFrameCallback = std::function<void(const uint8_t* frame, size_t length)>;
 
 // Frames of 10 ms the ring holds (only while the mic is open): the slack the
@@ -54,7 +54,7 @@ class AudioCapture {
   // next nextFrame() or end().
   const int16_t* frame() const;
 
-  // Frames the current frame as OLX2 audio_up and emits it via `send`.
+  // Frames the current frame as BOB2 audio_up and emits it via `send`.
   void sendFrame(SendFrameCallback send);
 
   // Frames taken since begin(), and the rate of the frames the mic delivered

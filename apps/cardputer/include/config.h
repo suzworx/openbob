@@ -108,8 +108,8 @@ constexpr int kSpeakerBclkPin = 41;
 constexpr int kSpeakerWsPin = 43;
 constexpr int kSpeakerDoutPin = 42;
 
-// OLX2 frame header byte layout.
-constexpr uint8_t kFrameMagic[4] = {'O', 'L', 'X', '2'};
+// BOB2 frame header byte layout.
+constexpr uint8_t kFrameMagic[4] = {'B', 'O', 'B', '2'};
 constexpr uint8_t kFrameVersion = 1;
 constexpr uint8_t kKindAudioUp = 1;
 constexpr uint8_t kKindAudioDown = 2;

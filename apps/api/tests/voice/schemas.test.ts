@@ -1,6 +1,6 @@
 /**
  * Vitest suite for the v2 wire contract primitives in schemas.ts: protocol
- * constants, opaque message ids, client control parsing, and the OLX2 PCM
+ * constants, opaque message ids, client control parsing, and the BOB2 PCM
  * frame codec. Complements server.test.ts with exhaustive error-branch
  * coverage of parseClientControl and parseAudioUp.
  */
@@ -46,11 +46,11 @@ function session(overrides: Partial<SessionDto> = {}): SessionDto {
   };
 }
 
-/** Builds a structurally valid OLX2 uplink frame; bytes can be mutated after. */
+/** Builds a structurally valid BOB2 uplink frame; bytes can be mutated after. */
 function audioUp(sequence = 0, payloadBytes = 320): Buffer {
   const payload = Buffer.alloc(payloadBytes);
   const frame = Buffer.alloc(AUDIO_HEADER_BYTES + payload.length);
-  frame.write('OLX2', 0, 'ascii');
+  frame.write('BOB2', 0, 'ascii');
   frame.writeUInt8(V2_VERSION, 4);
   frame.writeUInt8(1, 5);
   frame.writeUInt8(PCM16_16K_MONO_FORMAT, 6);
@@ -457,7 +457,7 @@ describe('parseAudioUp', () => {
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
       expect(parsed.value.header).toEqual({
-        magic: 'OLX2', version: 1, kind: 'audio_up', formatId: 1, channels: 1,
+        magic: 'BOB2', version: 1, kind: 'audio_up', formatId: 1, channels: 1,
         turnHandle: 1, sequence: 0, payloadBytes: 320,
       });
       expect(parsed.value.payload).toEqual(Buffer.alloc(320));
@@ -465,11 +465,11 @@ describe('parseAudioUp', () => {
   });
 });
 
-describe('OLX2 frame codec', () => {
+describe('BOB2 frame codec', () => {
   it('encodes a silent 320-byte downlink frame with kind byte 2', () => {
     const buffer = serializeAudioFrame(encodeAudioDown(7, 3));
     expect(buffer.length).toBe(AUDIO_HEADER_BYTES + DOWNLINK_FRAME_BYTES);
-    expect(buffer.subarray(0, 4).toString('ascii')).toBe('OLX2');
+    expect(buffer.subarray(0, 4).toString('ascii')).toBe('BOB2');
     expect(buffer.readUInt8(4)).toBe(V2_VERSION);
     expect(buffer.readUInt8(5)).toBe(2);
     expect(buffer.readUInt8(6)).toBe(PCM16_16K_MONO_FORMAT);
@@ -485,7 +485,7 @@ describe('OLX2 frame codec', () => {
     for (let index = 0; index < payload.length; index += 1) payload.writeUInt8(index % 251, index);
     const frame: AudioFrameDto = {
       header: {
-        magic: 'OLX2', version: V2_VERSION, kind: 'audio_up',
+        magic: 'BOB2', version: V2_VERSION, kind: 'audio_up',
         formatId: PCM16_16K_MONO_FORMAT, channels: 1,
         turnHandle: 9, sequence: 4, payloadBytes: payload.length,
       },
@@ -504,7 +504,7 @@ describe('OLX2 frame codec', () => {
     const payload = Buffer.from([0xff, 0xfb, 0x90, 0x00]);
     const frame: AudioFrameDto = {
       header: {
-        magic: 'OLX2', version: V2_VERSION, kind: 'audio_down',
+        magic: 'BOB2', version: V2_VERSION, kind: 'audio_down',
         formatId: MP3_16K_MONO_FORMAT, channels: 1,
         turnHandle: 1, sequence: 0, payloadBytes: payload.length,
       },

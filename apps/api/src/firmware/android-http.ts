@@ -1,7 +1,7 @@
 /**
  * GET /v2/app/android?version_code=<installed>: the Bob box (apps/android) asks whether its firmware channel has a
  * newer app.
- * Trigger: the box's update check (every 6 hours, or the control channel's check_update), authenticated by its olxd_
+ * Trigger: the box's update check (every 6 hours, or the control channel's check_update), authenticated by its bobd_
  *   bearer (the token its device socket uses).
  * Steps: 1. the bearer names an active paired device (401). 2. version_code is a plain integer >= 0 (400). 3. the
  *   release source is configured (503). 4. the channel is the device's firmware channel (default stable), its release

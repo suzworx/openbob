@@ -108,7 +108,7 @@ const secretPatterns = [
   /sb_secret_[A-Za-z0-9_-]{20,}/,
   /sbp_[a-f0-9]{40}/,
   /(?<![\w.])dp\.(?:st|ct|pt|sa)\.[A-Za-z0-9_.-]{20,}/,
-  /olxd_[A-Za-z0-9_-]{43}\b/,
+  /bobd_[A-Za-z0-9_-]{43}\b/,
   /postgres(?:ql)?:\/\/[^:\s@\/]+:(?!your_|placeholder|example)[^@\s<>\[\]]{6,}@(?!(?:127\.0\.0\.1|localhost|\[::1\])[:/])/,
   namedEnvPattern,
 ];

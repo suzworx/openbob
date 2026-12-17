@@ -18,7 +18,7 @@
 // wake word, the verifier, the follow-up window and the server hear it as if spoken in the room, and mic off drops it.
 // The line's times then start when the driver took the clip. It needs the debug build installed; the night guard does not
 // apply (Bob's own replies still do: set his volume low at night).
-// --package drives another build of Bob (default fun.openbob.box; the local test build is fun.openbob.box.local): the driver
+// --package drives another build of Bob (default org.openbob.box; the local test build is org.openbob.box.local): the driver
 // broadcast, run-as and the log, which then holds only that package's lines (by its uid: both Bobs log as BobBox).
 // Then it reads the server journal for the run (--server prod: `railway logs`; local: the newest of
 // apps/api/data/v2-journal.log and data/v2-journal.log), matches the box's turns to the lines and to the server's turns
@@ -79,7 +79,7 @@ const ranged = (name, min, max, integer) => (text) => {
 };
 const PACKAGE = /^[A-Za-z]\w*(?:\.[A-Za-z]\w*)+$/;
 const packageId = (text) => {
-  if (!PACKAGE.test(text)) throw new Error('--package must be an Android package id, like fun.openbob.box.local');
+  if (!PACKAGE.test(text)) throw new Error('--package must be an Android package id, like org.openbob.box.local');
   return text;
 };
 const oneOf = (name, values) => (text) => {
