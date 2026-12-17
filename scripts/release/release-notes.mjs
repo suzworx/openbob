@@ -43,7 +43,6 @@ export function isSecretLine(line) {
 export function buildNotes(commits) {
   const features = commits.filter((c) => c.type === 'feat');
   const highlights = features
-    .filter((c) => c.scope !== 'flywheel')
     .map((c) => {
       const label = c.scope ? `**${c.scope}**: ` : '';
       return `- ${label}${c.description}${link(c)}`;

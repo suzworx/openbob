@@ -19,7 +19,7 @@ Epic #343, see [ota-decision.md](ota-decision.md) and [ota-release.md](ota-relea
 
 `POST /api/operator/firmware/ingest {"tag":"vX.Y.Z"}` fetches `bob-cardputer-vX.Y.Z.bin`, `manifest.json` and `manifest.sig` from the release, verifies the signature against `BOB_FW_PUBKEYS` (JSON of key id to PEM, public keys from `apps/cardputer/keys/*.pub.pem`), checks the image against the manifest and stores it. The dev channel advances to a higher version.
 
-Settings: `BOB_FW_GITHUB_REPO` (default `suzworx/Bob`), `BOB_FW_GITHUB_TOKEN` (optional, lifts the anonymous rate limit). Fixed: 30 s per request, 4 MB per file.
+Settings: `BOB_FW_GITHUB_REPO` (default `suzworx/openbob`), `BOB_FW_GITHUB_TOKEN` (optional, lifts the anonymous rate limit). Fixed: 30 s per request, 4 MB per file.
 
 Errors are codes only: `422` `bad_manifest` / `unknown_key` / `bad_signature` / `image_mismatch`; `400` `bad_tag`; `404` `release_not_found` / `asset_missing`; `413` `too_large`; `502` `fetch_failed`.
 
