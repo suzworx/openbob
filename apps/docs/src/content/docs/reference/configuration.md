@@ -182,9 +182,11 @@ Edge function secrets are listed in `.env.supabase.example`, and the firmware si
 
 | Variable | Template value | Secret | Notes |
 | --- | --- | --- | --- |
-| `BOB_NEMO_GUARDRAILS_URL` |  |  | Optional NeMo Guardrails HTTP hook for per-space safety rails. Leave empty to use only the local deterministic checks. Must be an http(s) endpoint. |
+| `BOB_NEMO_GUARDRAILS_URL` |  |  | Optional NeMo Guardrails API server hook for per-space safety rails. Leave empty to use only the local deterministic checks. A base URL or the full /v1/checks URL; an invalid value refuses to boot. |
+| `BOB_NEMO_GUARDRAILS_CONFIG_ID` |  |  | Optional server-loaded guardrails config id (letters, digits, dots, underscores, hyphens; max 100). Leave empty when the server has a default config. |
+| `BOB_NEMO_GUARDRAILS_MODEL` |  |  | Optional model sent in the /v1/checks request. Leave empty to keep the server's configured model. |
 | `BOB_NEMO_GUARDRAILS_SECRET` |  | yes | Shared secret sent to the guardrails hook as Authorization: Bearer. Never commit a value. |
-| `BOB_NEMO_GUARDRAILS_TIMEOUT_MS` | `500` |  | Guardrails hook timeout in ms (50-5000; code default 500). Failures fail closed. |
+| `BOB_NEMO_GUARDRAILS_TIMEOUT_MS` | `500` |  | Guardrails hook timeout in ms (50-5000; code default 500; an invalid value refuses to boot). Failures fail closed. |
 
 ## Web app build
 

@@ -17,7 +17,7 @@ import {
   setInvocationState,
   type StoredInvocation,
 } from '../conversations/invocations-store.ts';
-import { listMessages, postAssistantMessage, ThreadAudienceChangedError, type StoredThreadMessage } from '../conversations/thread-store.ts';
+import { listMessages, postAssistantMessage, tombstoneMessage, ThreadAudienceChangedError, type StoredThreadMessage } from '../conversations/thread-store.ts';
 import { bindSpaceMemberCallbacks } from '../conversations/space-member-callbacks.ts';
 import { completeTask as storeCompleteTask, createTask as storeCreateTask, getTask as storeGetTask, listTasks as storeListTasks, updateTask as storeUpdateTask, type TaskDue } from '../tasks/store.ts';
 import { createCalendar, createEvent as storeCreateEvent, listAgenda as storeListAgenda, listCalendars } from '../calendar/store.ts';
@@ -28,7 +28,7 @@ import { prepareToolPolicyFilter } from '../tools/policy.ts';
 import type { ChatMessage } from '../conversations/chat-message.ts';
 import { createBobAgent, resolveTimeZone, type TurnMode, createProductivityTools, createSpaceMemberTools, toSpanAttrs, traceSpan, localTimeDuesEnabled, type AgendaItem, type CreateEventInput, type CreateBobAgentOptions, type CreateTaskInput, type ListAgendaInput, type ListTasksInput, type ProductivityCallbacks, type TaskSummary, type UpdateTaskInput } from '@bob/ai';
 import type { SafetyService } from '../safety/service.ts';
-import { SAFETY_OFF, SAFETY_REFUSAL_TEXT, type SafetySetting } from '../safety/rails.ts';
+import { SAFETY_OFF, refusalTextFor, type SafetySetting } from '../safety/rails.ts';
 
 /** Where an invocation gets its agent: the agent port from AppDeps satisfies this structurally. Kept local so this module never imports the voice module (which imports conversations). */
 export interface InvocationAgentSource {
@@ -274,15 +274,16 @@ async function persistInvocationReply(
 async function generateInvocationText(input: {
   db: Db; ctx: InvocationContext; messages: ChatMessage[]; conversationOnly: boolean; sharedSpace: boolean;
   appTurnTools: AppTurnExtension; createAgent: typeof createBobAgent; safety?: SafetyService;
-}): Promise<{ ok: true; text: string } | { ok: false; errorCode: string }> {
+}): Promise<{ ok: true; text: string; inputBlocked?: boolean } | { ok: false; errorCode: string }> {
   const { db, ctx, messages, conversationOnly, sharedSpace, appTurnTools, createAgent, safety } = input;
   const setting = safety ? await safety.settingsForSpace(ctx.actorUserId, ctx.spaceId) : SAFETY_OFF;
   const safetyOn = safety !== undefined && setting.mode !== 'off';
   if (safety && safetyOn) {
     const last = messages.at(-1);
     const triggerText = last !== undefined && typeof last.content === 'string' ? last.content : '';
-    if ((await safety.checkInput(setting, triggerText, 'thread')).blocked) {
-      return { ok: true, text: SAFETY_REFUSAL_TEXT };
+    const verdict = await safety.checkInput(setting, triggerText, 'thread');
+    if (verdict.blocked) {
+      return { ok: true, text: refusalTextFor(verdict.check), inputBlocked: true };
     }
   }
   try {
@@ -358,6 +359,16 @@ export async function runInvocation(
       await setInvocationState(db, ctx.actorUserId, invocation.id, 'failed', { errorCode: generated.errorCode });
       return { claimed: true, invocation, outcome: 'failed', resultMessageId: null };
     }
+    if (generated.inputBlocked === true) {
+      // The blocked trigger message is tombstoned so the next invocation's
+      // history never reads it; the refusal reply is still posted for the user.
+      try {
+        await tombstoneMessage(db, ctx.actorUserId, ctx.triggerMessageId);
+      } catch {
+        // A member invoking on someone else's message cannot tombstone it;
+        // the refusal is still returned and the invocation completes.
+      }
+    }
     const text = generated.text;
 
     // 6. Re-check membership/revision under the audience lock and insert the
@@ -399,7 +410,7 @@ async function invocationAgentOptions(
   const filterTools = safety && safetySetting && safetySetting.mode !== 'off'
     ? safety.applyToolFilter(safetySetting, 'thread', policyFilter)
     : policyFilter;
-  const permittedAppTools = policyFilter(boundAppTools);
+  const permittedAppTools = filterTools(boundAppTools);
   const mode = invocationMode(ctx.appBinding, generic, Object.keys(permittedAppTools).length > 0);
   return { mode, capabilityTools, memoryTools: {}, timeZone: resolveTimeZone(ctx.timeZone), filterTools,
     ...(mode === 'group' ? {} : { contextToolNames: appTools.contextToolNames, ...(appTools.taskContext ? { taskContext: appTools.taskContext } : {}) }) };

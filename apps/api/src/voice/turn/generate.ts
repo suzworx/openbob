@@ -32,7 +32,7 @@ import { buildDeviceAgent, type DeviceAgent } from '../../turn/device-agent.ts';
 import { guardDeviceReply, holdOnceGameOpens } from '../../turn/game-turn.ts';
 import { guardSecretWord } from '../../turn/speech-guard.ts';
 import type { ChunkGapSummary } from '../../platform/observability/stream-timing.ts';
-import { SAFETY_OFF, SAFETY_REFUSAL_TEXT, type SafetySetting } from '../../safety/rails.ts';
+import { SAFETY_OFF, refusalTextFor, type SafetySetting } from '../../safety/rails.ts';
 
 // The early prep and speculative eligibility live in turn/; speculate.ts and workflow-voice-turn.ts import them from here.
 export { peekEarlyPrep, startEarlyPrep, takeEarlyPrep, type EarlyPrep } from '../../turn/early-prep.ts';
@@ -61,6 +61,8 @@ export interface GeneratedReply {
   toolParts: Array<Record<string, unknown>>;
   /** A speculative run's history for `session.messages`, which the caller writes on commit. */
   keptHistory?: ChatMessage[];
+  /** The input was blocked by the space's rails: it must not be stored or feed memory. */
+  inputBlocked?: boolean;
 }
 
 /** A history message's size in characters: its text, or its parts as JSON. */
@@ -133,7 +135,8 @@ export async function generateReply(
           ]);
         }).catch(() => undefined);
       }
-      return { text: SAFETY_REFUSAL_TEXT, streamed: false, actions: NO_AGENT_ACTION, toolParts: [] };
+      memory.inputBlocked = true;
+      return { text: refusalTextFor(verdict.check), streamed: false, actions: NO_AGENT_ACTION, toolParts: [], inputBlocked: true };
     }
   }
   let spaceMs: number | undefined;

@@ -23,31 +23,16 @@ import {
 import type { ReplyPersister } from './chat-persist.ts';
 import type { TurnCtx, TurnRun, WebChatOutput } from './chat-turn-ctx.ts';
 
-export interface RefusalInput {
+export interface BlockedInput {
   text: string;
-  started: number;
-  sincePrevTurn: number | undefined;
-}
-
-interface RefusalMetadata {
   workflowId: string;
-  createdAt: number;
   traceId?: string;
+  /** Present for an existing conversation; a blocked new conversation on a web turn is not created. */
   conversationId?: string;
   title?: string;
 }
 
-function refusalMetadata(ctx: TurnCtx, repliedAt: number): RefusalMetadata {
-  const { traceId, workflowId, createdTitle, conversation } = ctx;
-  return {
-    workflowId,
-    createdAt: repliedAt,
-    ...(traceId ? { traceId } : {}),
-    ...(createdTitle !== null ? { conversationId: conversation.id, title: createdTitle } : {}),
-  };
-}
-
-function refusalResponse(metadata: RefusalMetadata, text: string): Response {
+function refusalResponse(metadata: Record<string, unknown>, text: string): Response {
   const stream = createUIMessageStream({
     execute: ({ writer }) => {
       writer.write({ type: 'start', messageId: randomUUID(), messageMetadata: metadata } as never);
@@ -60,67 +45,36 @@ function refusalResponse(metadata: RefusalMetadata, text: string): Response {
   return createUIMessageStreamResponse({ stream });
 }
 
-async function pipeRefusalBody(out: WebChatOutput, body: ReadableStream<Uint8Array>, clientGone: () => boolean): Promise<void> {
+async function pipeRefusalBody(out: WebChatOutput, body: ReadableStream<Uint8Array>): Promise<void> {
   const reader = body.getReader();
   try {
     while (true) {
       const chunk = await reader.read();
       if (chunk.done) return;
-      if (!clientGone()) out.write(Buffer.from(chunk.value));
+      out.write(Buffer.from(chunk.value));
     }
   } finally {
     reader.releaseLock();
   }
 }
 
-function recordRefusalEnd(ctx: TurnCtx, run: TurnRun, input: RefusalInput, repliedAt: number): void {
-  const { deps, userId, conversation, surface } = ctx;
-  const { turnId, stop, bound } = ctx.input.cancellation;
-  const endedAt = Date.now();
-  recordWebTurnMetric(deps, {
-    surface, failed: false, stopped: stop.signal.aborted, timedOut: bound.aborted, clientGone: run.clientGone,
-    receivedAt: ctx.input.receivedAt, startedAt: input.started, modelStartedAt: repliedAt, firstTokenAt: repliedAt,
-    endedAt, steps: [], accountId: userId,
-  });
-  journalTurnStage({
-    interface: 'web',
-    turnId,
-    stage: 'agent',
-    outcome: 'completed',
-    fields: {
-      messages: 1,
-      conversation_id: conversation.id,
-      duration_ms: endedAt - input.started,
-      prep_ms: repliedAt - input.started,
-      model_ms: 0,
-      ...(input.sincePrevTurn !== undefined ? { since_prev_turn_ms: input.sincePrevTurn } : {}),
-      reply_chars: input.text.length,
-    },
-  });
-}
-
 /**
  * A kind refusal in Bob's voice for an input the space's rails block: no model
- * or tool runs, the reader gets a normal UI message stream with the refusal
- * (and the new conversation's metadata), and the reply is saved like any other.
+ * or tool runs and nothing from the blocked turn is stored, so the next turn's
+ * history and memory extraction never see the blocked message. The reader gets
+ * a normal UI message stream with the refusal.
  */
-export async function streamRefusal(ctx: TurnCtx, run: TurnRun, reply: ReplyPersister, input: RefusalInput): Promise<void> {
-  const repliedAt = Date.now();
-  journalWebPrep({
-    turnId: ctx.input.cancellation.turnId, conversationId: ctx.conversation.id, receivedAt: ctx.input.receivedAt,
-    startedAt: input.started, modelStartedAt: repliedAt, timings: ctx.clock.timings, waits: ctx.clock.waits,
-  });
-  const upstream = refusalResponse(refusalMetadata(ctx, repliedAt), input.text);
-  let storeFailed = false;
-  try {
-    await ctx.stored.catch((failure: unknown) => { storeFailed = true; throw failure; });
-    ctx.out.openStream(upstream.status, upstream.headers);
-    if (upstream.body) await pipeRefusalBody(ctx.out, upstream.body, () => run.clientGone);
-    ctx.out.end();
-    await reply.persistReply([{ type: 'text', text: input.text }]);
-  } finally {
-    if (!storeFailed) recordRefusalEnd(ctx, run, input, repliedAt);
-  }
+export async function streamBlockedInput(out: WebChatOutput, input: BlockedInput): Promise<void> {
+  const metadata = {
+    workflowId: input.workflowId,
+    createdAt: Date.now(),
+    ...(input.traceId ? { traceId: input.traceId } : {}),
+    ...(input.conversationId ? { conversationId: input.conversationId, ...(input.title ? { title: input.title } : {}) } : {}),
+  };
+  const upstream = refusalResponse(metadata, input.text);
+  out.openStream(upstream.status, upstream.headers);
+  if (upstream.body) await pipeRefusalBody(out, upstream.body);
+  out.end();
 }
 
 export function sendDocumentBusy(error: unknown, out: WebChatOutput): boolean {

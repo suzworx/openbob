@@ -61,8 +61,41 @@ export async function persistTurn(
   heardChars?: number,
   toolParts: ReadonlyArray<Record<string, unknown>> = [],
 ): Promise<void> {
+  if (memory?.inputBlocked === true) {
+    await discardBlockedInputTurn(deps, session, memory);
+    return;
+  }
   await saveTurn(deps, session, turnRef, transcriptText, replyText, memory, heardChars, toolParts);
   await followStream(deps, session, transcriptText, memory);
+}
+
+/**
+ * A blocked input's turn is not part of the conversation history and never
+ * feeds memory: the prepared private anchor is deleted (shared turns were never
+ * written yet) and the assistant refusal is not saved, so the next turn starts
+ * from the same history as before the refusal.
+ */
+async function discardBlockedInputTurn(
+  deps: TurnDeps,
+  session: SessionDto,
+  memory: TurnMemoryContext,
+): Promise<void> {
+  try {
+    const userId = sessionUserId(session as DeviceSession);
+    if (userId === undefined || guestTurn(session) || !memory.prepared) return;
+    const db = await deps.getDb();
+    const prepared = memory.prepared;
+    await withUser(db, userId, (tx) => tx.query(
+      `DELETE FROM bob.messages WHERE id = $1 AND conversation_id = $2 AND role = 'user'`,
+      [prepared.userMessageId, prepared.conversationId],
+    ));
+  } catch (error) {
+    journal('v2.turn_persist_failed', {
+      session: session.id,
+      conversation_id: memory.prepared?.conversationId ?? session.activeConversationId,
+      error: error instanceof Error ? error.name : 'unknown',
+    });
+  }
 }
 
 async function saveTurn(

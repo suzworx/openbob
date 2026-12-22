@@ -88,6 +88,8 @@ export interface TurnMemoryContext {
   gameTurn?: GameTurnState | null;
   /** The conversation row is a preset's stream (a child), where no memory is written (O56); set with the game scope. */
   streamChild?: boolean;
+  /** The turn's input was blocked by the space's rails: discard its anchor and never feed memory. */
+  inputBlocked?: boolean;
 }
 
 /**

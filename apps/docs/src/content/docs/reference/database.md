@@ -94,7 +94,7 @@ conclusion.
 | `bob.routines` | `20261023010000_routines.sql` | enable + force |
 | `bob.space_invitations` | `20260916055000_invitations_init.sql` | enable + force |
 | `bob.space_memberships` | `20260916050000_spaces_init.sql` | enable + force |
-| `bob.space_safety_rails` | `20261222140000_space_safety_rails.sql` | enable + force |
+| `bob.space_safety_rails` | `20261222150000_space_safety_rails.sql` | enable + force |
 | `bob.spaces` | `20260916050000_spaces_init.sql` | enable + force |
 | `bob.task_subscribers` | `20260916052000_tasks_init.sql` | enable + force |
 | `bob.tasks` | `20260916052000_tasks_init.sql` | enable + force |

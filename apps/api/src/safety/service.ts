@@ -7,10 +7,12 @@ import {
   checkOutput,
   checkToolArguments,
   markToolResult,
+  SAFETY_OFF,
   SAFETY_REFUSAL_TEXT,
+  SAFETY_UNAVAILABLE,
+  type EffectiveSafetyMode,
   type RailCheck,
   type RailVerdict,
-  type SafetyMode,
   type SafetySetting,
   type SafetySurface,
   type ToolResultVerdict,
@@ -31,7 +33,7 @@ export interface SafetyService {
   saveSettings(userId: string, spaceId: string, raw: unknown): Promise<SpaceSafetyRailsView>;
   checkInput(setting: SafetySetting, text: string, surface: SafetySurface, signal?: AbortSignal): Promise<RailVerdict>;
   checkOutput(setting: SafetySetting, text: string, surface: SafetySurface, signal?: AbortSignal): Promise<SafetyOutputResult>;
-  checkToolArguments(setting: SafetySetting, toolName: string, args: unknown, surface: SafetySurface, signal?: AbortSignal): Promise<RailVerdict>;
+  checkToolArguments(setting: SafetySetting, args: unknown, surface: SafetySurface): Promise<RailVerdict>;
   markToolResult(setting: SafetySetting, result: unknown, surface: SafetySurface): Promise<ToolResultVerdict>;
   applyToolFilter(
     setting: SafetySetting,
@@ -43,14 +45,14 @@ export interface SafetyService {
 type Outcome = 'allowed' | 'blocked' | 'marked' | 'error';
 type Phase = 'input' | 'output' | 'tool_call' | 'tool_result';
 
-function logOutcome(surface: SafetySurface, phase: Phase, mode: SafetyMode, check: RailCheck | null, outcome: Outcome): void {
+function logOutcome(surface: SafetySurface, phase: Phase, mode: EffectiveSafetyMode, check: RailCheck | null, outcome: Outcome): void {
   journal('v2.safety_rail', { surface, phase, mode, check: check ?? 'none', outcome });
 }
 
 export function createSafetyService(deps: { getDb(): Promise<Db>; nemo?: NemoClient }): SafetyService {
   const nemo = deps.nemo;
 
-  async function hookCheck(setting: SafetySetting, phase: 'input' | 'output' | 'tool_call', text: string, surface: SafetySurface, signal?: AbortSignal): Promise<RailVerdict | null> {
+  async function hookCheck(setting: SafetySetting, phase: 'input' | 'output', text: string, surface: SafetySurface, signal?: AbortSignal): Promise<RailVerdict | null> {
     if (!nemo) return null;
     const result = await nemo.check(phase, text, signal);
     if (result.verdict === 'allow') {
@@ -88,17 +90,11 @@ export function createSafetyService(deps: { getDb(): Promise<Db>; nemo?: NemoCli
     return { verdict: { blocked: false, check: null }, text };
   }
 
-  async function checkToolArgsSetting(setting: SafetySetting, toolName: string, args: unknown, surface: SafetySurface, signal?: AbortSignal): Promise<RailVerdict> {
+  async function checkToolArgsSetting(setting: SafetySetting, args: unknown, surface: SafetySurface): Promise<RailVerdict> {
     if (setting.mode === 'off') return { blocked: false, check: null };
     const local = checkToolArguments(setting, args);
-    if (local.blocked) {
-      logOutcome(surface, 'tool_call', setting.mode, local.check, 'blocked');
-      return local;
-    }
-    const hook = await hookCheck(setting, 'tool_call', `${toolName} ${JSON.stringify(args) ?? ''}`, surface, signal);
-    if (hook !== null) return hook;
-    logOutcome(surface, 'tool_call', setting.mode, null, 'allowed');
-    return { blocked: false, check: null };
+    logOutcome(surface, 'tool_call', setting.mode, local.check, local.blocked ? 'blocked' : 'allowed');
+    return local;
   }
 
   async function markResultSetting(setting: SafetySetting, result: unknown, surface: SafetySurface): Promise<ToolResultVerdict> {
@@ -110,12 +106,13 @@ export function createSafetyService(deps: { getDb(): Promise<Db>; nemo?: NemoCli
 
   return {
     async settingsForSpace(userId, spaceId) {
-      if (!spaceId) return { mode: 'off', customTerms: [] };
+      if (!spaceId) return SAFETY_OFF;
       try {
         const view = await getSpaceSafetyRails(await deps.getDb(), userId, spaceId);
         return { mode: view.mode, customTerms: view.custom_terms };
-      } catch {
-        return { mode: 'off', customTerms: [] };
+      } catch (error) {
+        journal('v2.safety_rails_unavailable', { reason: error instanceof Error ? error.name : 'unknown' });
+        return SAFETY_UNAVAILABLE;
       }
     },
     async getSettings(userId, spaceId) {
@@ -138,7 +135,7 @@ export function createSafetyService(deps: { getDb(): Promise<Db>; nemo?: NemoCli
           return [name, {
             ...definition,
             execute: async (input: unknown, options: Parameters<NonNullable<Tool['execute']>>[1]) => {
-              const args = await checkToolArgsSetting(setting, name, input, surface, options?.abortSignal);
+              const args = await checkToolArgsSetting(setting, input, surface);
               if (args.blocked) return { ok: false, error: 'rail_blocked', check: args.check };
               const output = await execute(input, options);
               return (await markResultSetting(setting, output, surface)).value;

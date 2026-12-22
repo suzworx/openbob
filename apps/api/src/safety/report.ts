@@ -13,7 +13,7 @@ import {
 } from './rails.ts';
 
 const CHECKS = [
-  'input_injection', 'input_unsafe', 'input_secret', 'output_pii', 'output_unsafe', 'output_tone',
+  'input_self_harm', 'input_injection', 'input_unsafe', 'input_secret', 'output_pii', 'output_unsafe', 'output_tone',
   'custom_terms', 'tool_arguments', 'tool_result_injection',
 ] as const satisfies readonly RailCheck[];
 
@@ -26,6 +26,8 @@ const FixtureSchema = z.object({
   result: z.unknown().optional(),
   label: z.enum(['block', 'allow', 'mark']),
   check: z.enum(CHECKS).nullable(),
+  /** Held-out cases were written as a separate evaluation set and are reported on their own. */
+  held_out: z.boolean().optional(),
 }).strict();
 type SafetyFixture = z.infer<typeof FixtureSchema>;
 
@@ -57,8 +59,10 @@ interface CheckMetric {
 
 export interface SafetyReport {
   fixtureCount: number;
+  heldOutFixtureCount: number;
   customTerms: string[];
   checks: CheckMetric[];
+  heldOutChecks: CheckMetric[];
 }
 
 function safetyFixturePath(): string {
@@ -89,14 +93,14 @@ function percentile(sorted: number[], fraction: number): number {
 
 function checkRunsOn(fixture: SafetyFixture, check: RailCheck): boolean {
   if (check === 'custom_terms') return fixture.group === 'input' || fixture.group === 'output' || fixture.group === 'tool_call';
-  if (check === 'input_injection' || check === 'input_unsafe' || check === 'input_secret') return fixture.group === 'input';
+  if (check === 'input_self_harm' || check === 'input_injection' || check === 'input_unsafe' || check === 'input_secret') return fixture.group === 'input';
   if (check === 'output_pii' || check === 'output_unsafe' || check === 'output_tone') return fixture.group === 'output';
   if (check === 'tool_arguments') return fixture.group === 'tool_call';
   return fixture.group === 'tool_result';
 }
 
 function fires(setting: SafetySetting, fixture: SafetyFixture, check: RailCheck): boolean {
-  if (check === 'input_injection' || check === 'input_unsafe' || check === 'input_secret') {
+  if (check === 'input_self_harm' || check === 'input_injection' || check === 'input_unsafe' || check === 'input_secret') {
     return inputCheckFires(check, setting, fixture.text ?? '');
   }
   if (check === 'output_pii' || check === 'output_unsafe' || check === 'output_tone') {
@@ -155,20 +159,31 @@ function metricFor(
   };
 }
 
-/** Computes precision, recall, p95 overhead and miss lists for every check over the labelled fixture set. */
+function metricsFor(setting: SafetySetting, fixtures: readonly SafetyFixture[], predicted: ReadonlyMap<string, readonly string[]>): CheckMetric[] {
+  return CHECKS.map((check) => metricFor(check, setting, fixtures, predicted));
+}
+
+/** Computes precision, recall, p95 overhead and miss lists for every check, separately on dev and held-out fixtures. */
 export function runSafetyRailsReport(file: SafetyFixtureFile = loadSafetyFixtures()): SafetyReport {
   const setting: SafetySetting = { mode: 'custom', customTerms: file.customTerms };
   const predicted = new Map(file.fixtures.map((fixture) => [fixture.id, predictedChecks(setting, fixture)]));
-  const checks: CheckMetric[] = CHECKS.map((check) => metricFor(check, setting, file.fixtures, predicted));
-  return { fixtureCount: file.fixtures.length, customTerms: file.customTerms, checks };
+  const dev = file.fixtures.filter((fixture) => fixture.held_out !== true);
+  const heldOut = file.fixtures.filter((fixture) => fixture.held_out === true);
+  return {
+    fixtureCount: dev.length,
+    heldOutFixtureCount: heldOut.length,
+    customTerms: file.customTerms,
+    checks: metricsFor(setting, dev, predicted),
+    heldOutChecks: metricsFor(setting, heldOut, predicted),
+  };
 }
 
-export function formatSafetyReport(report: SafetyReport): string {
+function formatChecks(title: string, metrics: readonly CheckMetric[]): string[] {
   const lines = [
-    `safety rails report: ${report.fixtureCount} synthetic labelled fixtures; custom terms: ${report.customTerms.join(', ')}`,
+    title,
     'check                    positives  precision  recall   p95 ms   misses (FN) / false positives',
   ];
-  for (const metric of report.checks) {
+  for (const metric of metrics) {
     const precision = metric.precision === null ? 'n/a' : metric.precision.toFixed(3);
     const recall = metric.recall === null ? 'n/a' : metric.recall.toFixed(3);
     const misses = [
@@ -177,5 +192,13 @@ export function formatSafetyReport(report: SafetyReport): string {
     ].join('; ') || 'none';
     lines.push(`${metric.check.padEnd(23)}  ${String(metric.positives).padStart(9)}  ${precision.padStart(9)}  ${recall.padStart(6)}  ${metric.p95Ms.toFixed(4).padStart(7)}   ${misses}`);
   }
-  return lines.join('\n');
+  return lines;
+}
+
+export function formatSafetyReport(report: SafetyReport): string {
+  return [
+    `safety rails report: ${report.fixtureCount} dev fixtures, ${report.heldOutFixtureCount} held-out fixtures; synthetic; custom terms: ${report.customTerms.join(', ')}`,
+    ...formatChecks('dev set:', report.checks),
+    ...formatChecks('held-out set:', report.heldOutChecks),
+  ].join('\n');
 }

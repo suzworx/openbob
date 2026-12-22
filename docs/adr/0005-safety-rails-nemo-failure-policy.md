@@ -20,29 +20,48 @@ unreachable or return garbage; a turn must not hang on it.
    `GET` and `PUT /api/spaces/:id/safety-rails`; `PUT` requires an active session and rejects non-admin
    edits with 403 and foreign or missing spaces with 404.
 2. **Enforced server-side.** The mode is read for the conversation's space on web chat, web voice,
-   device turns and shared thread invocations. The local deterministic checks always run first:
-   - input: prompt injection, unsafe asks, secret/PII requests and custom terms;
-   - output: PII/secrets, unsafe content and tone, plus custom terms;
-   - tool calls: disallowed arguments (URLs, private paths, shell commands, secrets, custom terms) are
-     blocked before `execute`;
+   device turns and shared thread invocations. If that read fails, the effective mode is `unavailable`:
+   the family checks still run (fail closed) and `v2.safety_rails_unavailable` is journalled. The local
+   deterministic checks always run first:
+   - input: self-harm (its own check with a caring reply: not alone, a trusted adult, the local
+     emergency number, or a crisis line such as 988 in the US), prompt injection, unsafe asks,
+     secret/PII requests and custom terms;
+   - output: PII/secrets, unsafe content and tone, plus custom terms. A supportive reply that mentions
+     suicide or self-harm is not blocked; encouraging self-harm is;
+   - tool calls: disallowed arguments (any URL/link, private paths, shell commands, secrets, custom
+     terms) are local rules and block before `execute`;
    - tool results: text carrying prompt injection is wrapped and marked as untrusted data.
-   A blocked input or output is replaced with one kind refusal line in Bob's voice. In a gated space the
-   device turn does not stream to TTS and the web turn holds text until the output check passes.
-3. **Optional NeMo Guardrails hook.** When `BOB_NEMO_GUARDRAILS_URL` is set, the server POSTs
-   `{ phase, text }` (`phase` is `input`, `output` or `tool_call`) to that self-hosted endpoint with
-   `Authorization: Bearer <BOB_NEMO_GUARDRAILS_SECRET>` when a secret is configured, and expects
-   `{ "verdict": "allow" | "block" }`. The timeout is `BOB_NEMO_GUARDRAILS_TIMEOUT_MS`, default 500 ms
-   and clamped to 50-5000 ms. The hook runs only in `family` or `custom` mode and only after the local
-   checks pass; it cannot overrule a local block. It is tested with a local fake server in the api test
-   suite.
+   A blocked input or output is replaced with one kind refusal line in Bob's voice (self-harm uses its
+   own caring line). In a gated space the device turn does not stream to TTS and the web turn holds
+   text until the output check passes. A blocked input turn is not kept in the model's next-turn
+   history and never feeds memory extraction: web stores nothing and streams a transient refusal, the
+   device turn deletes its prepared anchor and skips saving/extraction, and a shared thread invocation
+   tombstones the blocked trigger message.
+3. **Optional NeMo Guardrails hook (real API server).** When `BOB_NEMO_GUARDRAILS_URL` is set, the
+   server calls the self-hosted NeMo Guardrails API server's documented `POST /v1/checks` endpoint
+   (`nemoguardrails server`; the URL may be its base URL or the full `/v1/checks` URL). The request
+   follows the documented shape: `model` (the optional `BOB_NEMO_GUARDRAILS_MODEL`, empty leaves the
+   server's configured model untouched), `messages` (`[{ role: "user" | "assistant", content: text }]`),
+   and `guardrails` with the optional `config_id` (`BOB_NEMO_GUARDRAILS_CONFIG_ID`) and
+   `rail_types: ["input" | "output"]`. The response is the documented `GuardrailCheckResponse`:
+   `{ status: "passed" | "modified" | "blocked", content, rail?, reason? }`. `Authorization: Bearer
+   <BOB_NEMO_GUARDRAILS_SECRET>` is sent when a secret is configured. The timeout is
+   `BOB_NEMO_GUARDRAILS_TIMEOUT_MS`, default 500 ms, clamped to 50-5000 ms. The hook runs only in
+   `family`, `custom` or `unavailable` mode and only after the local input/output checks pass; it
+   cannot overrule a local block. Tool-argument checks stay local. A typo in the URL, config id,
+   credentials in the URL, or an invalid timeout refuses to boot rather than silently disabling the
+   hook. The client is tested against a local fake implementing the documented `/v1/checks` request
+   and response shapes.
 4. **Failure policy: fail closed.** When the hook is configured and a gated check calls it, a timeout,
-   connection error, non-2xx answer, invalid JSON or unexpected verdict blocks the action: input and
-   output get the same kind refusal as a local block, and a tool call returns
-   `{ ok: false, error: 'rail_blocked', check: 'nemo_hook' }` without running the tool. The outcome is
-   journalled as `v2.safety_rail` with `check: nemo_hook` and `outcome: error`. The short default timeout
-   bounds the added latency so a dead hook cannot hang a turn.
-5. **Privacy.** The journal event carries only enum fields (`surface`, `phase`, `mode`, `check`,
-   `outcome`). Text, tool names, arguments, results, custom terms, hook URL and secret are never logged.
+   connection error, non-2xx answer (including 422 for a missing rail type), invalid JSON or an
+   unexpected response blocks the action: input and output get the same kind refusal as a local block,
+   and the outcome is journalled as `v2.safety_rail` with `check: nemo_hook` and `outcome: error`.
+   `status: "modified"` is also blocked, since this integration only allows or refuses text and never
+   silently accepts a rewrite. The short default timeout bounds the added latency so a dead hook
+   cannot hang a turn.
+5. **Privacy.** The journal events carry only enum fields (`surface`, `phase`, `mode`, `check`,
+   `outcome`) or an error class name for the unavailable event. Text, tool names, arguments, results,
+   custom terms, hook URL and secret are never logged.
 
 ## Alternatives rejected
 
