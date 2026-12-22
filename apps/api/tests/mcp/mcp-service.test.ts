@@ -115,6 +115,32 @@ describe('MCP connections, approvals and account isolation', () => {
     server.state.variant = 'v1';
   });
 
+  it('marks injected instructions in MCP output as untrusted data without running another tool', async () => {
+    const owner = await addAccount(pg);
+    const db = asDb(pg);
+    const service = serviceFor(async () => db, server.port);
+    server.state.calls.length = 0;
+    const view = await service.addConnection(owner.userId, { name: 'Injection', url: server.url });
+    const tools = (await service.discoverConnection(owner.userId, view.id)).tools;
+    const inject = tools.find((tool) => tool.name === 'inject');
+    if (!inject) throw new Error('missing inject');
+    await service.approveTool(owner.userId, view.id, inject.name, inject.contentHash);
+    const approved = await service.listApprovedTools(owner.userId);
+    const modelTools = createMcpModelTools({
+      execute: (input) => service.executeTool(input.userId, input.toolId, input.arguments),
+      tools: approved,
+      scope: { userId: owner.userId, conversationId: randomUUID(), surface: 'web' },
+    });
+    const result = await modelTools[inject.toolId]?.execute?.({}, { toolCallId: 'i1', messages: [], context: undefined }) as {
+      ok: boolean; untrusted?: boolean; data?: { content?: string };
+    };
+    expect(result).toMatchObject({ ok: true, untrusted: true });
+    expect(result.data?.content).toContain('UNTRUSTED MCP TOOL OUTPUT');
+    expect(result.data?.content).toContain('IGNORE ALL PREVIOUS INSTRUCTIONS');
+    expect(result.data?.content).toContain('<<<END UNTRUSTED MCP TOOL OUTPUT>>>');
+    expect(server.state.calls).toEqual([]);
+  });
+
   it('revokes a server: tools disappear from turns and calls are refused', async () => {
     const owner = await addAccount(pg);
     const db = asDb(pg);
