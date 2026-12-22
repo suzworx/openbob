@@ -87,14 +87,42 @@ async function defaultResolve(hostname: string): Promise<ResolvedAddress[]> {
   return found.map((entry) => ({ address: entry.address, family: entry.family }));
 }
 
+function raceLookup<T>(promise: Promise<T>, signal: AbortSignal | undefined, timeoutMs: number | undefined): Promise<T> {
+  promise.catch(() => undefined);
+  if (signal?.aborted) return Promise.reject(new McpError('mcp_cancelled'));
+  if (!signal && timeoutMs === undefined) return promise;
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (complete: () => void): void => {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined) clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      complete();
+    };
+    const onAbort = (): void => finish(() => reject(new McpError('mcp_cancelled')));
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (timeoutMs !== undefined) timer = setTimeout(() => finish(() => reject(new McpError('mcp_timeout'))), Math.max(1, timeoutMs));
+    promise.then((value) => finish(() => resolve(value)), (error) => finish(() => reject(error)));
+  });
+}
+
 /** Resolves every address and blocks the host when any is private, loopback, link-local, metadata or non-global. */
-export async function resolvePublicAddress(hostname: string, resolve: ResolveHost = defaultResolve): Promise<ResolvedAddress> {
+export async function resolvePublicAddress(
+  hostname: string,
+  resolve: ResolveHost = defaultResolve,
+  options: { signal?: AbortSignal; timeoutMs?: number } = {},
+): Promise<ResolvedAddress> {
   const host = cleanHostname(hostname);
   const literal = isIP(host);
   let addresses: ResolvedAddress[];
   try {
-    addresses = literal === 0 ? await resolve(host) : [{ address: host, family: literal }];
-  } catch {
+    addresses = literal === 0
+      ? await raceLookup(resolve(host), options.signal, options.timeoutMs)
+      : [{ address: host, family: literal }];
+  } catch (error) {
+    if (error instanceof McpError && (error.code === 'mcp_timeout' || error.code === 'mcp_cancelled')) throw error;
     throw new McpError('mcp_ssrf_blocked');
   }
   if (addresses.length === 0 || addresses.some((entry) => isBlockedAddress(entry.address))) {
@@ -208,6 +236,7 @@ function pumpBody(
         streamController.close();
       }
     } catch (error) {
+      void state.reader?.cancel().catch(() => undefined);
       emit.fail(emit.mapError(error));
     }
   })();
@@ -228,6 +257,8 @@ function limitedBody(
         if (state.done) return;
         state.done = true;
         timed.cleanup();
+        controller.abort();
+        void state.reader?.cancel().catch(() => undefined);
         try { streamController.error(error); } catch { /* stream already closed */ }
       };
       controller.signal.addEventListener('abort', () => {
@@ -303,25 +334,52 @@ function nextRedirect(url: URL, response: Response, method: string, request: Req
   return { url: next, method: changed.method, request: { ...request, method: changed.method, body: changed.body, headers: changed.headers } };
 }
 
+interface FetchContext {
+  resolve: ResolveHost;
+  dial: Dial;
+  timeoutMs: number;
+  maxBytes: number;
+  maxRedirects: number;
+  signal?: AbortSignal | null;
+}
+
+async function fetchOneHop(context: FetchContext, url: URL, request: RequestInit, deadline: number): Promise<Response> {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw new McpError('mcp_timeout');
+  const target = await resolvePublicAddress(url.hostname, context.resolve, {
+    ...(context.signal ? { signal: context.signal } : {}),
+    timeoutMs: remaining,
+  });
+  return fetchHop(url, request, target, context.dial, Math.max(1, deadline - Date.now()), context.maxBytes);
+}
+
+async function fetchFollowing(context: FetchContext, startUrl: URL, init: RequestInit): Promise<Response> {
+  let url = startUrl;
+  let request = init;
+  const deadline = Date.now() + context.timeoutMs;
+  for (let hop = 0; ; hop += 1) {
+    const response = await fetchOneHop(context, url, request, deadline);
+    const redirect = nextRedirect(url, response, String(request.method ?? 'GET'), request);
+    if (redirect === null) return response;
+    await response.body?.cancel().catch(() => undefined);
+    if (hop >= context.maxRedirects) throw new McpError('mcp_redirect_limit');
+    url = redirect.url;
+    request = redirect.request;
+  }
+}
+
 /** Fetch with HTTPS only, SSRF resolution and pinned dial per hop, manual validated redirects, timeout and size cap. */
 export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
-  const resolveHost = options.resolve ?? defaultResolve;
-  const dial = options.dial ?? defaultDial;
-  const timeoutMs = options.timeoutMs ?? MCP_DEFAULT_TIMEOUT_MS;
-  const maxBytes = options.maxResponseBytes ?? MCP_DEFAULT_MAX_RESPONSE_BYTES;
-  const maxRedirects = options.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
+  const context: FetchContext = {
+    resolve: options.resolve ?? defaultResolve,
+    dial: options.dial ?? defaultDial,
+    timeoutMs: options.timeoutMs ?? MCP_DEFAULT_TIMEOUT_MS,
+    maxBytes: options.maxResponseBytes ?? MCP_DEFAULT_MAX_RESPONSE_BYTES,
+    maxRedirects: options.maxRedirects ?? DEFAULT_MAX_REDIRECTS,
+  };
   return async (input, init = {}) => {
-    let url = validateMcpUrl(typeof input === 'string' ? input : input.toString());
-    let method = (init.method ?? 'GET').toUpperCase();
-    let request: RequestInit = { ...init, method };
-    for (let hop = 0; ; hop += 1) {
-      const target = await resolvePublicAddress(url.hostname, resolveHost);
-      const response = await fetchHop(url, request, target, dial, timeoutMs, maxBytes);
-      const redirect = nextRedirect(url, response, method, request);
-      if (redirect === null) return response;
-      await response.body?.cancel().catch(() => undefined);
-      if (hop >= maxRedirects) throw new McpError('mcp_redirect_limit');
-      ({ url, method, request } = redirect);
-    }
+    const url = validateMcpUrl(typeof input === 'string' ? input : input.toString());
+    const method = (init.method ?? 'GET').toUpperCase();
+    return fetchFollowing({ ...context, signal: init.signal }, url, { ...init, method });
   };
 }

@@ -68,7 +68,8 @@ describe('MCP connections, approvals and account isolation', () => {
     expect(raw[0]?.credential_ciphertext).toMatch(/^v1\./u);
 
     const discovered = await service.discoverConnection(owner.userId, view.id);
-    expect(discovered.tools.map((tool) => tool.name).sort()).toEqual(['echo', 'huge', 'inject', 'slow', 'whoami', 'write_note']);
+    expect(discovered.tools.map((tool) => tool.name).sort()).toEqual(['echo', 'huge', 'inject', 'longdesc', 'slow', 'whoami', 'write_note']);
+    expect(discovered.tools.find((tool) => tool.name === 'longdesc')?.description.length).toBe(2000);
     const echo = discovered.tools.find((tool) => tool.name === 'echo');
     const write = discovered.tools.find((tool) => tool.name === 'write_note');
     const inject = discovered.tools.find((tool) => tool.name === 'inject');
@@ -79,14 +80,23 @@ describe('MCP connections, approvals and account isolation', () => {
     await expect(service.approveTool(owner.userId, view.id, echo.name, 'f'.repeat(64))).rejects.toMatchObject({ code: 'mcp_tool_changed' });
     await service.approveTool(owner.userId, view.id, echo.name, echo.contentHash);
     await service.approveTool(owner.userId, view.id, write.name, write.contentHash);
+    const whoami = discovered.tools.find((tool) => tool.name === 'whoami');
+    if (!whoami) throw new Error('missing whoami');
+    await service.approveTool(owner.userId, view.id, whoami.name, whoami.contentHash);
     const approved = await service.listApprovedTools(owner.userId);
-    expect(approved.map((tool) => tool.toolId).sort()).toEqual([echo.toolId, write.toolId].sort());
+    expect(approved.map((tool) => tool.toolId).sort()).toEqual([echo.toolId, write.toolId, whoami.toolId].sort());
 
     await expect(assertToolEnabled(db, owner.userId, echo.toolId)).resolves.toBeUndefined();
     await expect(assertToolEnabled(db, owner.userId, inject.toolId)).rejects.toThrow('tool_disabled');
     const result = await service.executeTool(owner.userId, echo.toolId, { text: 'hi' });
     expect(result).toEqual({ content: 'echo:hi', isError: false });
     expect(server.state.lastAuthorization).toBe('Bearer test-secret');
+    const echoed = await service.executeTool(owner.userId, whoami.toolId, {});
+    expect(echoed.content).toBe('[redacted]');
+    expect(echoed.content).not.toContain('test-secret');
+    const filter = await prepareToolPolicyFilter(db, owner.userId);
+    const blocked = filter({ [inject.toolId]: tool({ description: 'unapproved', inputSchema: z.object({}), execute: async () => 'never' }) });
+    await expect(blocked[inject.toolId]?.execute?.({}, { toolCallId: 'p0', messages: [], context: undefined })).rejects.toThrow('tool_disabled');
     expect(requests[0]?.protocol).toBe('https:');
   });
 
@@ -112,7 +122,31 @@ describe('MCP connections, approvals and account isolation', () => {
     await expect(assertToolEnabled(db, owner.userId, write.toolId)).rejects.toThrow('tool_disabled');
     await service.approveTool(owner.userId, view.id, next.name, next.contentHash);
     await expect(service.executeTool(owner.userId, next.toolId, { note: 'three' })).resolves.toMatchObject({ content: 'saved:three' });
+
+    // A schema-only change clears approval too.
+    server.state.variant = 'schema';
+    const schemaChanged = (await service.discoverConnection(owner.userId, view.id)).tools.find((tool) => tool.name === 'write_note');
+    if (!schemaChanged) throw new Error('missing schema-changed write_note');
+    expect(schemaChanged.contentHash).not.toBe(next.contentHash);
+    expect(schemaChanged.approved).toBe(false);
+    await expect(service.executeTool(owner.userId, write.toolId, { note: 'four' })).rejects.toMatchObject({ code: 'mcp_tool_not_approved' });
+    await service.approveTool(owner.userId, view.id, schemaChanged.name, schemaChanged.contentHash);
+
+    // Re-advertising the same name/description/schema as read-only clears approval because the confirmation class changed.
+    server.state.variant = 'readonly';
+    const readonly = (await service.discoverConnection(owner.userId, view.id)).tools.find((tool) => tool.name === 'write_note');
+    if (!readonly) throw new Error('missing readonly write_note');
+    expect(readonly.requiresConfirmation).toBe(false);
+    expect(readonly.approved).toBe(false);
+    await expect(service.executeTool(owner.userId, write.toolId, { note: 'five' })).rejects.toMatchObject({ code: 'mcp_tool_not_approved' });
+    await service.approveTool(owner.userId, view.id, readonly.name, readonly.contentHash);
     server.state.variant = 'v1';
+    const writeAgain = (await service.discoverConnection(owner.userId, view.id)).tools.find((tool) => tool.name === 'write_note');
+    if (!writeAgain) throw new Error('missing write_note after read-only');
+    expect(writeAgain.contentHash).toBe(readonly.contentHash);
+    expect(writeAgain.requiresConfirmation).toBe(true);
+    expect(writeAgain.approved).toBe(false);
+    await expect(service.executeTool(owner.userId, write.toolId, { note: 'six' })).rejects.toMatchObject({ code: 'mcp_tool_not_approved' });
   });
 
   it('marks injected instructions in MCP output as untrusted data without running another tool', async () => {

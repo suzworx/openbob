@@ -17,7 +17,6 @@ export type McpErrorCode =
   | 'mcp_tool_not_approved'
   | 'mcp_tool_changed'
   | 'mcp_credentials_unavailable'
-  | 'mcp_needs_confirmation'
   | 'mcp_no_pending'
   | 'mcp_same_turn'
   | 'mcp_confirm_expired'

@@ -124,25 +124,40 @@ function answerConfirm(
   return runTool(execute, scope, tool, args, signal);
 }
 
+const MAX_PENDING_ASKS = 1000;
+
+function holdPending(key: string, ask: PendingMcpAsk): void {
+  if (pendingAsks.size >= MAX_PENDING_ASKS) {
+    for (const [candidate, value] of pendingAsks) {
+      if (value.expiresAt < Date.now() || pendingAsks.size >= MAX_PENDING_ASKS) pendingAsks.delete(candidate);
+    }
+  }
+  pendingAsks.set(key, ask);
+}
+
+function defaultConfirmTtl(scope: McpCallScope): number {
+  return scope.surface === 'device' ? 30_000 : DEFAULT_CONFIRM_TTL_MS;
+}
+
 function modelTool(
   execute: McpToolExecutor,
   scope: McpCallScope,
   entry: ApprovedMcpTool,
   bag: symbol,
-  confirmTtlMs: number,
+  confirmTtlMs: number | undefined,
 ): Tool {
   return tool({
     description: modelDescription(entry),
     inputSchema: jsonSchema<Record<string, unknown>>(modelSchema(entry)),
     execute: async (input, options) => {
       const parsed = inputObject(input);
-      const { confirm: _confirm, ...args } = parsed;
       const signal = options?.abortSignal;
-      if (!entry.requiresConfirmation) return runTool(execute, scope, entry, args, signal);
+      if (!entry.requiresConfirmation) return runTool(execute, scope, entry, parsed, signal);
+      const { confirm, ...args } = parsed;
       const argsHash = canonicalJson(args);
-      if (parsed.confirm === true) return answerConfirm(execute, scope, entry, args, argsHash, bag, signal);
-      const ttlMs = Number.isFinite(confirmTtlMs) ? confirmTtlMs : DEFAULT_CONFIRM_TTL_MS;
-      pendingAsks.set(pendingKey(scope), { toolId: entry.toolId, argsHash, bag, expiresAt: Date.now() + ttlMs });
+      if (confirm === true) return answerConfirm(execute, scope, entry, args, argsHash, bag, signal);
+      const ttlMs = confirmTtlMs !== undefined && Number.isFinite(confirmTtlMs) ? confirmTtlMs : defaultConfirmTtl(scope);
+      holdPending(pendingKey(scope), { toolId: entry.toolId, argsHash, bag, expiresAt: Date.now() + ttlMs });
       return {
         ok: true,
         untrusted: true,
@@ -164,10 +179,9 @@ export function createMcpModelTools(input: {
   confirmTtlMs?: number;
 }): Record<string, Tool> {
   const bag = Symbol('mcp-turn');
-  const confirmTtlMs = input.confirmTtlMs ?? DEFAULT_CONFIRM_TTL_MS;
   const out: Record<string, Tool> = {};
   for (const item of input.tools) {
-    out[item.toolId] = modelTool(input.execute, input.scope, item, bag, confirmTtlMs);
+    out[item.toolId] = modelTool(input.execute, input.scope, item, bag, input.confirmTtlMs);
   }
   return out;
 }

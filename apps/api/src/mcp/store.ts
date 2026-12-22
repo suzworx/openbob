@@ -33,11 +33,9 @@ export interface ApprovedMcpToolRow extends ApprovedMcpTool {
 }
 
 export interface McpExecutionRow extends McpToolRow {
-  connectionName: string;
   url: string;
   authHeaderName: string | null;
   credentialCiphertext: string | null;
-  revokedAt: number | null;
 }
 
 type ConnectionDbRow = {
@@ -107,6 +105,8 @@ export async function addMcpConnection(
   input: { name: string; url: string; authHeaderName: string | null; credentialCiphertext: string | null },
 ): Promise<McpConnectionRow> {
   return withUser(db, userId, async (tx) => {
+    const [count] = await tx.query<{ total: number }>('select count(*)::int as total from bob.mcp_connections where revoked_at is null');
+    if ((count?.total ?? 0) >= 20) throw new McpError('mcp_conflict');
     try {
       const rows = await tx.query<ConnectionDbRow>(
         `insert into bob.mcp_connections (user_id, name, url, auth_header_name, credential_ciphertext)
@@ -190,8 +190,8 @@ async function upsertTool(tx: Db, connectionId: string, tool: ReturnType<typeof 
        input_schema = excluded.input_schema,
        requires_confirmation = excluded.requires_confirmation,
        content_hash = excluded.content_hash,
-       approval_hash = case when t.content_hash = excluded.content_hash then t.approval_hash else null end,
-       approved_at = case when t.content_hash = excluded.content_hash then t.approved_at else null end,
+       approval_hash = case when t.content_hash = excluded.content_hash and t.requires_confirmation = excluded.requires_confirmation then t.approval_hash else null end,
+       approved_at = case when t.content_hash = excluded.content_hash and t.requires_confirmation = excluded.requires_confirmation then t.approved_at else null end,
        discovered_at = now()`,
     [connectionId, tool.name, tool.toolId, tool.description, JSON.stringify(tool.inputSchema), tool.requiresConfirmation, tool.contentHash],
   );
@@ -287,8 +287,8 @@ export async function listApprovedMcpTools(db: Db, userId: string): Promise<Appr
 
 export async function getApprovedMcpToolForExecution(db: Db, userId: string, toolId: string): Promise<McpExecutionRow> {
   return withUser(db, userId, async (tx) => {
-    const rows = await tx.query<ToolDbRow & { server_name: string; url: string; auth_header_name: string | null; credential_ciphertext: string | null; revoked_at: Date | string | null }>(
-      `select t.${TOOL_COLUMNS.split(', ').join(', t.')}, c.name as server_name, c.url, c.auth_header_name, c.credential_ciphertext, c.revoked_at
+    const rows = await tx.query<ToolDbRow & { url: string; auth_header_name: string | null; credential_ciphertext: string | null; revoked_at: Date | string | null }>(
+      `select t.${TOOL_COLUMNS.split(', ').join(', t.')}, c.url, c.auth_header_name, c.credential_ciphertext, c.revoked_at
        from bob.mcp_tools t join bob.mcp_connections c on c.id = t.connection_id
        where t.tool_id = $1`,
       [toolId],
@@ -301,11 +301,9 @@ export async function getApprovedMcpToolForExecution(db: Db, userId: string, too
     if (currentHash !== row.content_hash) throw new McpError('mcp_tool_changed');
     return {
       ...mapTool(row),
-      connectionName: row.server_name,
       url: row.url,
       authHeaderName: row.auth_header_name,
       credentialCiphertext: row.credential_ciphertext,
-      revokedAt: null,
     };
   });
 }

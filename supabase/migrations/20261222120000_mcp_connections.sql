@@ -42,6 +42,8 @@ create table bob.mcp_tools (
   constraint mcp_tools_approval_pair check ((approval_hash is null) = (approved_at is null))
 );
 
+create unique index mcp_tools_tool_id on bob.mcp_tools (tool_id);
+
 alter table bob.mcp_connections enable row level security;
 alter table bob.mcp_connections force row level security;
 alter table bob.mcp_tools enable row level security;

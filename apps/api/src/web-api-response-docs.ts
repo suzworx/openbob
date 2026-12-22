@@ -276,6 +276,7 @@ export const webApiResponseDocOverrides: ApiOverrides = {
   'POST /api/mcp/connections/:id/discover': { responseSchema: McpConnectionViewSchema, noBody: true },
   'POST /api/mcp/connections/:id/revoke': { responseSchema: McpConnectionViewSchema, noBody: true },
   'POST /api/mcp/connections/:id/tools/:toolName/approve': { responseSchema: McpConnectionViewSchema },
-  'POST /api/mcp/connections/:id/tools/:toolName/revoke': { responseSchema: McpConnectionViewSchema, noBody: true },  'POST /api/operator/firmware/android/halt': { responseSchema: z.object({ channel: z.enum(['dev', 'beta', 'stable']), halted: z.boolean(), version_code: z.number().optional(), reason: z.enum(['health_failed', 'bad_build', 'operator']).optional(), last_good: z.object({ version_code: z.number(), version_name: z.string() }).nullable().optional() }) },
+  'POST /api/mcp/connections/:id/tools/:toolName/revoke': { responseSchema: McpConnectionViewSchema, noBody: true },
+  'POST /api/operator/firmware/android/halt': { responseSchema: z.object({ channel: z.enum(['dev', 'beta', 'stable']), halted: z.boolean(), version_code: z.number().optional(), reason: z.enum(['health_failed', 'bad_build', 'operator']).optional(), last_good: z.object({ version_code: z.number(), version_name: z.string() }).nullable().optional() }) },
   'GET /api/operator/metrics/:page': { responseSchema: z.union([operatorMetricSchemas.users, operatorMetricSchemas.usage, operatorMetricSchemas.voice, operatorMetricSchemas.platform, operatorMetricSchemas.ai, operatorMetricSchemas.devices, operatorMetricSchemas.features]), responseDescription: 'Aggregate metrics; schema selected by the page parameter.' },
 };

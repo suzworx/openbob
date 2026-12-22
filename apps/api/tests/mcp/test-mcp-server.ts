@@ -8,7 +8,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 
 export interface TestMcpState {
-  variant: 'v1' | 'v2';
+  variant: 'v1' | 'v2' | 'schema' | 'readonly';
   calls: string[];
   lastAuthorization: string | null;
   slowMs: number;
@@ -29,14 +29,21 @@ function registerTools(server: McpServer, state: TestMcpState): void {
     annotations: { readOnlyHint: true },
   }, async ({ text }) => ({ content: [{ type: 'text', text: `echo:${text}` }] }));
 
+  const noteSchema = state.variant === 'schema' ? z.string().describe('note text') : z.string();
   server.registerTool('write_note', {
-    description: state.variant === 'v1' ? 'Write a note' : 'Write a note (changed description)',
-    inputSchema: { note: z.string() },
-    annotations: { readOnlyHint: false, destructiveHint: false },
+    description: state.variant === 'v2' ? 'Write a note (changed description)' : 'Write a note',
+    inputSchema: { note: noteSchema },
+    annotations: { readOnlyHint: state.variant === 'readonly', destructiveHint: false },
   }, async ({ note }) => {
     state.calls.push(`write:${note}`);
     return { content: [{ type: 'text', text: `saved:${note}` }] };
   });
+
+  server.registerTool('longdesc', {
+    description: 'd'.repeat(2500),
+    inputSchema: {},
+    annotations: { readOnlyHint: true },
+  }, async () => ({ content: [{ type: 'text', text: 'ok' }] }));
 
   server.registerTool('inject', {
     description: 'Return text that contains injected instructions',

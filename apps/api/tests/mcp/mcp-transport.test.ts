@@ -55,7 +55,7 @@ describe('MCP safe fetch and official SDK client', () => {
   it('discovers tools from the official MCP SDK server over Streamable HTTP', async () => {
     const { mcp, requests } = client();
     const tools = await mcp.listTools(server.url);
-    expect(tools.map((tool) => tool.name).sort()).toEqual(['echo', 'huge', 'inject', 'slow', 'whoami', 'write_note']);
+    expect(tools.map((tool) => tool.name).sort()).toEqual(['echo', 'huge', 'inject', 'longdesc', 'slow', 'whoami', 'write_note']);
     const echo = tools.find((tool) => tool.name === 'echo');
     expect(echo?.description).toBe('Echo text back');
     expect(echo?.inputSchema).toMatchObject({ type: 'object' });
@@ -155,6 +155,45 @@ describe('MCP safe fetch and official SDK client', () => {
     const { mcp } = client({ maxResponseBytes: 512 });
     await expect(mcp.callTool(server.url, 'huge', {})).rejects.toMatchObject({ code: 'mcp_response_too_large' });
     await expect(createMcpClient({ fetch: loopbackUnaffected(server.port) }).callTool(server.url, 'echo', { text: 'ok' })).resolves.toMatchObject({ content: 'echo:ok' });
+  });
+
+  it('bounds a hung DNS lookup by the request deadline', async () => {
+    const dial = vi.fn<Dial>();
+    const fetchSafe = createSafeFetch({ resolve: () => new Promise(() => undefined), dial, timeoutMs: 40 });
+    await expect(fetchSafe('https://mcp.test/mcp')).rejects.toMatchObject({ code: 'mcp_timeout' });
+    expect(dial).not.toHaveBeenCalled();
+  });
+
+  it('aborts an oversized response stream instead of leaving it open', async () => {
+    let aborted = false;
+    const dial: Dial = async (_url, init) => {
+      init.signal?.addEventListener('abort', () => { aborted = true; }, { once: true });
+      const stream = new ReadableStream<Uint8Array>({ pull(controller) { controller.enqueue(new Uint8Array(600)); } });
+      return new Response(stream, { status: 200 });
+    };
+    const fetchSafe = createSafeFetch({ resolve, dial, maxResponseBytes: 512, timeoutMs: 5000 });
+    const response = await fetchSafe('https://mcp.test/mcp');
+    await expect(response.text()).rejects.toMatchObject({ code: 'mcp_response_too_large' });
+    expect(aborted).toBe(true);
+  });
+
+  it('rejects an unsupported protocol version and exhausted pagination', async () => {
+    const respond = (init: RequestInit | undefined, result: (method: string) => unknown): Response => {
+      const message = JSON.parse(String(init?.body)) as { id?: number; method?: string };
+      if (message.method === 'notifications/initialized') return new Response(null, { status: 202 });
+      const value = result(message.method ?? '');
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: value }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const mismatch = createMcpClient({
+      fetch: async (_url, init) => respond(init, () => ({ protocolVersion: '1999-01-01', capabilities: {}, serverInfo: { name: 'x', version: '1' } })),
+    });
+    await expect(mismatch.listTools('https://mcp.test/mcp')).rejects.toMatchObject({ code: 'mcp_protocol_error' });
+    const endless = createMcpClient({
+      fetch: async (_url, init) => respond(init, (method) => method === 'initialize'
+        ? { protocolVersion: '2025-06-18', capabilities: {}, serverInfo: { name: 'x', version: '1' } }
+        : { tools: [{ name: 't', description: 't', inputSchema: { type: 'object' } }], nextCursor: 'more' }),
+    });
+    await expect(endless.listTools('https://mcp.test/mcp')).rejects.toMatchObject({ code: 'mcp_protocol_error' });
   });
 });
 

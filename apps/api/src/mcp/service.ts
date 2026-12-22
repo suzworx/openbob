@@ -74,11 +74,11 @@ export function createMcpService(deps: { getDb(): Promise<Db>; client: McpClient
   const view = async (db: Db, userId: string, connection: McpConnectionRow): Promise<McpConnectionView> =>
     connectionView(connection, await listMcpTools(db, userId, connection.id));
 
-  function authHeaders(connection: Pick<McpConnectionRow, 'authHeaderName' | 'credentialCiphertext'>): Record<string, string> {
-    if (!connection.authHeaderName || !connection.credentialCiphertext) return {};
+  function auth(connection: Pick<McpConnectionRow, 'authHeaderName' | 'credentialCiphertext'>): { headers: Record<string, string>; secret: string | null } {
+    if (!connection.authHeaderName || !connection.credentialCiphertext) return { headers: {}, secret: null };
     if (!deps.cipher) throw new McpError('mcp_credentials_unavailable');
     const value = deps.cipher.decrypt(connection.credentialCiphertext);
-    return { [connection.authHeaderName]: value };
+    return { headers: { [connection.authHeaderName]: value }, secret: value };
   }
 
   async function owned(db: Db, userId: string, connectionId: string): Promise<McpConnectionRow> {
@@ -117,7 +117,7 @@ export function createMcpService(deps: { getDb(): Promise<Db>; client: McpClient
       const db = await deps.getDb();
       const connection = await owned(db, userId, connectionId);
       if (connection.revokedAt !== null) throw new McpError('mcp_server_revoked');
-      const headers = authHeaders(connection);
+      const { headers } = auth(connection);
       const discovered = await deps.client.listTools(connection.url, headers, signal);
       await saveMcpTools(db, userId, connectionId, discovered);
       return view(db, userId, connection);
@@ -145,12 +145,16 @@ export function createMcpService(deps: { getDb(): Promise<Db>; client: McpClient
     async executeTool(userId, toolId, args, signal) {
       const db = await deps.getDb();
       const row = await getApprovedMcpToolForExecution(db, userId, toolId);
-      const headers = authHeaders({
+      const credential = auth({
         authHeaderName: row.authHeaderName,
         credentialCiphertext: row.credentialCiphertext,
       });
       try {
-        return await deps.client.callTool(row.url, row.toolName, args, headers, signal);
+        const result = await deps.client.callTool(row.url, row.toolName, args, credential.headers, signal);
+        if (credential.secret && result.content.includes(credential.secret)) {
+          return { ...result, content: result.content.split(credential.secret).join('[redacted]') };
+        }
+        return result;
       } catch (error) {
         if (error instanceof McpError) throw error;
         throw new McpError('mcp_unreachable');

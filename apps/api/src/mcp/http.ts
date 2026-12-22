@@ -46,7 +46,8 @@ export function createMcpRouter(deps: { mcp?: McpService; requireActiveSession?:
   const router = Router();
   const mcp = deps.mcp;
   // Always register the routes (so the API inventory and docs stay stable); when the feature is off every
-  // request answers 404 mcp_disabled before validation or auth.
+  // request that reaches the router answers 404 mcp_disabled. The /api JWT guard and active-session check
+  // still run first in the mounted server, so an unauthenticated request answers 401 there.
   router.use((_request, response, next) => {
     if (!mcp) {
       sendError(response, 404, 'mcp_disabled');

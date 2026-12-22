@@ -3,6 +3,7 @@ import { McpError } from './errors.ts';
 import type { ToolAnnotationsLike } from './hash.ts';
 
 const MCP_PROTOCOL_VERSION = '2025-06-18';
+const SUPPORTED_PROTOCOL_VERSIONS = new Set([MCP_PROTOCOL_VERSION, '2025-03-26']);
 
 export interface DiscoveredTool {
   name: string;
@@ -32,7 +33,7 @@ const InitializeResultSchema = z.object({
 const ToolsListResultSchema = z.object({
   tools: z.array(z.object({
     name: z.string().min(1).max(128),
-    description: z.string().max(2000).optional(),
+    description: z.string().optional(),
     inputSchema: z.record(z.string(), z.unknown()).optional(),
     annotations: z.record(z.string(), z.unknown()).optional(),
   }).passthrough()),
@@ -114,13 +115,7 @@ function parseJsonOrSse(contentType: string, text: string): unknown[] {
 function pickResponse(messages: unknown[], id: number): RpcResponse {
   const response = messages.find((message): message is RpcResponse =>
     Boolean(message) && typeof message === 'object' && (message as RpcResponse).id === id);
-  if (!response) {
-    const failure = messages.find((message): message is RpcResponse =>
-      Boolean(message) && typeof message === 'object' && (message as RpcResponse).error !== undefined && (message as RpcResponse).id === null);
-    if (failure) throw new McpError('mcp_protocol_error');
-    throw new McpError('mcp_protocol_error');
-  }
-  if (response.error !== undefined) throw new McpError('mcp_protocol_error');
+  if (!response || response.error !== undefined) throw new McpError('mcp_protocol_error');
   return response;
 }
 
@@ -215,7 +210,7 @@ async function withSession<T>(
       clientInfo: { name: 'openbob', version: '0.1.0' },
     }, false);
     const init = InitializeResultSchema.safeParse(initRaw);
-    if (!init.success) throw new McpError('mcp_protocol_error');
+    if (!init.success || !SUPPORTED_PROTOCOL_VERSIONS.has(init.data.protocolVersion)) throw new McpError('mcp_protocol_error');
     state.protocolVersion = init.data.protocolVersion;
     await post(state, 'notifications/initialized', undefined, true);
     return await work(state);
@@ -228,16 +223,16 @@ async function withSession<T>(
 async function listAllTools(state: SessionState): Promise<DiscoveredTool[]> {
   const tools: DiscoveredTool[] = [];
   let cursor: string | undefined;
-  for (let page = 0; page < 10; page += 1) {
+  for (let page = 0; ; page += 1) {
+    if (page >= 10) throw new McpError('mcp_protocol_error');
     const raw = await post(state, 'tools/list', cursor === undefined ? {} : { cursor }, false);
     const parsed = ToolsListResultSchema.safeParse(raw);
     if (!parsed.success) throw new McpError('mcp_protocol_error');
     for (const tool of parsed.data.tools) tools.push(normalizeTool(tool));
     if (tools.length > 200) throw new McpError('mcp_protocol_error');
     cursor = parsed.data.nextCursor;
-    if (cursor === undefined) break;
+    if (cursor === undefined) return tools;
   }
-  return tools;
 }
 
 async function callOneTool(state: SessionState, name: string, args: Record<string, unknown>): Promise<McpCallResult> {
