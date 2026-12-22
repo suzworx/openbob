@@ -3,6 +3,7 @@
  * Consumed by apps/api, which imports this raw TypeScript source.
  */
 export { bobAgent, chatModel, gateway, warmGateway, assistantTools, logAgentConfig, type CreateBobAgentOptions } from './agents.ts';
+export { chatProviderStatus, FOLLOW_CHAT_ROLES, GATEWAY_ONLY_ROLES, type ChatProviderStatus } from './provider.ts';
 export {
   currentDateTimeTool,
   synthesizeSpeech,

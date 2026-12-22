@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { ToolLoopAgent, stepCountIs } from 'ai';
 import type { GenerateTextOnFinishCallback, PrepareStepFunction, StopCondition, Tool, ToolSet } from 'ai';
 import { BOB_CHAT_MODEL } from './config.ts';
-import { gateway, warmGateway } from './gateway.ts';
+import { chatModel, chatProviderStatus } from './provider.ts';
 import { debugLog } from './debug.ts';
 import { cacheProviderOptions, cacheableInstructions, markHistoryBreakpoint, withThinkingBudget } from './prompt-cache.ts';
 import { BOB_AGENT_INSTRUCTIONS, offeredToolLines, turnContextText, withTurnContext, type CoreTaskContext, type ReplyStyle } from './prompts.ts';
@@ -15,9 +15,8 @@ import { assistantTools, createCurrentDateTimeTool } from './tools.ts';
 import { toolResultObserver } from './tool-observability.ts';
 import { withSpecialists } from './specialists.ts';
 
-export { gateway, warmGateway };
-
-export const chatModel = gateway(BOB_CHAT_MODEL);
+export { gateway, warmGateway } from './gateway.ts';
+export { chatModel };
 
 /** Registers Braintrust telemetry before the agent is constructed. */
 initTelemetry();
@@ -261,8 +260,10 @@ function mergeTools(base: Record<string, Tool>, ...maps: (Record<string, Tool> |
  * sink, so the prompt would be missing from the log that gets read later.
  */
 export function logAgentConfig(capabilityTools?: Record<string, Tool>): void {
+  const provider = chatProviderStatus();
   debugLog('ai.agent_configured', {
-    model: BOB_CHAT_MODEL,
+    model: provider.valid ? provider.model : BOB_CHAT_MODEL,
+    provider: provider.valid ? provider.provider : 'invalid',
     instructions: BOB_AGENT_INSTRUCTIONS,
     instruction_chars: BOB_AGENT_INSTRUCTIONS.length,
     tools: Object.keys(assistantTools).join(','),

@@ -10,7 +10,10 @@
  *  - google/*    implicit caching only: nothing to send, but it hits only on one
  *                backend, so BOB_GATEWAY_ORDER (e.g. "vertex") pins the order.
  *
- * Every function reads its env on each call so a test can flip it.
+ * With a direct chat provider (BOB_CHAT_PROVIDER=google or vertex) the model
+ * family is always google, the Gateway order is not sent, and the Gemini
+ * thinking budget still applies. Every function reads its env on each call so
+ * a test can flip it.
  */
 import type { ToolLoopAgent } from 'ai';
 import { BOB_CHAT_MODEL } from './config.ts';
@@ -20,7 +23,13 @@ type AgentProviderOptions = NonNullable<NonNullable<ConstructorParameters<typeof
 
 export type ProviderFamily = 'openai' | 'anthropic' | 'google' | 'other';
 
+function directChatProvider(): boolean {
+  const provider = (process.env.BOB_CHAT_PROVIDER ?? '').trim();
+  return provider === 'google' || provider === 'vertex';
+}
+
 export function providerFamily(modelId: string = BOB_CHAT_MODEL): ProviderFamily {
+  if (directChatProvider()) return 'google';
   const prefix = modelId.split('/')[0];
   return prefix === 'openai' || prefix === 'anthropic' || prefix === 'google' ? prefix : 'other';
 }
@@ -52,16 +61,37 @@ export function cacheProviderOptions(
 ): AgentProviderOptions | undefined {
   const options: AgentProviderOptions = {};
   if (cacheKey && providerFamily(modelId) === 'openai') options.openai = { promptCacheKey: digest(cacheKey) };
-  const order = (process.env.BOB_GATEWAY_ORDER ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const order = directChatProvider() ? [] : (process.env.BOB_GATEWAY_ORDER ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   if (order.length > 0) options.gateway = { order };
   return Object.keys(options).length > 0 ? options : undefined;
 }
 
 /**
- * No reasoning tokens before the first token, for a Gemini model that spends them by default
- * (`thinkingConfig.thinkingBudget` is the Gemini-via-Gateway key), merged into `base` without dropping it.
- * An Anthropic model gets `anthropic.thinking = disabled`, keeping `base.anthropic` (cacheControl).
- * A Gemini `-pro` (thinking-only) model and any other provider get `base` unchanged.
+ * The lowest Google thinking setting for a model that spends thinking tokens
+ * by default: Gemini 3/4 use `thinkingLevel` (`minimal` through Gemini 3.6,
+ * `low` from Gemini 3.7 and Gemini 4); older models use `thinkingBudget: 0`.
+ * Pro models are left unchanged (their minimum is not off).
+ */
+function lowestGoogleThinking(modelId: string): { thinkingBudget: number } | { thinkingLevel: 'minimal' | 'low' } | undefined {
+  const name = modelId.split('/').at(-1)?.toLowerCase() ?? '';
+  if (name === 'gemini-helium') return { thinkingLevel: 'minimal' };
+  const version = /^gemini-(\d+)(?:\.(\d+))?/.exec(name);
+  // Unversioned ids and aliases (gemini-flash-latest) use low: every Gemini 3/4 Flash model accepts it.
+  if (version === null) return { thinkingLevel: 'low' };
+  const major = Number(version[1]);
+  const minor = Number(version[2] ?? '0');
+  if (major === 2 && minor === 5) return { thinkingBudget: 0 };
+  if (major < 3) return undefined;
+  if (major === 3 && minor < 7) return { thinkingLevel: 'minimal' };
+  return { thinkingLevel: 'low' };
+}
+
+/**
+ * Lowest-thinking override for a model that spends reasoning tokens by default, merged into `base`
+ * without dropping it. Gemini 2.5 gets `google.thinkingConfig.thinkingBudget = 0`; Gemini 3/4 gets
+ * the lowest supported `thinkingLevel` (`minimal` through Gemini 3.6, `low` from 3.7, Gemini 4,
+ * unversioned aliases and `gemini-helium`); other older ids, `-pro` models and every other provider
+ * get `base` unchanged.
  */
 export function withThinkingBudget(
   base?: AgentProviderOptions,
@@ -69,7 +99,8 @@ export function withThinkingBudget(
 ): AgentProviderOptions | undefined {
   if (providerFamily(modelId) === 'anthropic') return { ...base, anthropic: { ...base?.anthropic, thinking: { type: 'disabled' } } };
   if (providerFamily(modelId) !== 'google' || modelId.includes('-pro')) return base;
-  return { ...base, google: { thinkingConfig: { thinkingBudget: 0 } } };
+  const thinking = lowestGoogleThinking(modelId);
+  return thinking === undefined ? base : { ...base, google: { thinkingConfig: thinking } };
 }
 
 /**
