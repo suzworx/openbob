@@ -1,0 +1,37 @@
+{
+  "experiment": "qwen2.5-0.5b-instruct-lora-tool-selection",
+  "model": {
+    "id": "Qwen/Qwen2.5-0.5B-Instruct",
+    "license": "apache-2.0",
+    "parameters": "0.5B"
+  },
+  "dataset": {
+    "dir": "tools/training-export/synthetic",
+    "trainFile": "train.jsonl",
+    "heldoutFile": "heldout.jsonl",
+    "handwrittenFile": "handwritten.jsonl",
+    "manifestFile": "manifest.json"
+  },
+  "lora": {
+    "r": 8,
+    "alpha": 16,
+    "dropout": 0.05,
+    "targetModules": ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+  },
+  "training": {
+    "epochs": 2,
+    "perDeviceBatchSize": 2,
+    "gradientAccumulationSteps": 4,
+    "learningRate": 0.0002,
+    "lrSchedulerType": "cosine",
+    "warmupRatio": 0.03,
+    "maxSeqLength": 384,
+    "seed": 42,
+    "loggingSteps": 5
+  },
+  "decoding": {
+    "doSample": false,
+    "maxNewTokens": 64,
+    "evalBatchSize": 8
+  }
+}
