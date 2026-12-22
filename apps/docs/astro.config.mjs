@@ -62,6 +62,7 @@ export default defineConfig({
             { label: 'Fine-tune a small model with LoRA', slug: 'guides/lora-finetune' },
             { label: 'Measure token latency', slug: 'guides/token-latency-metrics' },
             { label: 'Run the evals', slug: 'guides/evals' },
+            { label: 'Evaluate prompt-injection resistance', slug: 'guides/injection-eval' },
             { label: 'Upload evals to Braintrust', slug: 'guides/braintrust-eval-upload' },
             { label: 'Benchmark memory search', slug: 'guides/memory-search-bench' },
             { label: 'Roll out the memory gate', slug: 'guides/memory-gate-rollout' },

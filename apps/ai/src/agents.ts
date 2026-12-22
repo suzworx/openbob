@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { ToolLoopAgent, stepCountIs } from 'ai';
-import type { GenerateTextOnFinishCallback, PrepareStepFunction, StopCondition, Tool, ToolSet } from 'ai';
+import type { GenerateTextOnFinishCallback, LanguageModel, PrepareStepFunction, StopCondition, Tool, ToolSet } from 'ai';
 import { BOB_CHAT_MODEL } from './config.ts';
 import { chatModel, chatProviderStatus } from './provider.ts';
 import { debugLog } from './debug.ts';
@@ -81,6 +81,8 @@ export const agentStopWhen: StopCondition<ToolSet> = stepCountIs(BOB_MAX_AGENT_S
 export interface CreateBobAgentOptions {
   /** The kind of turn (default `unpaired`): its TURN_PROFILES row sets the reply style, app scope, delegates and no-tools variant. */
   mode?: TurnMode;
+  /** Model override for this agent (for example a local model in an eval); defaults to the configured Gateway chat model. */
+  model?: LanguageModel;
   /** Per-account memory tools merged into `assistantTools`; a name clash throws. */
   memoryTools?: Record<string, Tool>;
   /** Per-invocation capability tools, already bound to a CommandContext. */
@@ -180,13 +182,14 @@ function permittedTools(profile: TurnProfile, opts: CreateBobAgentOptions, merge
  */
 export function createBobAgent(opts: CreateBobAgentOptions = {}): ToolLoopAgent {
   const profile = rowFor(opts);
+  const model = opts.model ?? chatModel;
   const { timeZone, memoryContext, replyStyle } = { ...opts, replyStyle: profile.replyStyle };
   const base = timeZone ? { ...assistantTools, currentDateTime: createCurrentDateTimeTool(timeZone) } : assistantTools;
   const permitted = permittedTools(profile, opts, mergeTools(base, opts.capabilityTools, opts.memoryTools, opts.lateTools));
   const taskContext = profile.taskContext && opts.contextToolNames?.some((name) => permitted[name] !== undefined) ? opts.taskContext : undefined;
   const tools = profile.delegates === 'none'
     ? permitted
-    : withSpecialists(permitted, chatModel, turnContextText(undefined, new Date(), timeZone, replyStyle), taskContext,
+    : withSpecialists(permitted, model, turnContextText(undefined, new Date(), timeZone, replyStyle), taskContext,
       profile.delegates === 'all' ? undefined : profile.delegates);
   // The lines name only the tools offered when the call starts (a hidden one is not offered yet).
   const toolLines = (): string[] => {
@@ -195,7 +198,7 @@ export function createBobAgent(opts: CreateBobAgentOptions = {}): ToolLoopAgent 
   };
   const prepareStep = withHiddenTools(opts.prepareStep, opts.hiddenTools, Object.keys(tools));
   return new ToolLoopAgent({
-    model: chatModel,
+    model,
     instructions: cacheableInstructions(BOB_AGENT_INSTRUCTIONS),
     tools,
     onToolExecutionEnd: toolResultObserver(tools),
