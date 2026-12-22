@@ -52,6 +52,14 @@ run "plans_cloud_run_service_with_mocks" {
     error_message = "The container must listen on port 7444 from the root Dockerfile."
   }
   assert {
+    condition     = google_cloud_run_v2_service.bob.template[0].containers[0].resources[0].cpu_idle == false
+    error_message = "Cloud Run must keep CPU always allocated so the in-process timer, reminder and routine ticks run between requests."
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.bob.deletion_protection == true
+    error_message = "The Cloud Run service must be protected from accidental destroy by default."
+  }
+  assert {
     condition     = google_cloud_run_v2_service.bob.template[0].service_account == "mock-run-service-account"
     error_message = "Cloud Run must run as the dedicated least-privilege service account."
   }
@@ -153,5 +161,65 @@ run "min_instances_zero_scales_to_zero" {
   assert {
     condition     = google_cloud_run_v2_service.bob.template[0].scaling[0].min_instance_count == 0
     error_message = "min_instances = 0 must reach Cloud Run scaling."
+  }
+}
+
+run "defaults_to_one_instance_and_always_allocated_cpu" {
+  command = plan
+
+  assert {
+    condition     = google_cloud_run_v2_service.bob.template[0].scaling[0].min_instance_count == 1
+    error_message = "The default must keep one instance warm so in-process timers fire."
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.bob.template[0].scaling[0].max_instance_count == 1
+    error_message = "The default must cap at one instance because device sockets and announcement outboxes are per process."
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.bob.template[0].containers[0].resources[0].cpu_idle == false
+    error_message = "CPU must be always allocated by default."
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.bob.deletion_protection == true
+    error_message = "deletion_protection must default to true, matching the provider."
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.bob.template[0].containers[0].resources[0].limits["cpu"] == "1"
+    error_message = "The default CPU must be 1."
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.bob.template[0].containers[0].resources[0].limits["memory"] == "512Mi"
+    error_message = "The default memory must be 512Mi."
+  }
+}
+
+run "deletion_protection_can_be_disabled" {
+  command = plan
+
+  variables {
+    deletion_protection = false
+  }
+
+  assert {
+    condition     = google_cloud_run_v2_service.bob.deletion_protection == false
+    error_message = "deletion_protection = false must reach Cloud Run."
+  }
+}
+
+run "larger_cpu_with_valid_memory" {
+  command = plan
+
+  variables {
+    cpu    = "4"
+    memory = "8Gi"
+  }
+
+  assert {
+    condition     = google_cloud_run_v2_service.bob.template[0].containers[0].resources[0].limits["cpu"] == "4"
+    error_message = "cpu = 4 must reach Cloud Run."
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.bob.template[0].containers[0].resources[0].limits["memory"] == "8Gi"
+    error_message = "memory = 8Gi must reach Cloud Run."
   }
 }

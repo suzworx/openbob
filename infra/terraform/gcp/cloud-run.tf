@@ -1,8 +1,9 @@
 resource "google_cloud_run_v2_service" "bob" {
-  project  = var.project_id
-  name     = var.service_name
-  location = var.region
-  ingress  = "INGRESS_TRAFFIC_ALL"
+  project             = var.project_id
+  name                = var.service_name
+  location            = var.region
+  ingress             = "INGRESS_TRAFFIC_ALL"
+  deletion_protection = var.deletion_protection
 
   template {
     service_account  = google_service_account.bob.email
@@ -65,6 +66,9 @@ resource "google_cloud_run_v2_service" "bob" {
           cpu    = var.cpu
           memory = var.memory
         }
+        # Always-allocated CPU (instance-based billing) keeps the in-process
+        # reminder, routine and timer ticks running between requests.
+        cpu_idle = false
       }
 
       startup_probe {

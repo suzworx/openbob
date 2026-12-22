@@ -143,10 +143,73 @@ run "rejects_unsupported_cpu" {
   expect_failures = [var.cpu]
 }
 
+run "rejects_half_vcpu_because_cpu_is_always_allocated" {
+  command = plan
+  variables {
+    cpu    = "0.5"
+    memory = "512Mi"
+  }
+  expect_failures = [var.cpu]
+}
+
 run "rejects_bad_memory" {
   command = plan
   variables {
     memory = "512MB"
+  }
+  expect_failures = [var.memory]
+}
+
+run "rejects_1cpu_with_more_than_4gi_memory" {
+  command = plan
+  variables {
+    cpu    = "1"
+    memory = "5Gi"
+  }
+  expect_failures = [var.memory]
+}
+
+run "rejects_2cpu_with_more_than_8gi_memory" {
+  command = plan
+  variables {
+    cpu    = "2"
+    memory = "9Gi"
+  }
+  expect_failures = [var.memory]
+}
+
+run "rejects_4cpu_with_less_than_2gi_memory" {
+  command = plan
+  variables {
+    cpu    = "4"
+    memory = "1Gi"
+  }
+  expect_failures = [var.memory]
+}
+
+run "rejects_4cpu_with_more_than_16gi_memory" {
+  command = plan
+  variables {
+    cpu    = "4"
+    memory = "17Gi"
+  }
+  expect_failures = [var.memory]
+}
+
+run "rejects_6cpu_with_less_than_4gi_memory" {
+  command = plan
+  variables {
+    cpu    = "6"
+    memory = "2Gi"
+  }
+  expect_failures = [var.memory]
+}
+
+run "rejects_8cpu_with_more_than_32gi_memory" {
+  command = plan
+  variables {
+    cpu    = "8"
+    memory = "33Gi"
   }
   expect_failures = [var.memory]
 }
