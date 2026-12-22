@@ -56,6 +56,7 @@ export default defineConfig({
             { label: 'Measure token latency', slug: 'guides/token-latency-metrics' },
             { label: 'Run the evals', slug: 'guides/evals' },
             { label: 'Upload evals to Braintrust', slug: 'guides/braintrust-eval-upload' },
+            { label: 'Benchmark memory search', slug: 'guides/memory-search-bench' },
             { label: 'Coding agents', slug: 'guides/coding-agents' },
             {
               label: 'Troubleshooting',
