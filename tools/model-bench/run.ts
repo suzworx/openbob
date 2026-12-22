@@ -215,15 +215,15 @@ function detectHardware(note: string | undefined): Record<string, unknown> {
 
 function printSummary(report: BenchReport): void {
   for (const model of report.modelReports) {
-    console.log(`${model.model}: ${model.completedCalls}/${model.plannedCalls} calls, cost $${model.cost.totalUsd} (${model.cost.basis})`);
+    console.log(`${model.model}: ${model.completedCalls}/${model.plannedCalls} calls (${model.sample.fixtures} fixtures x ${model.sample.repeats} repeats), cost $${model.cost.totalUsd} (${model.cost.basis})`);
     for (const [name, summary] of Object.entries(model.metrics)) {
       if (summary === null) continue;
       const ci = summary.ci95Low === null || summary.ci95High === null ? 'n/a' : `${summary.ci95Low}..${summary.ci95High}`;
-      console.log(`  ${name}: mean ${summary.mean} ${summary.unit}, 95% CI ${ci}, n=${summary.n}`);
+      console.log(`  ${name}: mean ${summary.mean} ${summary.unit}, median ${summary.median}, range ${summary.min}..${summary.max}, 95% CI ${ci}, n=${summary.n} fixtures`);
     }
     for (const [suite, summary] of Object.entries(model.suites)) {
       for (const [name, score] of Object.entries(summary.scores)) {
-        console.log(`  ${suite}.${name}: ${(score.mean * 100).toFixed(1)}% [${(score.ci95Low * 100).toFixed(1)}..${(score.ci95High * 100).toFixed(1)}], n=${score.n}`);
+        console.log(`  ${suite}.${name}: ${(score.mean * 100).toFixed(1)}% [${(score.ci95Low * 100).toFixed(1)}..${(score.ci95High * 100).toFixed(1)}], n=${score.n} fixtures`);
       }
     }
   }
@@ -243,7 +243,9 @@ async function main(): Promise<void> {
     });
     console.log('model-bench dry run: no model calls will be made');
     console.log(`models: ${options.models.map((model) => model.label).join(', ')}`);
-    console.log(`repeats: ${options.repeats}; tasks: ${tasks.filter((task) => task.suite === 'prompts').length} prompts + ${tasks.filter((task) => task.suite === 'tools').length} tool tasks = ${tasks.length} (${tasks.length * options.repeats} calls per model, ${tasks.length * options.repeats * options.models.length} total)`);
+    const promptFixtures = tasks.filter((task) => task.suite === 'prompts').length;
+    const toolFixtures = tasks.filter((task) => task.suite === 'tools').length;
+    console.log(`repeats: ${options.repeats}; fixtures: ${promptFixtures} prompts + ${toolFixtures} tool tasks = ${tasks.length} fixtures; calls: ${tasks.length * options.repeats} per model (${tasks.length} fixtures x ${options.repeats} repeats), ${tasks.length * options.repeats * options.models.length} total`);
     console.log(`decoding: temperature ${options.temperature}, seed ${options.seed}, max output tokens ${options.maxOutputTokens}, num_ctx ${options.numCtx}`);
     console.log(`spend cap: $${options.spendCapUsd}`);
     for (const line of pricing) console.log(`pricing: ${line}`);

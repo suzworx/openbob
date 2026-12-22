@@ -328,7 +328,10 @@ export function scoreToolSelection(fixture: ToolFixture, text: string): ScorerRe
   return raw.filter((result): result is ScorerResult => result.score !== null);
 }
 
-export interface MetricSummary { unit: string; n: number; mean: number; sd: number | null; ci95Low: number | null; ci95High: number | null; min: number; max: number }
+export interface MetricSummary {
+  unit: string; n: number; mean: number; median: number; sd: number | null;
+  ci95Low: number | null; ci95High: number | null; min: number; max: number;
+}
 export interface ScoreSummary { n: number; mean: number; ci95Low: number; ci95High: number; method: 'wilson' }
 
 const T95: Record<number, number> = {
@@ -337,21 +340,34 @@ const T95: Record<number, number> = {
   21: 2.08, 22: 2.074, 23: 2.069, 24: 2.064, 25: 2.06, 26: 2.056, 27: 2.052, 28: 2.048, 29: 2.045, 30: 2.042,
 };
 
-/** Mean and 95% CI over samples: Student t (df = n-1) for n <= 31, normal 1.96 beyond; n < 2 gives a null CI. */
+function medianOf(ascending: readonly number[]): number {
+  const middle = Math.floor(ascending.length / 2);
+  const high = ascending[middle] ?? 0;
+  const low = ascending[middle - 1] ?? high;
+  return ascending.length % 2 === 1 ? high : (low + high) / 2;
+}
+
+/** Mean, median, range and 95% CI over fixture units: Student t (df = n-1) for n <= 31, normal 1.96 beyond; n < 2 gives a null CI. */
 export function summaryMetric(values: readonly number[], unit: string): MetricSummary | null {
-  const clean = values.filter((value) => Number.isFinite(value));
+  const clean = values.filter((value) => Number.isFinite(value)).sort((a, b) => a - b);
   const n = clean.length;
   if (n === 0) return null;
   const mean = clean.reduce((total, value) => total + value, 0) / n;
-  if (n === 1) return { unit, n, mean: round(mean, 3), sd: null, ci95Low: null, ci95High: null, min: round(mean, 3), max: round(mean, 3) };
+  const median = medianOf(clean);
+  if (n === 1) {
+    return {
+      unit, n, mean: round(mean, 3), median: round(median, 3), sd: null, ci95Low: null, ci95High: null,
+      min: round(mean, 3), max: round(mean, 3),
+    };
+  }
   const variance = clean.reduce((total, value) => total + (value - mean) ** 2, 0) / (n - 1);
   const sd = Math.sqrt(variance);
   const critical = T95[n - 1] ?? 1.96;
   const half = critical * sd / Math.sqrt(n);
   return {
-    unit, n, mean: round(mean, 3), sd: round(sd, 3),
+    unit, n, mean: round(mean, 3), median: round(median, 3), sd: round(sd, 3),
     ci95Low: round(mean - half, 3), ci95High: round(mean + half, 3),
-    min: round(Math.min(...clean), 3), max: round(Math.max(...clean), 3),
+    min: round(clean[0] ?? mean, 3), max: round(clean[n - 1] ?? mean, 3),
   };
 }
 
@@ -371,15 +387,28 @@ export function wilson(successes: number, n: number): ScoreSummary {
   return { n, mean: round(p, 4), ci95Low: round(Math.max(0, centre - margin), 4), ci95High: round(Math.min(1, centre + margin), 4), method: 'wilson' };
 }
 
-export function summarizeScores(scored: ReadonlyArray<ScorerResult>): Record<string, ScoreSummary> {
-  const byName = new Map<string, { sum: number; n: number }>();
-  for (const result of scored) {
-    const entry = byName.get(result.name) ?? { sum: 0, n: 0 };
-    entry.sum += result.score;
-    entry.n += 1;
-    byName.set(result.name, entry);
+/** Wilson 95% score interval over fixture units: each fixture contributes its mean pass rate across repeats. */
+export function summarizeFixtureScores(groups: ReadonlyArray<ReadonlyArray<ScorerResult>>): Record<string, ScoreSummary> {
+  const valuesByName = new Map<string, number[]>();
+  for (const scores of groups) {
+    const perFixture = new Map<string, { sum: number; n: number }>();
+    for (const result of scores) {
+      const entry = perFixture.get(result.name) ?? { sum: 0, n: 0 };
+      entry.sum += result.score;
+      entry.n += 1;
+      perFixture.set(result.name, entry);
+    }
+    for (const [name, { sum, n }] of perFixture) {
+      const values = valuesByName.get(name) ?? [];
+      values.push(sum / n);
+      valuesByName.set(name, values);
+    }
   }
-  return Object.fromEntries([...byName.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, { sum, n }]) => [name, wilson(sum, n)]));
+  return Object.fromEntries([...valuesByName.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, values]) => {
+    const mean = values.reduce((total, value) => total + value, 0) / values.length;
+    const summary = wilson(mean * values.length, values.length);
+    return [name, { ...summary, mean: round(mean, 4) }];
+  }));
 }
 
 export interface CostRates { version: string; pricingDate: string; currency: string; prices: ReadonlyMap<string, number> }
@@ -437,15 +466,32 @@ export interface Observation {
   scores: ScorerResult[];
 }
 
+export interface CallRecord {
+  suite: 'prompts' | 'tools';
+  index: number;
+  repeat: number;
+  ttftMs: number | null;
+  p50Ms: number | null;
+  p95Ms: number | null;
+  outputTokensPerSecond: number | null;
+  outputTokens: number | null;
+  inputTokens: number | null;
+  wallMs: number;
+  costUsd: number;
+  scores: Record<string, number>;
+}
+
 export interface ModelReport {
   model: string;
   kind: ModelKind;
   id: string;
   plannedCalls: number;
   completedCalls: number;
+  sample: { fixtures: number; repeats: number };
   cost: { totalUsd: number; currency: string; basis: string };
   metrics: Record<string, MetricSummary | null>;
-  suites: Record<string, { calls: number; metrics: Record<string, MetricSummary | null>; scores: Record<string, ScoreSummary> }>;
+  suites: Record<string, { calls: number; fixtures: number; repeats: number; metrics: Record<string, MetricSummary | null>; scores: Record<string, ScoreSummary> }>;
+  calls: CallRecord[];
 }
 
 export interface BenchReport {
@@ -458,18 +504,38 @@ export interface BenchReport {
     models: string[]; repeats: number; suite: string; promptSamples: number; toolSamples: number;
     spendCapUsd: number; maxOutputTokens: number; seed: number; temperature: number; numCtx: number;
   };
-  selection: { promptIndices: number[]; toolIndices: number[]; toolMenu: string[]; promptCount: number; toolCount: number };
+  selection: {
+    promptIndices: number[]; toolIndices: number[]; toolMenu: string[];
+    promptCount: number; toolCount: number; promptFixtures: number; toolFixtures: number;
+  };
   modelReports: ModelReport[];
   spend: { capUsd: number; spentUsd: number; stoppedByCap: boolean };
   limitations: string[];
 }
 
 const METRIC_UNITS: Record<string, string> = {
-  ttft_ms: 'ms', inter_chunk_p50_ms: 'ms', inter_chunk_p95_ms: 'ms', output_tokens_per_second: 'tokens/s',
-  output_tokens: 'tokens', input_tokens: 'tokens', wall_ms: 'ms', cost_usd: 'USD',
+  ttft_ms: 'ms', ttft_first_ms: 'ms', ttft_repeated_ms: 'ms', inter_chunk_p50_ms: 'ms',
+  inter_chunk_p95_ms: 'ms', output_tokens_per_second: 'tokens/s', output_tokens: 'tokens',
+  input_tokens: 'tokens', wall_ms: 'ms', cost_usd: 'USD',
 };
 
-function metricValues(observations: readonly Observation[]): Record<string, number[]> {
+function fixtureGroups(observations: readonly Observation[]): Observation[][] {
+  const groups = new Map<string, Observation[]>();
+  for (const observation of observations) {
+    const key = `${observation.suite}:${observation.index}`;
+    const group = groups.get(key) ?? [];
+    group.push(observation);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+function meanOf(values: readonly number[]): number | undefined {
+  if (values.length === 0) return undefined;
+  return values.reduce((total, value) => total + value, 0) / values.length;
+}
+
+function rawMetricValues(observations: readonly Observation[]): Record<string, number[]> {
   const values: Record<string, number[]> = {
     ttft_ms: [], inter_chunk_p50_ms: [], inter_chunk_p95_ms: [], output_tokens_per_second: [],
     output_tokens: [], input_tokens: [], wall_ms: [], cost_usd: [],
@@ -488,13 +554,51 @@ function metricValues(observations: readonly Observation[]): Record<string, numb
   return values;
 }
 
+/** One value per fixture: repeats are averaged first so repeated calls on one fixture are not counted as independent samples. */
+function metricValues(observations: readonly Observation[]): Record<string, number[]> {
+  const values: Record<string, number[]> = {
+    ttft_ms: [], ttft_first_ms: [], ttft_repeated_ms: [], inter_chunk_p50_ms: [], inter_chunk_p95_ms: [],
+    output_tokens_per_second: [], output_tokens: [], input_tokens: [], wall_ms: [], cost_usd: [],
+  };
+  for (const group of fixtureGroups(observations)) {
+    const raw = rawMetricValues(group);
+    for (const [name, list] of Object.entries(raw)) {
+      const mean = meanOf(list);
+      if (mean !== undefined) values[name]?.push(mean);
+    }
+    const firstValues: number[] = [];
+    const repeatedValues: number[] = [];
+    for (const observation of group) {
+      const value = observation.result.ttftMs;
+      if (value === null) continue;
+      if (observation.repeat === 0) firstValues.push(value);
+      else repeatedValues.push(value);
+    }
+    const first = meanOf(firstValues);
+    if (first !== undefined) values.ttft_first_ms?.push(first);
+    const repeated = meanOf(repeatedValues);
+    if (repeated !== undefined) values.ttft_repeated_ms?.push(repeated);
+  }
+  return values;
+}
+
 function summarizeMetrics(observations: readonly Observation[]): Record<string, MetricSummary | null> {
   const values = metricValues(observations);
   return Object.fromEntries(Object.entries(values).map(([name, list]) => [name, summaryMetric(list, METRIC_UNITS[name] ?? '')]));
 }
 
-function summarizeSuite(observations: readonly Observation[]): { calls: number; metrics: Record<string, MetricSummary | null>; scores: Record<string, ScoreSummary> } {
-  return { calls: observations.length, metrics: summarizeMetrics(observations), scores: summarizeScores(observations.flatMap((o) => o.scores)) };
+function summarizeSuite(
+  observations: readonly Observation[],
+  repeats: number,
+): { calls: number; fixtures: number; repeats: number; metrics: Record<string, MetricSummary | null>; scores: Record<string, ScoreSummary> } {
+  const groups = fixtureGroups(observations);
+  return {
+    calls: observations.length,
+    fixtures: groups.length,
+    repeats,
+    metrics: summarizeMetrics(observations),
+    scores: summarizeFixtureScores(groups.map((group) => group.flatMap((observation) => observation.scores))),
+  };
 }
 
 export interface RunBenchHooks {
@@ -519,7 +623,7 @@ export async function runBench(
   const reports: ModelReport[] = [];
   for (const { model, pricing } of pricings) {
     if (stoppedByCap) {
-      reports.push(emptyModelReport(model, pricing, plannedPerModel));
+      reports.push(emptyModelReport(model, pricing, plannedPerModel, options.repeats));
       continue;
     }
     if (hooks.warmup !== undefined) await hooks.warmup(model);
@@ -544,7 +648,7 @@ export async function runBench(
         if (pricing.kind === 'priced' && spentUsd >= options.spendCapUsd) stoppedByCap = true;
       }
     }
-    reports.push(buildModelReport(model, pricing, plannedPerModel, completed, observations));
+    reports.push(buildModelReport(model, pricing, plannedPerModel, completed, observations, options.repeats));
   }
   const promptIndices = tasks.filter((task) => task.suite === 'prompts').map((task) => task.index);
   const toolIndices = tasks.filter((task) => task.suite === 'tools').map((task) => task.index);
@@ -562,6 +666,7 @@ export async function runBench(
     selection: {
       promptIndices, toolIndices, toolMenu: data.toolMenu.map((tool) => tool.name),
       promptCount: data.voiceFixtures.length, toolCount: data.toolFixtures.length,
+      promptFixtures: promptIndices.length, toolFixtures: toolIndices.length,
     },
     modelReports: reports,
     spend: { capUsd: options.spendCapUsd, spentUsd, stoppedByCap },
@@ -569,7 +674,9 @@ export async function runBench(
       'Times are wall-clock on the server host from request start; TTFT includes prompt processing.',
       'Output tokens are provider-reported; tokens per second divides those by the whole call wall time (includes TTFT).',
       'Inter-chunk gaps are nearest-rank p50/p95 between streamed text events; gateways may batch tokens into chunks.',
-      'Confidence intervals treat scored calls as independent observations; repeated calls on one fixture are not independent.',
+      'The fixture is the sample unit: repeats of one fixture are averaged first, then means and intervals are computed over fixtures, so repeated calls are not treated as independent samples.',
+      'TTFT depends on Ollama prompt caching; first attempts and repeated attempts per fixture are reported separately.',
+      'With a small fixture set these intervals describe only the fixed synthetic tasks; score differences are not enough to rank models (speed differences may be visible).',
       'Tool tasks use one JSON tool-call protocol in the prompt for every model (Ollama gemma3:4b has no native tool support).',
       'Local Ollama inference is priced at USD 0 (no provider billing); hardware and electricity are not priced.',
     ],
@@ -582,8 +689,9 @@ function fmtNum(value: number | null | undefined, digits = 1): string {
 
 function fmtMetric(summary: MetricSummary | null | undefined, digits = 1): string {
   if (summary === null || summary === undefined) return 'not measured';
-  if (summary.ci95Low === null || summary.ci95High === null) return `${fmtNum(summary.mean, digits)} (n=${summary.n}, CI n/a)`;
-  return `${fmtNum(summary.mean, digits)} [${fmtNum(summary.ci95Low, digits)}, ${fmtNum(summary.ci95High, digits)}] (n=${summary.n})`;
+  const detail = `n=${summary.n} fixtures, median ${fmtNum(summary.median, digits)}, range ${fmtNum(summary.min, digits)}..${fmtNum(summary.max, digits)}`;
+  if (summary.ci95Low === null || summary.ci95High === null) return `${fmtNum(summary.mean, digits)} (${detail}, CI n/a)`;
+  return `${fmtNum(summary.mean, digits)} [${fmtNum(summary.ci95Low, digits)}, ${fmtNum(summary.ci95High, digits)}] (${detail})`;
 }
 
 function fmtScore(score: ScoreSummary | undefined): string {
@@ -604,18 +712,20 @@ export function renderMarkdown(report: BenchReport, jsonName: string): string {
   lines.push(`| models | ${cfg.models.join(', ')} |`);
   lines.push(`| repeats | ${cfg.repeats} |`);
   lines.push(`| suite | ${cfg.suite} |`);
-  lines.push(`| samples | ${report.selection.promptIndices.length} prompts, ${report.selection.toolIndices.length} tool tasks |`);
+  lines.push(`| samples | ${report.selection.promptFixtures ?? report.selection.promptIndices.length} prompts, ${report.selection.toolFixtures ?? report.selection.toolIndices.length} tool tasks |`);
   lines.push(`| decoding | temperature ${cfg.temperature}, seed ${cfg.seed}, max output tokens ${cfg.maxOutputTokens}, num_ctx ${cfg.numCtx} |`);
   lines.push(`| spend cap | $${cfg.spendCapUsd} (spent $${report.spend.spentUsd}${report.spend.stoppedByCap ? ', stopped by cap' : ''}) |`);
   lines.push(`| tool menu | ${report.selection.toolMenu.join(', ')} |`, '');
-  lines.push('Each result is mean [95% CI] (sample size). Latency and rate CIs are Student t intervals over calls; score CIs are Wilson intervals over scored observations.', '');
+  lines.push('The fixture is the sample unit: repeats of one fixture are averaged first, then means and 95% CIs are computed over fixtures. Each result is mean [95% CI] (fixtures, median, range); latency and rate CIs are Student t intervals over fixture means; score CIs are Wilson intervals over per-fixture pass rates.', '');
   for (const model of report.modelReports) {
     lines.push(`## ${model.model}`, '');
-    lines.push(`Completed ${model.completedCalls} of ${model.plannedCalls} calls; cost $${model.cost.totalUsd} (${model.cost.basis}).`, '');
+    lines.push(`Completed ${model.completedCalls} of ${model.plannedCalls} calls; ${model.sample?.fixtures ?? 0} fixtures x ${model.sample?.repeats ?? cfg.repeats} repeats; cost $${model.cost.totalUsd} (${model.cost.basis}).`, '');
     const metrics = model.metrics;
     if (metrics.ttft_ms !== undefined && metrics.ttft_ms !== null) {
       lines.push('| Measure | Result |', '| --- | --- |');
-      lines.push(`| TTFT (first streamed event) | ${fmtMetric(metrics.ttft_ms, 1)} ms |`);
+      lines.push(`| TTFT (first streamed event, fixture mean) | ${fmtMetric(metrics.ttft_ms, 1)} ms |`);
+      lines.push(`| TTFT, first attempt per fixture (cold prompt) | ${fmtMetric(metrics.ttft_first_ms, 1)} ms |`);
+      lines.push(`| TTFT, repeated attempts per fixture (warm prompt) | ${fmtMetric(metrics.ttft_repeated_ms, 1)} ms |`);
       lines.push(`| Inter-chunk gap, per-call p50 | ${fmtMetric(metrics.inter_chunk_p50_ms, 1)} ms |`);
       lines.push(`| Inter-chunk gap, per-call p95 | ${fmtMetric(metrics.inter_chunk_p95_ms, 1)} ms |`);
       lines.push(`| Output tokens per second (wall) | ${fmtMetric(metrics.output_tokens_per_second, 2)} |`);
@@ -625,8 +735,8 @@ export function renderMarkdown(report: BenchReport, jsonName: string): string {
       lines.push(`| Cost per call | ${fmtMetric(metrics.cost_usd, 6)} USD |`, '');
     }
     for (const [suite, summary] of Object.entries(model.suites)) {
-      lines.push(`### ${suite}`, '');
-      lines.push('| Scorer | Score [95% CI] (n) |', '| --- | --- |');
+      lines.push(`### ${suite} (${summary.fixtures} fixtures x ${summary.repeats} repeats)`, '');
+      lines.push('| Scorer | Score [95% CI] (n fixtures) |', '| --- | --- |');
       for (const [name, score] of Object.entries(summary.scores)) lines.push(`| ${name} | ${fmtScore(score)} |`);
       lines.push('');
     }
@@ -637,24 +747,47 @@ export function renderMarkdown(report: BenchReport, jsonName: string): string {
   return lines.join('\n');
 }
 
-function emptyModelReport(model: ModelSpec, pricing: Pricing, planned: number): ModelReport {
+function emptyModelReport(model: ModelSpec, pricing: Pricing, planned: number, repeats: number): ModelReport {
   return {
     model: model.label, kind: model.kind, id: model.id, plannedCalls: planned, completedCalls: 0,
+    sample: { fixtures: 0, repeats },
     cost: { totalUsd: 0, currency: 'USD', basis: pricing.kind === 'free' ? pricing.reason : `gateway rates ${pricing.ratesVersion}` },
-    metrics: {}, suites: {},
+    metrics: {}, suites: {}, calls: [],
   };
 }
 
-function buildModelReport(model: ModelSpec, pricing: Pricing, planned: number, completed: number, observations: readonly Observation[]): ModelReport {
+function buildModelReport(
+  model: ModelSpec,
+  pricing: Pricing,
+  planned: number,
+  completed: number,
+  observations: readonly Observation[],
+  repeats: number,
+): ModelReport {
   const totalUsd = round(observations.reduce((total, observation) => total + observation.costUsd, 0), 6);
   const suites: ModelReport['suites'] = {};
   for (const suite of ['prompts', 'tools'] as const) {
     const subset = observations.filter((observation) => observation.suite === suite);
-    if (subset.length > 0) suites[suite] = summarizeSuite(subset);
+    if (subset.length > 0) suites[suite] = summarizeSuite(subset, repeats);
   }
+  const calls: CallRecord[] = observations.map((observation) => ({
+    suite: observation.suite,
+    index: observation.index,
+    repeat: observation.repeat,
+    ttftMs: observation.result.ttftMs,
+    p50Ms: observation.result.chunkGaps.p50Ms ?? null,
+    p95Ms: observation.result.chunkGaps.p95Ms ?? null,
+    outputTokensPerSecond: observation.result.outputTokensPerSecond,
+    outputTokens: observation.result.outputTokens,
+    inputTokens: observation.result.inputTokens,
+    wallMs: observation.result.wallMs,
+    costUsd: observation.costUsd,
+    scores: Object.fromEntries(observation.scores.map((scored) => [scored.name, scored.score])),
+  }));
   return {
     model: model.label, kind: model.kind, id: model.id, plannedCalls: planned, completedCalls: completed,
+    sample: { fixtures: fixtureGroups(observations).length, repeats },
     cost: { totalUsd, currency: 'USD', basis: pricing.kind === 'free' ? pricing.reason : `gateway rates ${pricing.ratesVersion}` },
-    metrics: summarizeMetrics(observations), suites,
+    metrics: summarizeMetrics(observations), suites, calls,
   };
 }

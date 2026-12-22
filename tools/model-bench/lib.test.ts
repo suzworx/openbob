@@ -90,11 +90,13 @@ describe('stream timing stats', () => {
     expect(chunkGapSummary([0, 20, 15])).toEqual({ chunks: 3, p50Ms: 0, p95Ms: 20 });
   });
 
-  it('gives mean, Student t 95% CI and null CI for n=1', () => {
+  it('gives mean, median, range, Student t 95% CI and null CI for n=1', () => {
     expect(summaryMetric([], 'ms')).toBeNull();
-    expect(summaryMetric([5], 'ms')).toMatchObject({ n: 1, mean: 5, sd: null, ci95Low: null, ci95High: null });
+    expect(summaryMetric([5], 'ms')).toMatchObject({ n: 1, mean: 5, median: 5, sd: null, ci95Low: null, ci95High: null });
     const stats = summaryMetric([10, 20, 30, 40], 'ms');
-    expect(stats).toMatchObject({ n: 4, mean: 25, min: 10, max: 40 });
+    expect(stats).toMatchObject({ n: 4, mean: 25, median: 25, min: 10, max: 40 });
+    expect(summaryMetric([40, 10, 30, 20], 'ms')?.median).toBe(25);
+    expect(summaryMetric([40, 10, 30], 'ms')?.median).toBe(30);
     // sd = sqrt(166.6667) = 12.9099; t(3) = 3.182; half = 3.182 * 12.9099 / 2 = 20.54.
     expect(stats?.ci95Low).toBeCloseTo(4.46, 1);
     expect(stats?.ci95High).toBeCloseTo(45.54, 1);
@@ -218,13 +220,56 @@ describe('cost rates and spend cap', () => {
     const all = await runBench(free, data(), buildTasks(free, data()), async () => FIXED, undefined, { warmup: async (model) => { warmed.push(model.label); } });
     expect(all.spend).toEqual({ capUsd: 0, spentUsd: 0, stoppedByCap: false });
     expect(all.modelReports[0]?.completedCalls).toBe(6);
+    expect(all.modelReports[0]?.sample).toEqual({ fixtures: 3, repeats: 2 });
     expect(warmed).toEqual(['ollama:qwen3:8b']);
-    expect(all.modelReports[0]?.metrics.ttft_ms).toMatchObject({ n: 6, mean: 120, ci95Low: 120, ci95High: 120 });
-    expect(all.modelReports[0]?.suites.tools?.scores.firstToolMatch).toMatchObject({ n: 6, mean: 0.3333 });
+    expect(all.modelReports[0]?.metrics.ttft_ms).toMatchObject({ n: 3, mean: 120, median: 120, ci95Low: 120, ci95High: 120 });
+    expect(all.modelReports[0]?.suites.tools).toMatchObject({ calls: 6, fixtures: 3, repeats: 2 });
+    expect(all.modelReports[0]?.suites.tools?.scores.firstToolMatch).toMatchObject({ n: 3, mean: 0.3333 });
+    expect(all.modelReports[0]?.calls).toHaveLength(6);
+    expect(all.modelReports[0]?.calls[0]).toMatchObject({ suite: 'tools', index: 0, repeat: 0, ttftMs: 120 });
+    expect(all.modelReports[0]?.calls[0]).not.toHaveProperty('text');
     const markdown = renderMarkdown(all, 'report.json');
     expect(markdown).toContain('## ollama:qwen3:8b');
-    expect(markdown).toContain('TTFT (first streamed event)');
+    expect(markdown).toContain('3 fixtures x 2 repeats');
+    expect(markdown).toContain('TTFT (first streamed event, fixture mean)');
+    expect(markdown).toContain('TTFT, first attempt per fixture (cold prompt)');
+    expect(markdown).toContain('median 120.0');
     expect(markdown).toContain('firstToolMatch');
+  });
+
+  it('averages repeats per fixture first, reports median/range and splits first-time from repeated TTFT', async () => {
+    const repeatOptions = options({ suite: 'tools', toolSamples: 3, repeats: 2, promptSamples: 3 });
+    const texts = [
+      '{"tool":"set_timer","arguments":{"duration":600}}',
+      '{"tool":"set_timer","arguments":{"duration":600}}',
+      '{"tool":"set_timer","arguments":{"duration":600}}',
+      '{"tool":"remember","arguments":{"content":"x"}}',
+      '{"tool":null,"arguments":{}}',
+      '{"tool":"create_reminder","arguments":{"repeat":"hourly"}}',
+    ];
+    const ttfts = [100, 200, 300, 300, 400, 500];
+    let call = 0;
+    const report = await runBench(repeatOptions, data(), buildTasks(repeatOptions, data()), async () => {
+      const index = call;
+      call += 1;
+      return { ...FIXED, text: texts[index] ?? FIXED.text, ttftMs: ttfts[index] ?? 0 };
+    }, undefined, { now: () => '2026-12-22T00:00:00.000Z' });
+    const model = report.modelReports[0];
+    if (model === undefined) throw new Error('missing model report');
+    expect(model.completedCalls).toBe(6);
+    expect(model.sample).toEqual({ fixtures: 3, repeats: 2 });
+    expect(model.metrics.ttft_ms).toMatchObject({ n: 3, mean: 300, median: 300, min: 200, max: 400 });
+    expect(model.metrics.ttft_first_ms).toMatchObject({ n: 3, mean: 200, median: 200, min: 100, max: 300 });
+    expect(model.metrics.ttft_repeated_ms).toMatchObject({ n: 3, mean: 400, median: 400, min: 300, max: 500 });
+    expect(model.suites.tools?.scores.firstToolMatch).toMatchObject({ n: 3, mean: 0.3333 });
+    expect(model.calls.map((row) => row.repeat)).toEqual([0, 0, 0, 1, 1, 1]);
+    expect(JSON.stringify(model.calls)).not.toContain('set_timer');
+    const markdown = renderMarkdown(report, 'repeat.json');
+    expect(markdown).toContain('3 fixtures x 2 repeats');
+    expect(markdown).toContain('TTFT, first attempt per fixture (cold prompt) | 200.0');
+    expect(markdown).toContain('TTFT, repeated attempts per fixture (warm prompt) | 400.0');
+    expect(markdown).toContain('median 300.0, range 200.0..400.0');
+    expect(report.limitations.join(' ')).not.toContain('treat scored calls as independent');
   });
 
   it('refuses a gateway model without rates before calling it', async () => {
@@ -260,7 +305,7 @@ describe('CLI production-key guard and dry run', () => {
     const result = runCli(['--dry-run', '--models', 'ollama:qwen3:8b,ollama:gemma3:4b', '--repeats', '2', '--suite', 'all', '--prompt-samples', '6', '--tool-samples', '6', '--spend-cap', '0'], {});
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('model-bench dry run: no model calls will be made');
-    expect(result.stdout).toContain('6 prompts + 6 tool tasks = 12 (24 calls per model, 48 total)');
+    expect(result.stdout).toContain('6 prompts + 6 tool tasks = 12 fixtures; calls: 24 per model (12 fixtures x 2 repeats), 48 total');
     expect(result.stdout).toContain('ollama:gemma3:4b: free');
     expect(result.stdout).not.toContain('Tell me');
   });

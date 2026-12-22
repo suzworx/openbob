@@ -15,8 +15,12 @@ model for Bob.
 | Cost | USD from `BOB_COST_RATES` (see `docs/observability.md`); local Ollama calls are $0 with no provider billing |
 | Eval scores | The repo's existing deterministic scorers: voice-reply rules on synthetic prompts and tool-selection rules (`firstToolMatch`, `noToolFalseCall`, `toolArgsMatch`, `overCall`) on synthetic tool fixtures |
 
-Every result carries its sample size and a 95% confidence interval: Student t
-for latency and rate means, Wilson for binary score rates.
+The fixture is the sample unit. Repeats of one fixture are averaged first
+because at temperature 0 with a fixed seed they are near-copies; means, medians,
+ranges and 95% confidence intervals are then computed over fixtures (Student t
+for latency and rate means, Wilson for score pass rates). Reports show both
+counts, for example `19 fixtures x 2 repeats`, and the JSON keeps one numeric
+row per call (no prompt or output text) so the aggregates can be recomputed.
 
 ## Run it
 
@@ -27,11 +31,15 @@ npm run bench:models -- --dry-run --models ollama:qwen3:8b,ollama:gemma3:4b
 # Local Ollama models (no AI Gateway key needed), two repeats, save JSON + Markdown
 npm run bench:models -- \
   --models ollama:qwen3:8b,ollama:gemma3:4b \
-  --repeats 2 --suite all --prompt-samples 6 --tool-samples 6 \
+  --repeats 2 --suite all --prompt-samples 19 --tool-samples 20 \
   --spend-cap 0 \
   --out tools/model-bench/reports/report.json \
   --md tools/model-bench/reports/report.md
 ```
+
+`--prompt-samples 19` uses every fixture in `voice-reply.json` (the file has 19);
+asking for more clamps to those 19. Each local model gets one warm-up call before
+measurement, excluded from the report.
 
 The server URL defaults to `http://127.0.0.1:11434`; use `--ollama-url` for
 another host. If the GPU backend is unavailable, start Ollama CPU-only
@@ -41,7 +49,13 @@ one warm-up call before measurement, excluded from the report.
 The committed example run is
 [`tools/model-bench/reports/2026-12-22-ollama-cpu.md`](https://github.com/suzworx/openbob/blob/main/tools/model-bench/reports/2026-12-22-ollama-cpu.md)
 with its JSON alongside: qwen3:8b and gemma3:4b on CPU (AMD Ryzen 7 8745HS,
-8 cores / 16 threads, 32 GB RAM), 6 prompts and 6 tool tasks, 2 repeats.
+8 physical cores / 16 logical threads, 27.8 GiB visible RAM), all 19 voice
+prompts and 20 tool tasks, 2 repeats (39 fixtures x 2 = 78 calls per model).
+That run reports TTFT both as the per-fixture mean with median and range and
+split into first attempts (cold prompt) versus repeated attempts (warm prompt
+cache); use the splits rather than the overall mean when judging TTFT. With
+this many fixtures, only the speed difference is supported; the score columns
+are descriptive and do not rank the models.
 
 ## Task protocol and models
 
@@ -49,10 +63,11 @@ with its JSON alongside: qwen3:8b and gemma3:4b on CPU (AMD Ryzen 7 8745HS,
   `gateway:<provider/model>` (AI Gateway). The same tasks, system text,
   decoding (`temperature 0`, `seed 42`, `max_output_tokens 160`, `num_ctx
   4096`) and repeat count are used for every model.
-- **Prompts** are six evenly spaced fixtures from
-  `apps/ai/evals/data/voice-reply.json`, scored with the same deterministic
-  rules as `voice-reply.eval.ts`.
-- **Tool tasks** are six fixtures from `apps/ai/evals/data/tools.json` (balanced
+- **Prompts** are evenly spaced fixtures from
+  `apps/ai/evals/data/voice-reply.json` (19 available; `--prompt-samples` above
+  19 uses all 19), scored with the same deterministic rules as
+  `voice-reply.eval.ts`.
+- **Tool tasks** are fixtures from `apps/ai/evals/data/tools.json` (balanced
   across categories) whose expected tool is in a fixed six-tool menu
   (`set_timer`, `create_reminder`, `list_reminders`, `remember`, `list_tasks`,
   `create_task`). Every model answers with one JSON object
@@ -77,10 +92,17 @@ with its JSON alongside: qwen3:8b and gemma3:4b on CPU (AMD Ryzen 7 8745HS,
 
 ## Limits
 
-- The report aggregates calls; CIs treat calls as independent even though
-  repeated calls on one fixture are not. Small sample sizes (6 prompts, 6 tool
-  tasks) give wide intervals; use `--prompt-samples`/`--tool-samples` and
-  `--repeats` for narrower ones.
+- Repeats are averaged per fixture before analysis, so the fixture count is the
+  sample size. At temperature 0 repeats are near-copies; increasing `--repeats`
+  does not add independent samples, and increasing fixture counts is the way to
+  narrow intervals. `voice-reply.json` has 19 fixtures in total, so 19 is the
+  maximum prompt fixture count.
+- TTFT depends on Ollama prompt caching: the report gives the overall fixture
+  mean with median and range plus separate first-attempt (cold prompt) and
+  repeated-attempt (warm prompt) results. Read those splits before comparing TTFT.
+- With 19 prompts and 20 tool tasks, latency/throughput differences may be
+  visible but score differences are not enough to say one model is better at the
+  tasks; treat score tables as descriptive only.
 - Token counts are provider-reported; local tokens per second are wall time at
   the server host, not device-side audio timing.
 - Judge-based suites (`continuity`, `quality`) are not run here because they
