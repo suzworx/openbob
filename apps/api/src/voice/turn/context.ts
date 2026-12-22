@@ -84,6 +84,9 @@ export interface TurnMemoryContext {
   /** The pinned conversation's scope, resolved once per turn; null when
    *  nothing is pinned or it is gone, hidden or unreadable. */
   conversation?: ConversationScope | null;
+  /** The scope or anchor-prep read failed (or the pinned scope could not be
+   *  read); safety rails treat the turn as unavailable, never as off. */
+  scopeFailed?: boolean;
   /** The turn's game state (generate.ts sets it): after the run it says where the box goes next (switchTo). */
   gameTurn?: GameTurnState | null;
   /** The conversation row is a preset's stream (a child), where no memory is written (O56); set with the game scope. */
@@ -111,14 +114,23 @@ export async function resolveTurnMemory(
     const db = await deps.getDb();
     const ref = session.activeConversationId;
     // Independent reads, one round trip's wait instead of three.
-    const [memoryOn, zone, conversation] = await Promise.all([
+    const scopeRead = ref === undefined
+      ? Promise.resolve({ scope: null as ConversationScope | null, failed: false })
+      : getConversationScope(db, accountId, ref).then(
+        (scope) => ({ scope, failed: false }),
+        () => ({ scope: null, failed: true }),
+      );
+    const [memoryOn, zone, read] = await Promise.all([
       memoryAvailable(db).catch(() => false),
       getAccountTimeZone(db, accountId).catch(() => null),
-      ref === undefined ? null : getConversationScope(db, accountId, ref).catch(() => null),
+      scopeRead,
     ]);
     // The account's zone, the value web chat reads from the JWT;
     // unset, unreadable or not a zone Intl accepts is UTC.
-    memory = { db, userId: accountId, memoryOn, worker, timeZone: resolveTimeZone(zone), conversation };
+    memory = {
+      db, userId: accountId, memoryOn, worker, timeZone: resolveTimeZone(zone), conversation: read.scope,
+      ...(read.failed ? { scopeFailed: true } : {}),
+    };
   } catch {
     memory = null;
   }

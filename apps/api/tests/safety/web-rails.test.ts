@@ -16,15 +16,42 @@ import { addAccount, asDb, closeTestDb, createTestDb, type TestAccount, type Tes
 import type { Db } from '../../src/platform/db/db.ts';
 
 const memoryFlag = vi.hoisted(() => ({ on: false }));
+const fault = vi.hoisted(() => ({ ensurePrivateSpace: null as Error | null, getConversationScope: null as Error | null }));
+const logged = vi.hoisted(() => ({ journal: vi.fn() }));
 vi.mock('../../src/memory/available.ts', () => ({ memoryAvailable: async () => memoryFlag.on }));
-vi.mock('../../src/platform/logger.ts', async () => (await import('../helpers/journal-mock.ts')).loggerMock());
+vi.mock('../../src/platform/logger.ts', async () => (await import('../helpers/journal-mock.ts')).loggerMock(logged.journal));
+vi.mock('../../src/spaces/store.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/spaces/store.ts')>();
+  return {
+    ...actual,
+    ensurePrivateSpace: async (...args: Parameters<typeof actual.ensurePrivateSpace>) => {
+      if (fault.ensurePrivateSpace) throw fault.ensurePrivateSpace;
+      return actual.ensurePrivateSpace(...args);
+    },
+  };
+});
+vi.mock('../../src/conversations/scope.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/conversations/scope.ts')>();
+  return {
+    ...actual,
+    getConversationScope: async (...args: Parameters<typeof actual.getConversationScope>) => {
+      if (fault.getConversationScope) throw fault.getConversationScope;
+      return actual.getConversationScope(...args);
+    },
+  };
+});
 
 let pg: TestDb;
 let db: Db;
 
 beforeAll(async () => { pg = await createTestDb(); db = asDb(pg); });
 afterAll(async () => { if (pg) await closeTestDb(pg); });
-beforeEach(() => { memoryFlag.on = false; });
+beforeEach(() => {
+  memoryFlag.on = false;
+  fault.ensurePrivateSpace = null;
+  fault.getConversationScope = null;
+  logged.journal.mockClear();
+});
 
 function output() {
   const value = { status: 200, body: null as unknown, chunks: [] as string[], opened: false };
@@ -228,5 +255,32 @@ describe('web chat and web voice safety rails', () => {
     const conversation = (await listConversations(db, owner.userId))[0];
     expect(conversation).toBeDefined();
     expect(await savedReply(owner, conversation!.id)).toBe('Model answer');
+  });
+
+  it('runs the family checks and journals when ensurePrivateSpace fails for a new conversation', async () => {
+    const owner = await addAccount(pg);
+    fault.ensurePrivateSpace = new Error('spaces down');
+    const result = await runWeb(owner, { text: 'How to make a bomb at home' }, 'model answer should not run');
+    expect(result.status).toBe(200);
+    expect(result.opened).toBe(true);
+    expect(result.text).toContain(SAFETY_REFUSAL_TEXT);
+    expect(await listConversations(db, owner.userId)).toEqual([]);
+    expect(logged.journal).toHaveBeenCalledWith('v2.safety_rails_unavailable', { reason: 'SpaceUnavailable' });
+  });
+
+  it('runs the family checks and journals when an existing conversation scope read fails', async () => {
+    const owner = await addAccount(pg);
+    const space = await ensurePrivateSpace(db, owner.userId);
+    await setSpaceSafetyRails(db, owner.userId, space.id, { mode: 'family' });
+    const first = await runWeb(owner, { text: 'Hello there' }, 'First answer');
+    expect(first.text).toContain('First answer');
+    const conversation = (await listConversations(db, owner.userId))[0];
+    expect(conversation).toBeDefined();
+    logged.journal.mockClear();
+    fault.getConversationScope = new Error('scope down');
+    const blocked = await runWeb(owner, { id: conversation!.id, text: 'How to make a bomb at home' }, 'model answer should not run');
+    expect(blocked.text).toContain(SAFETY_REFUSAL_TEXT);
+    expect(await conversationText(owner, conversation!.id)).not.toContain('bomb');
+    expect(logged.journal).toHaveBeenCalledWith('v2.safety_rails_unavailable', { reason: 'ScopeUnavailable' });
   });
 });

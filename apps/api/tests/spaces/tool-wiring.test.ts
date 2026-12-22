@@ -155,6 +155,7 @@ vi.mock('../../src/voice/audio/stt-tts.ts', () => ({
 
 vi.mock('../../src/voice/cardputer-conversation.ts', () => ({
   loadCardputerHistory: vi.fn(async () => []),
+  preparePrivateDeviceTurn: vi.fn(async () => null),
   persistDeviceTurn: vi.fn(async () => ({
     conversationId: 'cnv_device_1', created: false, title: 't', userMessageId: 'm', changedAt: 1,
   })),

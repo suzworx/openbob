@@ -28,8 +28,11 @@ injection cannot wait one turn to be read: on the web nothing from the blocked t
 device the prepared anchor is deleted and nothing is extracted, and in a shared thread the blocked
 trigger message is tombstoned.
 
-If a space's setting cannot be read, the turn runs the family checks (fail closed) and journals
-`v2.safety_rails_unavailable` instead of silently turning the rails off.
+If a space's setting, the turn's conversation scope or the space lookup cannot be read, or the
+device's anchor-prep write fails, the turn runs the family checks (fail closed) and journals
+`v2.safety_rails_unavailable` with an enum reason instead of silently turning the rails off. On a
+device's first turn the anchor write settles first so the setting read uses the space the turn really
+lands in. A guest turn, or a session with no account, stays off.
 
 ## Who can change it
 
@@ -87,6 +90,11 @@ only enum fields (`surface`, `phase`, `mode`, `check`, `outcome`).
   deliberately strict.
 - The fixture numbers below are a synthetic regression baseline, not a measurement of production
   traffic.
+- When rails are off, a web turn still does two extra serial database reads before storing and calling
+  the model: the conversation scope (or the private space lookup on a new conversation), then the
+  safety setting read. On an existing conversation the scope read is reused by the prep and the other
+  prep reads start in parallel with that check; a device turn settles its anchor write first when rails
+  are wired so a first turn or moved conversation reads the landed space.
 
 ## Fixture report and published numbers
 

@@ -29,6 +29,8 @@ interface SafetyOutputResult {
 
 export interface SafetyService {
   settingsForSpace(userId: string, spaceId: string | null): Promise<SafetySetting>;
+  /** Journals v2.safety_rails_unavailable with an enum reason and returns the fail-closed setting. */
+  unavailable(reason: string): SafetySetting;
   getSettings(userId: string, spaceId: string): Promise<SpaceSafetyRailsView>;
   saveSettings(userId: string, spaceId: string, raw: unknown): Promise<SpaceSafetyRailsView>;
   checkInput(setting: SafetySetting, text: string, surface: SafetySurface, signal?: AbortSignal): Promise<RailVerdict>;
@@ -104,6 +106,11 @@ export function createSafetyService(deps: { getDb(): Promise<Db>; nemo?: NemoCli
     return verdict;
   }
 
+  function markUnavailable(reason: string): SafetySetting {
+    journal('v2.safety_rails_unavailable', { reason });
+    return SAFETY_UNAVAILABLE;
+  }
+
   return {
     async settingsForSpace(userId, spaceId) {
       if (!spaceId) return SAFETY_OFF;
@@ -111,10 +118,10 @@ export function createSafetyService(deps: { getDb(): Promise<Db>; nemo?: NemoCli
         const view = await getSpaceSafetyRails(await deps.getDb(), userId, spaceId);
         return { mode: view.mode, customTerms: view.custom_terms };
       } catch (error) {
-        journal('v2.safety_rails_unavailable', { reason: error instanceof Error ? error.name : 'unknown' });
-        return SAFETY_UNAVAILABLE;
+        return markUnavailable(error instanceof Error ? error.name : 'unknown');
       }
     },
+    unavailable: markUnavailable,
     async getSettings(userId, spaceId) {
       return getSpaceSafetyRails(await deps.getDb(), userId, spaceId);
     },

@@ -11,6 +11,7 @@ import {
   agentUsageFields,
   MAX_HISTORY_MESSAGES,
   type AgentActionOutcome,
+  sessionUserId,
   sincePrevTurnMs,
   trimHistory,
   type AgentSectionSizes,
@@ -33,6 +34,8 @@ import { guardDeviceReply, holdOnceGameOpens } from '../../turn/game-turn.ts';
 import { guardSecretWord } from '../../turn/speech-guard.ts';
 import type { ChunkGapSummary } from '../../platform/observability/stream-timing.ts';
 import { SAFETY_OFF, refusalTextFor, type SafetySetting } from '../../safety/rails.ts';
+import type { SafetyService } from '../../safety/service.ts';
+import { ensurePrivateSpace } from '../../spaces/store.ts';
 
 // The early prep and speculative eligibility live in turn/; speculate.ts and workflow-voice-turn.ts import them from here.
 export { peekEarlyPrep, startEarlyPrep, takeEarlyPrep, type EarlyPrep } from '../../turn/early-prep.ts';
@@ -92,6 +95,45 @@ export interface ReplyOptions {
   toolGate?: Promise<void>;
 }
 
+/** A guest turn, or a session with no account, may stay off. */
+function deviceSafetyApplies(session: SessionDto, memory: TurnMemoryContext | null): boolean {
+  return !guestTurn(session) && (sessionUserId(session) !== undefined || memory !== null);
+}
+
+/** A speculative run never settles prepare or resolves a new space; an
+ *  unknown scope fails closed (the caller then marks it ineligible). */
+function speculativeSafetySetting(safety: SafetyService, memory: TurnMemoryContext): Promise<SafetySetting> | SafetySetting {
+  const spaceId = memory.conversation?.spaceId ?? null;
+  if (memory.scopeFailed === true || memory.conversation === null || spaceId === null) return safety.unavailable('ScopeUnavailable');
+  return safety.settingsForSpace(memory.userId, spaceId);
+}
+
+/** The private space for a turn with no known conversation; null when none could be resolved. */
+async function privateSpaceId(memory: TurnMemoryContext): Promise<string | null> {
+  try {
+    const space = await ensurePrivateSpace(memory.db, memory.userId);
+    return space?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The setting for the space the turn really lands in. When safety is wired
+ *  the anchor write is settled first so a first turn or a moved conversation
+ *  reads the landed space's setting; unknown/failed scopes fail closed. */
+async function resolveDeviceSafetySetting(
+  deps: TurnDeps, session: SessionDto, memory: TurnMemoryContext | null, prepare: Promise<void> | undefined, speculative: boolean,
+): Promise<SafetySetting> {
+  const safety = deps.safety;
+  if (!safety || !deviceSafetyApplies(session, memory)) return SAFETY_OFF;
+  if (memory === null) return safety.unavailable('ScopeUnavailable');
+  if (speculative) return speculativeSafetySetting(safety, memory);
+  if (prepare !== undefined) await prepare;
+  if (memory.scopeFailed === true) return safety.unavailable('ScopeUnavailable');
+  const spaceId = memory.conversation !== null ? memory.conversation?.spaceId ?? null : await privateSpaceId(memory);
+  return spaceId === null ? safety.unavailable('SpaceUnavailable') : safety.settingsForSpace(memory.userId, spaceId);
+}
+
 /** Runs the agent on the store-backed history (or in-memory fallback) and returns the reply.
  *  With `onText` the reply is streamed into it, unless a game is ACTIVE
  *  in this conversation (its guard needs the whole reply before any is spoken).
@@ -113,15 +155,16 @@ export async function generateReply(
 ): Promise<GeneratedReply> {
   const startedAt = Date.now();
   const speculative = options?.speculative === true ? { speculative: true } : {};
-  // The conversation's space sets the rails (off by default; no memory or
-  // space means off). A gated turn is never speculated: its checks commit.
+  // Per-step prep timings for the completed journal: ms only. prepare_ms is the anchor write's own, set when it settles.
+  const timings: Record<string, number> = {};
+  if (prepare !== undefined) timed(timings, 'prepare_ms', prepare).catch(() => undefined);
+  // The conversation's space sets the rails (off by default; no account or
+  // guest means off). A gated or unknown-scope turn is never speculated.
   const safety = deps.safety;
-  const safetySetting: SafetySetting = safety && memory
-    ? await safety.settingsForSpace(memory.userId, memory.conversation?.spaceId ?? null)
-    : SAFETY_OFF;
+  const safetySetting = await resolveDeviceSafetySetting(deps, session, memory, prepare, options?.speculative === true);
   const safetyOn = safety !== undefined && safetySetting.mode !== 'off';
   if (safetyOn && options?.speculative === true) throw new SpeculationIneligibleError();
-  if (safety && safetyOn && memory) {
+  if (safety && safetyOn) {
     const verdict = await safety.checkInput(safetySetting, transcriptText, 'device', signal);
     if (verdict.blocked) {
       // An early prep already started its reads; settle them quietly so a late
@@ -135,7 +178,7 @@ export async function generateReply(
           ]);
         }).catch(() => undefined);
       }
-      memory.inputBlocked = true;
+      if (memory !== null) memory.inputBlocked = true;
       return { text: refusalTextFor(verdict.check), streamed: false, actions: NO_AGENT_ACTION, toolParts: [], inputBlocked: true };
     }
   }
@@ -146,9 +189,6 @@ export async function generateReply(
   const waits: Record<string, number> = {};
   let sections: AgentSectionSizes = agentSectionSizes({ tools: {}, instructions: BOB_AGENT_INSTRUCTIONS });
   let agent: AgentImpl;
-  // Per-step prep timings for the completed journal: ms only. prepare_ms is the anchor write's own, set when it settles.
-  const timings: Record<string, number> = {};
-  if (prepare !== undefined) timed(timings, 'prepare_ms', prepare).catch(() => undefined);
   journalTurnStage({
     interface: 'cardputer', turnId: turnRef, stage: 'prep', outcome: 'started',
     fields: { board: sessionBoard(session), paired: memory !== null, conversation_id: session.activeConversationId, ...speculative },

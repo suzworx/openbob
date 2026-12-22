@@ -41,9 +41,9 @@ export const localFileSha256 = {
   'apps/ai/src/memory-tools.ts': '511b3470e03446325bfd4acff2eee1bf255df17f87205319c2c506f8d3c398b3',
   'apps/api/src/voice/voice-tools.ts': 'c185e1d6c39a4fe99dfb2854c9d0313525a7ae6c725a598495803efd7dcd3bd6',
   'apps/api/src/memory/extract.ts': '55e759c75522c53a69c077b47b99fc149571e69408d0c2302766e7f46d0bce16',
-  'apps/api/src/workflows/workflow-web-chat-turn.ts': 'ec8287fd3d3925b6e6d435a38a73889250132262bc2f501c0c393ecf96263099',
-  'apps/api/src/voice/turn/context.ts': '90b4bb5b664a766755430907bdee0f24ecf855df1872f070d8c8437953424bb0',
-  'apps/api/src/voice/turn/generate.ts': '0cf013f3fff1a78fedca234e8dc58d02e07458be71943c16a827cf04c45fee4b',
+  'apps/api/src/workflows/workflow-web-chat-turn.ts': 'f3c16c045dce89dbeffcb9a6b0cc31ead5204f06a380eb255d9c1026a1d25d02',
+  'apps/api/src/voice/turn/context.ts': 'cc03e23f92b7da0c16fdb06549c8bca534b0f03397d3e9c28a518c1cbd18e273',
+  'apps/api/src/voice/turn/generate.ts': '69afefa76c4d335ef8cb5ce5bc13cb4f2b6f1d321626afc5f5defe2a1fc4cb3a',
   'apps/api/src/conversations/scope.ts': '26f12d857657f2a7e9e8b8330a1b88f92cedbe6984a83373e22f2f952a222feb',
 
 } as const;

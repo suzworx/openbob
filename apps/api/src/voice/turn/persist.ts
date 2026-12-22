@@ -28,8 +28,12 @@ export async function prepareTurn(session: SessionDto, transcriptText: string, m
     if (!prepared) return;
     memory.prepared = prepared;
     memory.conversation = prepared.scope;
+    memory.scopeFailed = false;
     session.activeConversationId = prepared.conversationId;
   } catch {
+    // The anchor write failed: the rails must fail closed instead of reading
+    // the pre-prepare (possibly absent) scope as rails off.
+    memory.scopeFailed = true;
     journal('v2.turn_prepare_failed', { session: session.id });
   }
 }

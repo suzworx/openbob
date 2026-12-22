@@ -32,7 +32,7 @@ import type { Surface, TurnCtx, TurnMessage, TurnRun, WebChatOutput, WebChatTurn
 import { createOpeningConversation, storeUserMessage } from '../turn/chat-store.ts';
 import { createReplyPersister } from '../turn/chat-persist.ts';
 import { sendDocumentBusy, streamBlockedInput, streamReply } from '../turn/chat-stream-reply.ts';
-import { SAFETY_OFF, SAFETY_UNAVAILABLE, refusalTextFor, type SafetySetting } from '../safety/rails.ts';
+import { SAFETY_OFF, refusalTextFor, type SafetySetting } from '../safety/rails.ts';
 import { getConversationScope } from '../conversations/scope.ts';
 import { ensurePrivateSpace } from '../spaces/store.ts';
 
@@ -118,22 +118,35 @@ async function readExistingScope(db: Db, userId: string, conversationId: string)
   }
 }
 
+async function scopeSafetySetting(
+  safety: NonNullable<WebTurnDeps['safety']>, userId: string, scopeRead: Promise<ExistingScopeRead>,
+): Promise<SafetySetting> {
+  const read = await scopeRead;
+  if (read.failed || read.scope === null) return safety.unavailable('ScopeUnavailable');
+  return read.scope.spaceId ? safety.settingsForSpace(userId, read.scope.spaceId) : SAFETY_OFF;
+}
+
+async function newConversationSafetySetting(
+  safety: NonNullable<WebTurnDeps['safety']>, db: Db, userId: string,
+): Promise<SafetySetting> {
+  try {
+    const space = await ensurePrivateSpace(db, userId);
+    // Only a successful lookup that finds no space may be off.
+    return space?.id ? safety.settingsForSpace(userId, space.id) : SAFETY_OFF;
+  } catch {
+    return safety.unavailable('SpaceUnavailable');
+  }
+}
+
 async function inputSafety(
   deps: WebTurnDeps, db: Db, userId: string, existing: StoredConversation | null,
   scopeRead: Promise<ExistingScopeRead> | null, message: TurnMessage, surface: Surface, cancellation: WebChatTurnInput['cancellation'],
 ): Promise<InputSafety> {
   const safety = deps.safety;
   if (!safety) return { setting: SAFETY_OFF, blockedText: null };
-  let setting: SafetySetting;
-  if (scopeRead) {
-    const read = await scopeRead;
-    if (read.failed || read.scope === null) setting = SAFETY_UNAVAILABLE;
-    else setting = read.scope.spaceId ? await safety.settingsForSpace(userId, read.scope.spaceId) : SAFETY_OFF;
-  } else {
-    let spaceId: string | null = null;
-    try { spaceId = existing ? null : (await ensurePrivateSpace(db, userId)).id; } catch { spaceId = null; }
-    setting = spaceId ? await safety.settingsForSpace(userId, spaceId) : SAFETY_UNAVAILABLE;
-  }
+  const setting = scopeRead
+    ? await scopeSafetySetting(safety, userId, scopeRead)
+    : existing !== null ? safety.unavailable('ScopeUnavailable') : await newConversationSafetySetting(safety, db, userId);
   if (setting.mode === 'off') return { setting, blockedText: null };
   const verdict = await safety.checkInput(setting, textOf(message), surface, cancellation.agentSignal);
   return { setting, blockedText: verdict.blocked ? refusalTextFor(verdict.check) : null };
@@ -169,16 +182,12 @@ async function runTurn(deps: WebTurnDeps, input: WebChatTurnInput, out: WebChatO
     out.json(404, NOT_FOUND);
     return;
   }
-  // Resolve the space's safety setting and check the reader's text before
-  // anything is stored: a blocked turn creates no conversation and writes no
-  // message, so the next turn's history and memory extraction never see it.
   const existingScope = existing ? started(() => readExistingScope(db, userId, existing.id)) : null;
-  const safetySetting = await prepareInputSafety(deps, db, userId, existing, request, surface, cancellation, out, existingScope);
-  if (safetySetting === null) return;
   // The scope read the safety check started is reused by the prep, so a shared
   // conversation's scope is read once and one failed read cannot hide it.
   const preReadScope = existingScope ? existingScope.then((read) => read.scope) : undefined;
-  // The prep window opens here: its waits and other_ms sum to prep_ms.
+  // The prep window opens here: the safety check and the prep's independent
+  // reads start together; only the store and the model wait for the check.
   const clock = { startedAt: Date.now(), timings, waits: {} as PrepTimings };
   const app = started(() => timed(timings, 'app_preflight_ms', () => preflightApp(deps, db, conversationId, input)));
   let settleStore: (stored: Promise<string | null>) => void = () => undefined;
@@ -193,6 +202,11 @@ async function runTurn(deps: WebTurnDeps, input: WebChatTurnInput, out: WebChatO
     boundApp: binding?.generic === true, explicitApp, ...(preReadScope ? { preReadScope } : {}),
   }, textOf(message));
   const early = existing && pending ? prepFor(existing) : null;
+  // Resolve the space's safety setting and check the reader's text before
+  // anything is stored: a blocked turn creates no conversation and writes no
+  // message, so the next turn's history and memory extraction never see it.
+  const safetySetting = await prepareInputSafety(deps, db, userId, existing, request, surface, cancellation, out, existingScope);
+  if (safetySetting === null) return;
   try {
     // A named app is admitted before any message is written. Without one the preflight never refuses and never
     // makes the turn generic: it only finds the owner's default app, whose tools the build awaits, so nothing waits here.

@@ -72,7 +72,14 @@ vi.mock('../../src/spaces/active.ts', async (importOriginal) => ({
 }));
 vi.mock('../../src/voice/cardputer-conversation.ts', () => ({
   loadCardputerHistory: vi.fn(async () => []),
+  preparePrivateDeviceTurn: vi.fn(async () => null),
   persistDeviceTurn: vi.fn(async () => ({ conversationId: 'conv_1', created: false, title: 't', userMessageId: 'm', changedAt: 1 })),
+}));
+vi.mock('../../src/safety/store.ts', () => ({
+  getSpaceSafetyRails: vi.fn(async (_db: unknown, _userId: string, spaceId: string) => ({
+    space_id: spaceId, mode: 'off', custom_terms: [], can_edit: false,
+  })),
+  setSpaceSafetyRails: vi.fn(),
 }));
 // Null: no scope, so no early snapshot.
 vi.mock('../../src/conversations/scope.ts', async (importOriginal) => ({
