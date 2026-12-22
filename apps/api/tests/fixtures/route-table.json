@@ -282,6 +282,7 @@
   "GET /training-export/consent <fn>,<fn>",
   "PUT /training-export/consent <fn>,<fn>",
   "GET /training-export <fn>,<fn>",
+  "USE /api/account router",
   "GET /search wrapped",
   "USE /api router",
   "GET /usage wrapped",
