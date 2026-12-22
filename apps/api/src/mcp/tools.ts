@@ -76,7 +76,10 @@ function argumentPreview(args: Record<string, unknown>): string {
   if (entries.length === 0) return 'no arguments';
   const parts = entries.map(([key, value]) => {
     const raw = JSON.stringify(value) ?? String(value);
-    const clean = raw.replace(/\s+/gu, ' ').slice(0, PREVIEW_VALUE_MAX_CHARS);
+    const collapsed = raw.replace(/\s+/gu, ' ');
+    const clean = collapsed.length > PREVIEW_VALUE_MAX_CHARS
+      ? `${collapsed.slice(0, PREVIEW_VALUE_MAX_CHARS - 1)}…`
+      : collapsed;
     return `${key}=${clean}`;
   });
   const joined = parts.join(', ');

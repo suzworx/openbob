@@ -131,7 +131,14 @@ describe('MCP model tools: consent, confirmation and untrusted output', () => {
     const long = await call(tools, writeTool.toolId, { note: 'x'.repeat(500), z: { nested: true } }) as { data?: { question?: string } };
     expect(long.data?.question?.length ?? 0).toBeLessThan(400);
     expect(long.data?.question).toContain('note="xxxx');
+    expect(long.data?.question).toContain('…, z={"nested":true}');
     expect(long.data?.question).not.toContain('\n');
+    const many = Object.fromEntries(Array.from({ length: 20 }, (_, index) => [`key${index}`, 'value']));
+    const wide = await call(tools, writeTool.toolId, many) as { data?: { question?: string } };
+    expect(wide.data?.question).toContain('…? It can change data.');
+    const exact = await call(tools, writeTool.toolId, { note: 'y'.repeat(58) }) as { data?: { question?: string } };
+    expect(exact.data?.question).toContain(`note="${'y'.repeat(58)}"`);
+    expect(exact.data?.question).not.toContain('…?');
     const empty = createMcpModelTools({ execute: run, tools: [{ ...writeTool, toolId: 'mcp__n__empty__c1c2c3c4' }], scope: { userId: 'user-1', conversationId: randomUUID(), surface: 'web' } });
     const noArgs = await call(empty, 'mcp__n__empty__c1c2c3c4', {}) as { data?: { question?: string } };
     expect(noArgs.data?.question).toContain('with no arguments?');
