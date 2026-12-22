@@ -59,6 +59,7 @@ Edge function secrets are listed in `.env.supabase.example`, and the firmware si
 | `BOB_STT_HEDGE_MS` | `2500` |  | if BOB_STT_MODEL has not answered after BOB_STT_HEDGE_MS, the same audio also goes to BOB_STT_BACKUP_MODEL and the first success wins; the other request is aborted. 0 turns the backup off; a backup equal to the STT model never fires. |
 | `BOB_STT_BACKUP_MODEL` | `openai/gpt-4o-mini-transcribe` |  |  |
 | `BOB_EVAL_JUDGE_MODEL` *(commented)* |  |  | empty follows BOB_CHAT_MODEL (code default). |
+| `BOB_EVAL_BACKEND` *(commented)* |  |  | Evals (`npm run eval:*`). The suites in apps/ai/evals call the real agent through the AI Gateway, so they need AI_GATEWAY_API_KEY. By default eval runs stay in-process and upload nothing. BOB_EVAL_BACKEND=braintrust (with BRAINTRUST_API_KEY) uploads every suite's synthetic fixtures, replies, expected values, metadata and non-null scores to a Braintrust experiment named after the suite in the "openbob" project through the official SDK. Unknown values fail; a missing key fails before any task runs. |
 
 ## Memory
 
@@ -148,7 +149,7 @@ Edge function secrets are listed in `.env.supabase.example`, and the firmware si
 
 | Variable | Template value | Secret | Notes |
 | --- | --- | --- | --- |
-| `BOB_GOOGLE_BRIDGE_URL` |  |  | Evals (`npm run eval:*`). The suites in apps/ai/evals call the real agent through the AI Gateway, so they need AI_GATEWAY_API_KEY. Optional Google Workspace runtime. Configure all four together after migrations. The bridge is a separately deployed web endpoint (docs/google-connect.md). Generate a distinct random server-only bridge secret per environment. |
+| `BOB_GOOGLE_BRIDGE_URL` |  |  | Optional Google Workspace runtime. Configure all four together after migrations. The bridge is a separately deployed web endpoint (docs/google-connect.md). Generate a distinct random server-only bridge secret per environment. |
 | `BOB_GOOGLE_BRIDGE_SECRET` |  | yes |  |
 | `BOB_GOOGLE_CLIENT_ID` |  |  |  |
 | `BOB_GOOGLE_CALLBACK_URLS` |  |  | Comma-separated exact HTTPS app callbacks; each must have a distinct trusted origin. |
@@ -172,4 +173,5 @@ Edge function secrets are listed in `.env.supabase.example`, and the firmware si
 | `BOB_OTA_GITHUB_TAG` *(commented)* |  |  |  |
 | `GITHUB_RELEASES_TOKEN` *(commented)* |  | yes |  |
 | `BOB_PUBLIC_API_URL` *(commented)* |  |  |  |
+| `BRAINTRUST_API_KEY` *(commented)* |  | yes |  |
 
