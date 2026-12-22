@@ -15,6 +15,9 @@ const MAXIMUMS = {
   'http.request.client_error': 1, 'http.request.server_error': 1,
   'rag.duration_ms': 600000, 'rag.result_count': 1000000,
   'rag.failed': 1, 'rag.timeout': 1, 'rag.fallback': 1, 'rag.skipped': 1, 'rag.empty': 1,
+  // Memory gate rollout (off/shadow/on): score histogram 0..100, shadow would-skip and missed-memory flags, on-mode enforced skip.
+  'memory.gate.score': 100,
+  'memory.gate.would_skip': 1, 'memory.gate.missed_memory': 1, 'memory.gate.enforced_skipped': 1,
   'tool.duration_ms': 600000, 'tool.failed': 1, 'tool.cancelled': 1, 'tool.handled_failure': 1,
   'speech.duration_ms': 600000, 'speech.failed': 1, 'speech.timeout': 1, 'speech.cancelled': 1,
   'speech.input_chars': 1000000, 'speech.audio_ms': 600000,
@@ -95,7 +98,7 @@ const counters = new Map<string, Counter>();
 const gauges = new Map<string, () => readonly GaugeSeries[]>();
 
 /** 0/1 outcome flags are counters (one add per occurrence); `user.feedback` is 0/1 but means down/up, so it stays a histogram. */
-const FLAG_SUFFIX = /\.(failed|rejected|aborted|cancelled|empty|completed|timeout|fallback|skipped|cache_hit|cache_miss|cache_bypass|client_error|server_error|handled_failure|budget_exhausted)$/;
+const FLAG_SUFFIX = /\.(failed|rejected|aborted|cancelled|empty|completed|timeout|fallback|skipped|cache_hit|cache_miss|cache_bypass|client_error|server_error|handled_failure|budget_exhausted|would_skip|missed_memory|enforced_skipped)$/;
 const isFlag = (name: string): boolean => FLAG_SUFFIX.test(name) && MAXIMUMS[name as ObservationMetricName] === 1;
 
 /** Each metric's largest accepted value. */

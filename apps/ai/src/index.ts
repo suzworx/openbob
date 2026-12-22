@@ -189,7 +189,7 @@ export {
 } from './memory-safety.ts';
 export { canonicalMemoryVoice } from './memory-style.ts';
 export { createMemoryJudge, type MemoryJudge, type MemoryJudgeVerdict } from './memory-judge.ts';
-export { createMemoryGate, MEMORY_GATE_THRESHOLD, memoryGateMode, type MemoryGate } from './memory-gate.ts';
+export { createMemoryGate, MEMORY_GATE_THRESHOLD, memoryGateMode, memoryGateModeReport, type MemoryGate, type MemoryGateMode, type MemoryGateModeReport } from './memory-gate.ts';
 export {
   createMemoryExtractor,
   findDuplicate,

@@ -6,7 +6,7 @@
  * unmarked so the next boot's scan retries it. It never throws into the
  * caller; journals carry metadata only, never content.
  */
-import { canonicalMemoryVoice, findDuplicate, MEMORY_GATE_THRESHOLD, updateActiveSpanMetadata, type ExistingMemory, type ExtractInput, type ExtractResult, type Embedder, type MemoryGate } from '@bob/ai';
+import { canonicalMemoryVoice, findDuplicate, MEMORY_GATE_THRESHOLD, recordObservationMetrics, updateActiveSpanMetadata, type ExistingMemory, type ExtractInput, type ExtractResult, type Embedder, type MemoryGate } from '@bob/ai';
 import { telemetryConversationId } from '../platform/observability/conversation-correlation.ts';
 import { traceWorkflow, type SetWorkflowOutcome } from '../platform/observability/workflow-diagnostics.ts';
 import type { JournalFields } from '../platform/logger.ts';
@@ -107,6 +107,31 @@ function errorCause(error: unknown): { error_name: string; error_status?: number
 
 function roundScore(score: number): number {
   return Math.round(score * 100) / 100;
+}
+
+function noteGateScore(score: number): void {
+  recordObservationMetrics([{ name: 'memory.gate.score', value: Math.round(Math.min(1, Math.max(0, score)) * 100) }]);
+}
+
+/** Shadow comparison record: score, would-skip and whether extraction stored something (counts/scores only). */
+function noteShadowGate(
+  gateScore: number,
+  storedOps: number,
+  journal: (event: string, fields?: JournalFields) => void,
+): void {
+  const wouldSkip = gateScore < MEMORY_GATE_THRESHOLD;
+  const stored = storedOps > 0;
+  journal('v2.memory_gate_shadow', {
+    gate_score: roundScore(gateScore),
+    threshold: MEMORY_GATE_THRESHOLD,
+    would_skip: wouldSkip,
+    extracted_stored: stored,
+    stored_ops: storedOps,
+  });
+  recordObservationMetrics([
+    { name: 'memory.gate.would_skip', value: Number(wouldSkip) },
+    { name: 'memory.gate.missed_memory', value: Number(wouldSkip && stored) },
+  ]);
 }
 
 /** A coarse label from the mean op confidence, never the raw distribution. */
@@ -332,7 +357,9 @@ export function createMemoryExtractionWorker(deps: MemoryExtractionWorkerDeps): 
       } catch (error) {
         deps.journal('v2.memory_gate_failed', errorCause(error));
       }
+      if (gateScore !== undefined) noteGateScore(gateScore);
       if (deps.memoryGate.enforce && gateScore !== undefined && gateScore < MEMORY_GATE_THRESHOLD) {
+        recordObservationMetrics([{ name: 'memory.gate.enforced_skipped', value: 1 }]);
         return skipTurn(userId, turn, outcome, 'gated', { gate_score: roundScore(gateScore) });
       }
     }
@@ -405,6 +432,10 @@ export function createMemoryExtractionWorker(deps: MemoryExtractionWorkerDeps): 
     // found already stored counts as a noop, and as a duplicate when it was an add.
     const decided = Array.isArray(applied) && applied.length === ops.length ? applied : null;
     const finalOps = decided ? decided.map((entry) => entry.op) : ops.map((op) => op.op);
+    const storedOps = finalOps.filter((op) => op === 'add' || op === 'update' || op === 'supersede').length;
+    if (deps.memoryGate !== undefined && !deps.memoryGate.enforce && gateScore !== undefined) {
+      noteShadowGate(gateScore, storedOps, deps.journal);
+    }
     const deduped = decided ? decided.filter((entry) => entry.guard !== 'none').length : 0;
     const addsDeduped = decided ? decided.filter((entry, index) => entry.guard !== 'none' && ops[index]?.op === 'add').length : 0;
     const duplicates = (result.rejected?.duplicate ?? 0) + echoDuplicates + addsDeduped;

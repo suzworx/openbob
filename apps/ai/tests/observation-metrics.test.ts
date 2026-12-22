@@ -18,7 +18,7 @@ describe('counters exist at 0 before their first event', () => {
   // A series born at 1 hides its first increment from increase()/rate(); a flag that never fires never appears at all.
   it('exports every 0/1 flag counter at 0 straight after init, and no histogram until it is recorded', async () => {
     const metrics = await collected();
-    expect(COUNTERS).toHaveLength(33);
+    expect(COUNTERS).toHaveLength(36);
     for (const name of COUNTERS) {
       const metric = metrics.get(`bob.${name}`);
       expect(metric?.dataPointType, name).toBe(DataPointType.SUM);

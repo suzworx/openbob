@@ -46,3 +46,30 @@ it('reports account and startup store failures without throwing to callers', asy
   expect(recordObservationMetrics).toHaveBeenCalledTimes(2);
   expect(vi.mocked(recordObservationMetrics).mock.calls.every((call) => call[0].some((sample) => sample.name === 'workflow.failed' && sample.value === 1))).toBe(true);
 });
+
+it('records memory gate score, would-skip, missed-memory and enforced-skip metrics through neutral telemetry', async () => {
+  vi.useFakeTimers();
+  const samples = () => vi.mocked(recordObservationMetrics).mock.calls.flatMap((call) => call[0]);
+  const shadowStored = dependencies({
+    memoryGate: { score: async () => 0.04, enforce: false },
+    extractor: vi.fn(async () => ({ ops: [{ op: 'add' as const, kind: 'fact' as const, content: 'A fact.', confidence: 0.9 }], dropped: { secret: 0, sensitive: 0 } })),
+  });
+  const worker = createMemoryExtractionWorker(shadowStored);
+  worker.enqueue('account_0001');
+  await vi.advanceTimersByTimeAsync(1);
+  await worker.stop();
+  expect(samples()).toContainEqual({ name: 'memory.gate.score', value: 4 });
+  expect(samples()).toContainEqual({ name: 'memory.gate.would_skip', value: 1 });
+  expect(samples()).toContainEqual({ name: 'memory.gate.missed_memory', value: 1 });
+  expect(samples().some((sample) => sample.name === 'memory.gate.enforced_skipped')).toBe(false);
+
+  vi.mocked(recordObservationMetrics).mockClear();
+  const enforced = dependencies({ memoryGate: { score: async () => 0.04, enforce: true } });
+  const enforcedWorker = createMemoryExtractionWorker(enforced);
+  enforcedWorker.enqueue('account_0001');
+  await vi.advanceTimersByTimeAsync(1);
+  await enforcedWorker.stop();
+  expect(samples()).toContainEqual({ name: 'memory.gate.score', value: 4 });
+  expect(samples()).toContainEqual({ name: 'memory.gate.enforced_skipped', value: 1 });
+  expect(samples().some((sample) => sample.name === 'memory.gate.missed_memory')).toBe(false);
+});
