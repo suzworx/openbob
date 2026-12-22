@@ -9,6 +9,7 @@ import { BobAppActionSchema, BobAppCreateSchema, BobAppDeleteSchema, BobAppMutat
 import { DiagnosticsBundleSchema } from './devices/control/protocol.ts';
 import { TimerCancelResponseSchema } from './timers/http.ts';
 import { TrainingConsentRequestSchema, TrainingConsentResponseSchema } from './account/training-export-schemas.ts';
+import { SetSpaceSafetyRailsSchema } from './safety/schemas.ts';
 
 const id = z.object({ id: z.string().uuid() });
 const notOwnedDevice = { description: 'The device is missing or belongs to another account.' };
@@ -91,6 +92,8 @@ const webApiOperationDescriptions: Record<string, string> = {
   'PUT /api/spaces/:id/owner': 'Transfers space ownership to the specified member and returns the updated space summary.',
   'GET /api/spaces/:id/invitations': 'Lists invitations for a space visible to the signed-in account.',
   'POST /api/spaces/:id/invitations': 'Creates a space invitation and returns its token for sharing; email delivery is reported separately and may fail.',
+  'GET /api/spaces/:id/safety-rails': 'Returns the safety rails mode, custom terms and caller edit right for an accessible space; a missing or hidden space returns not found.',
+  'PUT /api/spaces/:id/safety-rails': 'Saves the space safety rails mode and up to twenty custom terms. Only a space owner or admin may edit; members are refused and invalid bodies are rejected.',
   'DELETE /api/invitations/:id': 'Revokes a space invitation and returns no content.',
   'POST /api/invitations/:token/accept': 'Accepts a space invitation for the signed-in account and reports whether it was accepted or already applied.',
   'GET /api/group-chats': 'Lists group conversations available to the signed-in account.',
@@ -199,6 +202,14 @@ const marketingCampaignDocOverrides: ApiOverrides = {
 
 const explicitWebApiDocOverrides: ApiOverrides = {
   ...marketingCampaignDocOverrides,
+  'GET /api/spaces/:id/safety-rails': { params: id, additionalResponses: {
+    '404': { description: 'The space is missing or not visible to the signed-in account.' },
+  } },
+  'PUT /api/spaces/:id/safety-rails': { params: id, body: SetSpaceSafetyRailsSchema, additionalResponses: {
+    '400': { description: 'The mode or custom terms are invalid.' },
+    '403': { description: 'Only a space owner or admin can change safety rails.' },
+    '404': { description: 'The space is missing or not visible to the signed-in account.' },
+  } },
   'GET /api/bob-apps/marketing/installations/:installationId/campaigns/:campaignId/review': { description: 'Returns one complete saved group plan snapshot, up to100 posts across all channels, plus retained notes and editorial approval history. This grants no publishing authority.', additionalResponses: { '404': { description: 'The shared plan is unavailable.' } } },
   'POST /api/bob-apps/marketing/installations/:installationId/campaigns/:campaignId/review/approve': { description: 'A currently authorized owner/admin explicitly approves the displayed complete saved snapshot. Rechecks current session, plan revision, lifecycle generation and pack/content hash under locks. Draft readiness stays unchanged and publishing is not connected.', additionalResponses: { '401': { description: 'The session is no longer active.' }, '403': { description: 'Only a current space owner/admin can approve.' }, '404': { description: 'The shared plan is unavailable.' }, '409': { description: 'The plan changed. Review the latest snapshot before another explicit approval.' } } },
   'GET /api/bob-apps/marketing/installations/:installationId/conversations/:conversationId/selection': { params: z.strictObject({ installationId: z.uuid(), conversationId: web.OpaqueId }), description: 'Reads the selected campaign in an accessible matching private or ordinary group conversation. A missing selection is null; an unavailable installation or conversation is 404.', additionalResponses: { '404': { description: 'The installation or private conversation is unavailable.' } } },

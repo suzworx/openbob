@@ -577,6 +577,14 @@
   },
   {
     "method": "GET",
+    "path": "/api/spaces/:id/safety-rails"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/spaces/:id/safety-rails"
+  },
+  {
+    "method": "GET",
     "path": "/api/group-chats"
   },
   {

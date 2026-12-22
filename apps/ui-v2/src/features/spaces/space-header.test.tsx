@@ -20,7 +20,7 @@ vi.mock('@astryxdesign/core/VisuallyHidden', () => ({
 }));
 
 // In SPACE_SECTIONS order, so a section and its visible tab stay paired.
-const TAB_LABELS = ['Threads', 'Tasks', 'Notes', 'Agenda', 'Members', 'Apps'];
+const TAB_LABELS = ['Threads', 'Tasks', 'Notes', 'Agenda', 'Members', 'Apps', 'Safety'];
 
 const MEMBERS = [
   { user_id: 'u-self-0123456789', role: 'owner', joined_at: 1, display_name: 'Sam', handle: 'sam', email: null },
@@ -115,7 +115,7 @@ describe('SpaceHeader', () => {
       cleanup();
       renderHeader({ section });
       const tabs = TAB_LABELS.map((label) => screen.getByRole('button', { name: label }));
-      expect(tabs).toHaveLength(6);
+      expect(tabs).toHaveLength(TAB_LABELS.length);
       expect(tabs.filter((tab) => tab.getAttribute('aria-current') === 'true')).toHaveLength(1);
       expect(tabs.filter((tab) => tab.getAttribute('data-selected') === 'selected')).toHaveLength(1);
       expect(

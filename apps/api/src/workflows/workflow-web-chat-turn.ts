@@ -31,7 +31,10 @@ import { journalWebAgentStarted, storedToUiMessages } from '../conversations/web
 import type { Surface, TurnCtx, TurnMessage, TurnRun, WebChatOutput, WebChatTurnInput, WebChatTurnPorts, WebTurnDeps } from '../turn/chat-turn-ctx.ts';
 import { createOpeningConversation, storeUserMessage } from '../turn/chat-store.ts';
 import { createReplyPersister } from '../turn/chat-persist.ts';
-import { sendDocumentBusy, streamReply } from '../turn/chat-stream-reply.ts';
+import { sendDocumentBusy, streamBlockedInput, streamReply } from '../turn/chat-stream-reply.ts';
+import { SAFETY_OFF, refusalTextFor, type SafetySetting } from '../safety/rails.ts';
+import { getConversationScope } from '../conversations/scope.ts';
+import { ensurePrivateSpace } from '../spaces/store.ts';
 
 const journal = moduleJournal('conversations');
 
@@ -99,6 +102,72 @@ function refuseBinding(deps: WebTurnDeps, out: WebChatOutput, cause: unknown): v
   out.json(status, body);
 }
 
+function turnWorkflowId(surface: Surface, request: WebChatTurnInput['request'], regenerate: boolean | undefined): string {
+  return surface === 'web_voice' && !regenerate ? request.workflowId ?? randomUUID() : randomUUID();
+}
+
+type InputSafety = { setting: SafetySetting; blockedText: string | null };
+/** The existing conversation's scope, read before the input check; a failed or hidden scope fails the rails closed. */
+type ExistingScopeRead = { failed: boolean; scope: Awaited<ReturnType<typeof getConversationScope>> };
+
+async function readExistingScope(db: Db, userId: string, conversationId: string): Promise<ExistingScopeRead> {
+  try {
+    return { failed: false, scope: await getConversationScope(db, userId, conversationId) };
+  } catch {
+    return { failed: true, scope: null };
+  }
+}
+
+async function scopeSafetySetting(
+  safety: NonNullable<WebTurnDeps['safety']>, userId: string, scopeRead: Promise<ExistingScopeRead>,
+): Promise<SafetySetting> {
+  const read = await scopeRead;
+  if (read.failed || read.scope === null) return safety.unavailable('ScopeUnavailable');
+  return read.scope.spaceId ? safety.settingsForSpace(userId, read.scope.spaceId) : SAFETY_OFF;
+}
+
+async function newConversationSafetySetting(
+  safety: NonNullable<WebTurnDeps['safety']>, db: Db, userId: string,
+): Promise<SafetySetting> {
+  try {
+    const space = await ensurePrivateSpace(db, userId);
+    // Only a successful lookup that finds no space may be off.
+    return space?.id ? safety.settingsForSpace(userId, space.id) : SAFETY_OFF;
+  } catch {
+    return safety.unavailable('SpaceUnavailable');
+  }
+}
+
+async function inputSafety(
+  deps: WebTurnDeps, db: Db, userId: string, existing: StoredConversation | null,
+  scopeRead: Promise<ExistingScopeRead> | null, message: TurnMessage, surface: Surface, cancellation: WebChatTurnInput['cancellation'],
+): Promise<InputSafety> {
+  const safety = deps.safety;
+  if (!safety) return { setting: SAFETY_OFF, blockedText: null };
+  const setting = scopeRead
+    ? await scopeSafetySetting(safety, userId, scopeRead)
+    : existing !== null ? safety.unavailable('ScopeUnavailable') : await newConversationSafetySetting(safety, db, userId);
+  if (setting.mode === 'off') return { setting, blockedText: null };
+  const verdict = await safety.checkInput(setting, textOf(message), surface, cancellation.agentSignal);
+  return { setting, blockedText: verdict.blocked ? refusalTextFor(verdict.check) : null };
+}
+
+/** Resolves the setting and checks the input before anything is stored; null means the refusal was streamed. */
+async function prepareInputSafety(
+  deps: WebTurnDeps, db: Db, userId: string, existing: StoredConversation | null,
+  request: WebChatTurnInput['request'], surface: Surface, cancellation: WebChatTurnInput['cancellation'], out: WebChatOutput,
+  scopeRead: Promise<ExistingScopeRead> | null,
+): Promise<SafetySetting | null> {
+  const safety = await inputSafety(deps, db, userId, existing, scopeRead, request.message, surface, cancellation);
+  if (safety.blockedText === null) return safety.setting;
+  await streamBlockedInput(out, {
+    text: safety.blockedText,
+    workflowId: surface === 'web_voice' ? request.workflowId ?? randomUUID() : randomUUID(),
+    ...(existing !== null ? { conversationId: existing.id, title: existing.title } : {}),
+  });
+  return null;
+}
+
 async function runTurn(deps: WebTurnDeps, input: WebChatTurnInput, out: WebChatOutput, ports: WebChatTurnPorts): Promise<void> {
   const { userId, request, cancellation } = input;
   const db = await deps.getDb();
@@ -113,7 +182,12 @@ async function runTurn(deps: WebTurnDeps, input: WebChatTurnInput, out: WebChatO
     out.json(404, NOT_FOUND);
     return;
   }
-  // The prep window opens here: its waits and other_ms sum to prep_ms.
+  const existingScope = existing ? started(() => readExistingScope(db, userId, existing.id)) : null;
+  // The scope read the safety check started is reused by the prep, so a shared
+  // conversation's scope is read once and one failed read cannot hide it.
+  const preReadScope = existingScope ? existingScope.then((read) => read.scope) : undefined;
+  // The prep window opens here: the safety check and the prep's independent
+  // reads start together; only the store and the model wait for the check.
   const clock = { startedAt: Date.now(), timings, waits: {} as PrepTimings };
   const app = started(() => timed(timings, 'app_preflight_ms', () => preflightApp(deps, db, conversationId, input)));
   let settleStore: (stored: Promise<string | null>) => void = () => undefined;
@@ -125,9 +199,14 @@ async function runTurn(deps: WebTurnDeps, input: WebChatTurnInput, out: WebChatO
   const explicitApp = request.appBinding !== undefined;
   const prepFor = (conversation: StoredConversation): WebPrep => startWebPrep({
     deps, db, userId, conversationId: conversation.id, regenerate, signal: cancellation.agentSignal, timeZone: input.timeZone(), timings, app, stored, pending,
-    boundApp: binding?.generic === true, explicitApp,
+    boundApp: binding?.generic === true, explicitApp, ...(preReadScope ? { preReadScope } : {}),
   }, textOf(message));
   const early = existing && pending ? prepFor(existing) : null;
+  // Resolve the space's safety setting and check the reader's text before
+  // anything is stored: a blocked turn creates no conversation and writes no
+  // message, so the next turn's history and memory extraction never see it.
+  const safetySetting = await prepareInputSafety(deps, db, userId, existing, request, surface, cancellation, out, existingScope);
+  if (safetySetting === null) return;
   try {
     // A named app is admitted before any message is written. Without one the preflight never refuses and never
     // makes the turn generic: it only finds the owner's default app, whose tools the build awaits, so nothing waits here.
@@ -143,17 +222,17 @@ async function runTurn(deps: WebTurnDeps, input: WebChatTurnInput, out: WebChatO
   const opened = existing ? { conversation: existing, createdTitle: id ? null : existing.title, openingMessageId: null }
     : await waitedFor(clock.waits, 'store_wait_ms', timed(timings, 'store_ms', () => createOpeningConversation(db, userId, message, surface)));
 
-  const workflowId = surface === 'web_voice' && !regenerate ? request.workflowId ?? randomUUID() : randomUUID();
+  const workflowId = turnWorkflowId(surface, request, regenerate);
   await traceWebTurn(opened.conversation.id, userId, cancellation.turnId, async (traceId) => {
     const ctx: TurnCtx = { deps, db, userId, surface, regenerate, message, conversation: opened.conversation, createdTitle: opened.createdTitle, input, out, ports, traceId, workflowId, app: binding, clock, stored };
     settleStore(opened.openingMessageId !== null ? Promise.resolve(opened.openingMessageId) : timed(timings, 'store_ms', () => storeUserMessage(ctx, editFrom, editFromStart)));
     if (!pending) await waitedFor(clock.waits, 'store_wait_ms', stored);
-    await answerTurn(ctx, early ?? prepFor(opened.conversation));
+    await answerTurn(ctx, early ?? prepFor(opened.conversation), safetySetting);
   }, workflowId);
 }
 
 
-async function answerTurn(ctx: TurnCtx, prep: WebPrep): Promise<void> {
+async function answerTurn(ctx: TurnCtx, prep: WebPrep, safetySetting: SafetySetting): Promise<void> {
   const { deps, db, userId, conversation, message, regenerate, out, input } = ctx;
   const { turnId } = input.cancellation;
   const { waits } = ctx.clock;
@@ -172,6 +251,8 @@ async function answerTurn(ctx: TurnCtx, prep: WebPrep): Promise<void> {
   const userMessageAnchor = await prep.anchor;
   const scope = await waitedFor(waits, 'scope_wait_ms', prep.scope);
   const memoryOn = await waitedFor(waits, 'scope_wait_ms', prep.memoryOn);
+  const safety = deps.safety;
+  const safetyOn = safety !== undefined && safetySetting.mode !== 'off';
   const retrieval = await prep.retrieval;
   // Two bounds, both on what the provider is shown and neither on the store:
   // message count first, then the attachment-byte budget over what survives.
@@ -199,7 +280,10 @@ async function answerTurn(ctx: TurnCtx, prep: WebPrep): Promise<void> {
   // only the network writes stop.
   const run: TurnRun = { clientGone: false, gameTurn: null };
   out.onDisconnect(() => { run.clientGone = true; });
-  const reply = createReplyPersister(ctx, run, memoryOn);
+  const outputCheck = safety && safetyOn
+    ? (text: string) => safety.checkOutput(safetySetting, text, ctx.surface, input.cancellation.agentSignal).then((checked) => checked.text)
+    : undefined;
+  const reply = createReplyPersister(ctx, run, memoryOn, outputCheck);
 
   // Capability tools are built on every turn, memory on or off, so the tool
   // set does not flip with memory availability; memory off drops only the
@@ -209,6 +293,7 @@ async function answerTurn(ctx: TurnCtx, prep: WebPrep): Promise<void> {
   const built = await buildTurnAgent({
     deps, db, userId, conversationId: conversation.id, turnId, surface: ctx.surface, agentSignal: input.cancellation.agentSignal,
     reads: prep.reads, waits, toolGate: ctx.stored, scope, retrieval, block, userMessageAnchor, timeZone: input.timeZone(),
+    safetySetting,
     onGameTurn: (turn) => { run.gameTurn = turn; },
     appTools: appTools.tools,
     ...(ctx.app?.generic ? { boundApp: { kind: 'declarative' as const } } : {}),
@@ -231,5 +316,5 @@ async function answerTurn(ctx: TurnCtx, prep: WebPrep): Promise<void> {
     history_chars: prior.reduce((total, entry) => total + textChars(entry.parts), 0),
     history_attachment_bytes: replayed,
   });
-  await streamReply(ctx, run, reply, { agent, uiMessages, started: turnStartedAt, sincePrevTurn });
+  await streamReply(ctx, run, reply, { agent, uiMessages, started: turnStartedAt, sincePrevTurn, safetyGated: safetyOn });
 }

@@ -37,6 +37,7 @@ import { listGoogleCalendarSelections } from './integrations/google-calendar-sel
 import { createAppTurnExtension, type AppTurnExtension } from './bob-apps/app-turn-extension.ts';
 import { saveAppIdea } from './workflows/workflow-app-idea.ts';
 import { mcpServiceFromEnv, type McpService } from './mcp/service.ts';
+import { createSafetyServiceFromEnv, type SafetyService } from './safety/service.ts';
 
 export interface AppDeps {
   /** Configured only with verified Google grants; shared by web and device. */
@@ -50,6 +51,8 @@ export interface AppDeps {
   insightRefresh?: ReturnType<typeof createInsightRefresh>;
   /** The installed apps' one turn extension point (spec 015 U1): device, web and thread turns reach apps only through it. */
   appTurnTools: AppTurnExtension;
+  /** Per-space safety rails (local checks plus the optional NeMo Guardrails hook); off by default. */
+  safety?: SafetyService;
   /** The shared database handle, resolved when first needed. */
   getDb(): Promise<Db>;
   /** Speech in and out (ADR 0002): the device turn and the browser voice routes share it. */
@@ -80,7 +83,8 @@ export function registerDeviceConnectedGauge(sessions: DeviceSessions): void {
   });
 }
 
-export function createAppDeps(options: Pick<AppDeps, 'googleTools' | 'googleAgenda' | 'googleConnection' | 'routineDigest' | 'insightRefresh'> = {}): AppDeps {
+export function createAppDeps(options: Pick<AppDeps, 'googleTools' | 'googleAgenda' | 'googleConnection' | 'routineDigest' | 'insightRefresh' | 'safety'> = {}): AppDeps {
+  const safety = options.safety ?? createSafetyServiceFromEnv({ getDb });
   const google = createGoogleRuntime(getDb);
   const googleTools = options.googleTools ?? google?.tools;
   const googleAgenda = options.googleAgenda ?? google?.agenda;
@@ -120,6 +124,7 @@ export function createAppDeps(options: Pick<AppDeps, 'googleTools' | 'googleAgen
     googleTools,
     appTurnTools,
     ...(mcp ? { mcp } : {}),
+    safety,
     getDb,
     recordTurnMetric,
     embedder: embedderOnce,
@@ -131,5 +136,5 @@ export function createAppDeps(options: Pick<AppDeps, 'googleTools' | 'googleAgen
     startEarlyPrep: (session, turnRef) => { startEarlyPrep(turn, session, turnRef); },
     onEndOfTurn: (session, turnRef, event, hypothesis) => { onSpeculationEvent(turn, session, turnRef, event, hypothesis); },
   };
-  return { appTurnTools, getDb, speech, agent, deviceSessions, embedder: embedderOnce, timerScheduler, timersChanged: changed, turn, recordTurnMetric, googleTools, googleAgenda, googleConnection, routineDigest, insightRefresh, ...(mcp ? { mcp } : {}) };
+  return { appTurnTools, safety, getDb, speech, agent, deviceSessions, embedder: embedderOnce, timerScheduler, timersChanged: changed, turn, recordTurnMetric, googleTools, googleAgenda, googleConnection, routineDigest, insightRefresh, ...(mcp ? { mcp } : {}) };
 }

@@ -9,7 +9,7 @@
  * Journal: turn stages web/prep completed, web/agent completed|failed, web/input failed; one turn metric row.
  */
 import { randomUUID } from 'node:crypto';
-import { createAgentUIStreamResponse, type UIMessage } from 'ai';
+import { createAgentUIStreamResponse, createUIMessageStream, createUIMessageStreamResponse, type UIMessage } from 'ai';
 import { prepareDocumentMessages } from '../conversations/document-attachments.ts';
 import { agentUsageFields, classifyFailure, type AgentUsageStep } from '../voice/turn-core.ts';
 import { journalTurnStage } from '../voice/turn-journal.ts';
@@ -23,6 +23,60 @@ import {
 import type { ReplyPersister } from './chat-persist.ts';
 import type { TurnCtx, TurnRun, WebChatOutput } from './chat-turn-ctx.ts';
 
+export interface BlockedInput {
+  text: string;
+  workflowId: string;
+  traceId?: string;
+  /** Present for an existing conversation; a blocked new conversation on a web turn is not created. */
+  conversationId?: string;
+  title?: string;
+}
+
+function refusalResponse(metadata: Record<string, unknown>, text: string): Response {
+  const stream = createUIMessageStream({
+    execute: ({ writer }) => {
+      writer.write({ type: 'start', messageId: randomUUID(), messageMetadata: metadata } as never);
+      writer.write({ type: 'text-start', id: 'safety-refusal' });
+      writer.write({ type: 'text-delta', id: 'safety-refusal', delta: text });
+      writer.write({ type: 'text-end', id: 'safety-refusal' });
+      writer.write({ type: 'finish', messageMetadata: metadata } as never);
+    },
+  });
+  return createUIMessageStreamResponse({ stream });
+}
+
+async function pipeRefusalBody(out: WebChatOutput, body: ReadableStream<Uint8Array>): Promise<void> {
+  const reader = body.getReader();
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) return;
+      out.write(Buffer.from(chunk.value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+/**
+ * A kind refusal in Bob's voice for an input the space's rails block: no model
+ * or tool runs and nothing from the blocked turn is stored, so the next turn's
+ * history and memory extraction never see the blocked message. The reader gets
+ * a normal UI message stream with the refusal.
+ */
+export async function streamBlockedInput(out: WebChatOutput, input: BlockedInput): Promise<void> {
+  const metadata = {
+    workflowId: input.workflowId,
+    createdAt: Date.now(),
+    ...(input.traceId ? { traceId: input.traceId } : {}),
+    ...(input.conversationId ? { conversationId: input.conversationId, ...(input.title ? { title: input.title } : {}) } : {}),
+  };
+  const upstream = refusalResponse(metadata, input.text);
+  out.openStream(upstream.status, upstream.headers);
+  if (upstream.body) await pipeRefusalBody(out, upstream.body);
+  out.end();
+}
+
 export function sendDocumentBusy(error: unknown, out: WebChatOutput): boolean {
   if (!(error instanceof Error) || error.message !== 'document_busy') return false;
   out.json(503, { error: { code: 'document_busy', message: 'Bob is reading a few documents. Please try again in a moment.' } }, { 'Retry-After': '5' });
@@ -34,7 +88,7 @@ class StoreFailure extends Error {
   constructor(readonly failure: unknown) { super('store_failed'); }
 }
 
-export interface StreamInput { agent: AgentImpl; uiMessages: UIMessage[]; started: number; sincePrevTurn: number | undefined; }
+export interface StreamInput { agent: AgentImpl; uiMessages: UIMessage[]; started: number; sincePrevTurn: number | undefined; safetyGated?: boolean; }
 
 export async function streamReply(ctx: TurnCtx, run: TurnRun, reply: ReplyPersister, input: StreamInput): Promise<void> {
   const { deps, userId, conversation, surface, out, traceId, workflowId, createdTitle } = ctx;
@@ -120,7 +174,7 @@ export async function streamReply(ctx: TurnCtx, run: TurnRun, reply: ReplyPersis
     out.openStream(upstream.status, upstream.headers);
     if (!upstream.body) { out.end(); return; }
     const decoder = new TextDecoder(), reader = upstream.body.getReader();
-    const gate = createGameStreamGate(() => run.gameTurn?.gameTurn === true, checkOnce), sawFirstText = ctx.ports.createFirstTextDetector();
+    const gate = createGameStreamGate(() => input.safetyGated === true || run.gameTurn?.gameTurn === true, checkOnce), sawFirstText = ctx.ports.createFirstTextDetector();
     try {
       // Drained to the end even after the reader leaves: the agent, its tools
       // and onEnd's persistence all run off this stream.

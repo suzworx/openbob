@@ -17,6 +17,7 @@ import { navigateTo, routeFromPath, spacePath, useLocationPath, type SpaceSectio
 import { AgendaPanel } from '../productivity/agenda-panel';
 import { MembersPanel } from './members-panel';
 import { NotesPanel } from '../productivity/notes-panel';
+import { SafetyPanel } from './safety-panel';
 import { SPACE_GUTTER, SPACE_PHONE_GUTTER, SpaceHeader, spaceSections } from './space-header';
 import { TasksPanel } from '../productivity/tasks-panel';
 import { ThreadPanel, ThreadTitleBar } from './thread-panel';
@@ -188,6 +189,8 @@ export function SpacesPage(): ReactElement {
     sectionContent = <NotesPanel key={`notes:${activeSpace.id}:${focusNoteId ?? ''}`} space={activeSpace} focusNoteId={focusNoteId} />;
   } else if (section === 'agenda') {
     sectionContent = <AgendaPanel space={activeSpace} />;
+  } else if (section === 'safety') {
+    sectionContent = <SafetyPanel key={activeSpace.id} space={activeSpace} />;
   } else {
     sectionContent = (
       <MembersPanel

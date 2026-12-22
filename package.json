@@ -96,6 +96,7 @@
     "monitor": "node scripts/tee-log.mjs both data/device.log data/api.log data/v2-journal.log npm run monitor --workspace @bob/cardputer",
     "device:hil": "node scripts/hil/run.mjs",
     "device:hil:dry": "node scripts/hil/run.mjs --dry-run",
+    "safety:rails": "tsx scripts/safety-rails-report.ts",
     "attest:device": "node scripts/device-attest.mjs"
   },
   "engines": {

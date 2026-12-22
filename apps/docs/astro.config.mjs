@@ -48,6 +48,7 @@ export default defineConfig({
           items: [
             { label: 'Talk to Bob on the web', slug: 'guides/web-app' },
             { label: 'Share with Spaces', slug: 'guides/spaces' },
+            { label: 'Safety rails for a space', slug: 'guides/safety-rails' },
             { label: 'Everyday features', slug: 'guides/features' },
             { label: 'Self-host OpenBob', slug: 'guides/self-hosting' },
             { label: 'Deploy to Google Cloud Run with Terraform', slug: 'guides/deploy-gcp' },

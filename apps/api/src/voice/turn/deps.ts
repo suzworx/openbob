@@ -12,6 +12,7 @@ import type { TurnMetricRow } from '../../platform/observability/turn-metrics.ts
 import type { GoogleTurnTools } from '../../integrations/google-tools.ts';
 import type { AppTurnExtension } from '../../bob-apps/app-turn-extension.ts';
 import type { McpService } from '../../mcp/service.ts';
+import type { SafetyService } from '../../safety/service.ts';
 
 export interface TurnDeps {
   googleTools?: GoogleTurnTools;
@@ -19,6 +20,8 @@ export interface TurnDeps {
   appTurnTools?: AppTurnExtension;
   /** User-connected MCP tool servers; absent (or off by default), no MCP tools are offered. */
   mcp?: McpService;
+  /** Per-space safety rails; absent in tests that do not care (rails off). */
+  safety?: SafetyService;
   /** The shared database handle, resolved when a stage first needs it. */
   getDb(): Promise<Db>;
   /** The memory embedder, built once and reused (never at import time, never per turn). */

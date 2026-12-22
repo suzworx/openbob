@@ -17,7 +17,7 @@ import {
   setInvocationState,
   type StoredInvocation,
 } from '../conversations/invocations-store.ts';
-import { listMessages, postAssistantMessage, ThreadAudienceChangedError, type StoredThreadMessage } from '../conversations/thread-store.ts';
+import { listMessages, postAssistantMessage, tombstoneMessage, ThreadAudienceChangedError, type StoredThreadMessage } from '../conversations/thread-store.ts';
 import { bindSpaceMemberCallbacks } from '../conversations/space-member-callbacks.ts';
 import { completeTask as storeCompleteTask, createTask as storeCreateTask, getTask as storeGetTask, listTasks as storeListTasks, updateTask as storeUpdateTask, type TaskDue } from '../tasks/store.ts';
 import { createCalendar, createEvent as storeCreateEvent, listAgenda as storeListAgenda, listCalendars } from '../calendar/store.ts';
@@ -27,6 +27,8 @@ import type { Db } from '../platform/db/db.ts';
 import { prepareToolPolicyFilter } from '../tools/policy.ts';
 import type { ChatMessage } from '../conversations/chat-message.ts';
 import { createBobAgent, resolveTimeZone, type TurnMode, createProductivityTools, createSpaceMemberTools, toSpanAttrs, traceSpan, localTimeDuesEnabled, type AgendaItem, type CreateEventInput, type CreateBobAgentOptions, type CreateTaskInput, type ListAgendaInput, type ListTasksInput, type ProductivityCallbacks, type TaskSummary, type UpdateTaskInput } from '@bob/ai';
+import type { SafetyService } from '../safety/service.ts';
+import { SAFETY_OFF, refusalTextFor, type SafetySetting } from '../safety/rails.ts';
 
 /** Where an invocation gets its agent: the agent port from AppDeps satisfies this structurally. Kept local so this module never imports the voice module (which imports conversations). */
 export interface InvocationAgentSource {
@@ -57,6 +59,8 @@ interface InvocationDeps {
   createAgent?: typeof createBobAgent;
   /** The installed apps' one turn extension (AppDeps.appTurnTools); the thread reaches apps only through it. */
   appTurnTools: AppTurnExtension;
+  /** Per-space safety rails; absent in tests or callers that do not wire them (rails off). */
+  safety?: SafetyService;
 }
 
 export type InvocationResult =
@@ -266,6 +270,33 @@ async function persistInvocationReply(
   }
 }
 
+/** Runs the shared thread's agent (or the refusal) under the space's safety rails. */
+async function generateInvocationText(input: {
+  db: Db; ctx: InvocationContext; messages: ChatMessage[]; conversationOnly: boolean; sharedSpace: boolean;
+  appTurnTools: AppTurnExtension; createAgent: typeof createBobAgent; safety?: SafetyService;
+}): Promise<{ ok: true; text: string; inputBlocked?: boolean } | { ok: false; errorCode: string }> {
+  const { db, ctx, messages, conversationOnly, sharedSpace, appTurnTools, createAgent, safety } = input;
+  const setting = safety ? await safety.settingsForSpace(ctx.actorUserId, ctx.spaceId) : SAFETY_OFF;
+  const safetyOn = safety !== undefined && setting.mode !== 'off';
+  if (safety && safetyOn) {
+    const last = messages.at(-1);
+    const triggerText = last !== undefined && typeof last.content === 'string' ? last.content : '';
+    const verdict = await safety.checkInput(setting, triggerText, 'thread');
+    if (verdict.blocked) {
+      return { ok: true, text: refusalTextFor(verdict.check), inputBlocked: true };
+    }
+  }
+  try {
+    const agent = createAgent(await invocationAgentOptions(db, ctx, conversationOnly, sharedSpace, appTurnTools, safety, setting));
+    const result = await agent.generate({ messages });
+    const text = result.text ?? '';
+    if (safety && safetyOn) return { ok: true, text: (await safety.checkOutput(setting, text, 'thread')).text };
+    return { ok: true, text };
+  } catch (error) {
+    return { ok: false, errorCode: error instanceof Error ? error.name : 'agent_failed' };
+  }
+}
+
 /** Throws only for a non-member actor or an unexpected store failure (a 500). */
 export async function runInvocation(
   ctx: InvocationContext,
@@ -276,6 +307,7 @@ export async function runInvocation(
     db,
     agent: agentSource,
     appTurnTools,
+    safety,
     createAgent = agentSource ? (options?: Parameters<typeof createBobAgent>[0]) => agentSource.createInvocation(options ?? {}) : createBobAgent,
   } = deps;
 
@@ -318,22 +350,26 @@ export async function runInvocation(
     metadata: { interface: 'thread', invocation_id: invocation.id },
   }), async (): Promise<InvocationResult> => {
 
-    // 3. Build context.
+    // 3. Build context and run the agent (or refuse a blocked input without one).
     const messages = await buildMessages(db, ctx, conversationOnly);
-
-    // 4. Bind capabilities -- closures capture ctx; explicit empty memory set.
-    const agent = createAgent(await invocationAgentOptions(db, ctx, conversationOnly, sharedSpace, appTurnTools));
-
-    // 5. Run the agent.
-    let text: string;
-    try {
-      const result = await agent.generate({ messages });
-      text = result.text ?? '';
-    } catch (error) {
-      const code = error instanceof Error ? error.name : 'agent_failed';
-      await setInvocationState(db, ctx.actorUserId, invocation.id, 'failed', { errorCode: code });
+    const generated = await generateInvocationText({
+      db, ctx, messages, conversationOnly, sharedSpace, appTurnTools, createAgent, ...(safety ? { safety } : {}),
+    });
+    if (!generated.ok) {
+      await setInvocationState(db, ctx.actorUserId, invocation.id, 'failed', { errorCode: generated.errorCode });
       return { claimed: true, invocation, outcome: 'failed', resultMessageId: null };
     }
+    if (generated.inputBlocked === true) {
+      // The blocked trigger message is tombstoned so the next invocation's
+      // history never reads it; the refusal reply is still posted for the user.
+      try {
+        await tombstoneMessage(db, ctx.actorUserId, ctx.triggerMessageId);
+      } catch {
+        // A member invoking on someone else's message cannot tombstone it;
+        // the refusal is still returned and the invocation completes.
+      }
+    }
+    const text = generated.text;
 
     // 6. Re-check membership/revision under the audience lock and insert the
     // reply in that same transaction. A separate preflight check races leave.
@@ -355,7 +391,10 @@ export async function runInvocation(
   });
 }
 
-async function invocationAgentOptions(db: Db, ctx: InvocationContext, conversationOnly: boolean, sharedSpace: boolean, apps: AppTurnExtension): Promise<CreateBobAgentOptions> {
+async function invocationAgentOptions(
+  db: Db, ctx: InvocationContext, conversationOnly: boolean, sharedSpace: boolean, apps: AppTurnExtension,
+  safety?: SafetyService, safetySetting?: SafetySetting,
+): Promise<CreateBobAgentOptions> {
   const scope: LocalTimeScope = { timeZone: resolveTimeZone(ctx.timeZone), localTimeDues: localTimeDuesEnabled() };
   // A pair or group space can also name its members; a private one has no one else to name.
   const app = ctx.appBinding ? await apps.bind(db, ctx.actorUserId, ctx.appBinding, ctx.sessionId) : null;
@@ -367,7 +406,10 @@ async function invocationAgentOptions(db: Db, ctx: InvocationContext, conversati
     ...(conversationOnly || generic ? {} : createProductivityTools(bindCallbacks(db, ctx, scope), { localTimeDues: scope.localTimeDues })),
     ...(sharedSpace && !generic ? createSpaceMemberTools(bindSpaceMemberCallbacks(db, ctx.actorUserId, ctx.spaceId)) : {}),
   };
-  const filterTools = await prepareToolPolicyFilter(db, ctx.actorUserId, { spaceId: ctx.spaceId, conversationId: ctx.threadId }).catch(() => () => ({}));
+  const policyFilter = await prepareToolPolicyFilter(db, ctx.actorUserId, { spaceId: ctx.spaceId, conversationId: ctx.threadId }).catch(() => () => ({}));
+  const filterTools = safety && safetySetting && safetySetting.mode !== 'off'
+    ? safety.applyToolFilter(safetySetting, 'thread', policyFilter)
+    : policyFilter;
   const permittedAppTools = filterTools(boundAppTools);
   const mode = invocationMode(ctx.appBinding, generic, Object.keys(permittedAppTools).length > 0);
   return { mode, capabilityTools, memoryTools: {}, timeZone: resolveTimeZone(ctx.timeZone), filterTools,

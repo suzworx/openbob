@@ -28,6 +28,7 @@ import { voiceAgent } from './policy.ts';
 import { gatedTools, waitedFor } from './prep-kit.ts';
 import { personalityStyle } from './personality.ts';
 import { turnMemoryTools } from './tool-wiring.ts';
+import type { SafetySetting } from '../safety/rails.ts';
 
 type Journal = (event: string, fields: Record<string, string | number | boolean | undefined>) => void;
 
@@ -37,6 +38,8 @@ export interface DeviceAgentInput {
   waits: Record<string, number>; speculative: { speculative?: boolean }; journal: Journal;
   /** The committed transcript, for an active preset's judge (I-42.2-a6); never set on a speculative run. */
   transcript?: string;
+  /** The space's safety rails setting; present only when the rails are on. */
+  safetySetting?: SafetySetting;
 }
 
 /** The built agent; the game fields keep what was read even when a later step degraded the tools. */
@@ -130,6 +133,16 @@ async function deviceToolSet(input: DeviceAgentInput, out: BuildState) {
   return { capabilities, capabilityTools, lateTools, memoryTools, block, turnContext, context };
 }
 
+function deviceToolFilter(deps: TurnDeps, session: SessionDto, input: DeviceAgentInput, gated: (tools: Record<string, Tool>) => Record<string, Tool>): (tools: Record<string, Tool>) => Record<string, Tool> {
+  // The guest allow-list is the last word on what a guest's turn offers: whatever the groups above hold, now or later.
+  const guestFilter = guestTurn(session) ? (tools: Record<string, Tool>) => guestTools(gated(tools)) : gated;
+  // The space's rails wrap every offered tool again: arguments are checked
+  // before execute and injection-bearing results are marked as untrusted data.
+  return deps.safety && input.safetySetting
+    ? deps.safety.applyToolFilter(input.safetySetting, 'device', guestFilter)
+    : guestFilter;
+}
+
 export async function buildDeviceAgent(input: DeviceAgentInput): Promise<DeviceAgent> {
   const { deps, session, turnRef, memory, toolGate, signal, waits, journal } = input;
   const out: BuildState = { toolScope: 'private', gameTurn: null, gameActive: false };
@@ -141,8 +154,7 @@ export async function buildDeviceAgent(input: DeviceAgentInput): Promise<DeviceA
     if (session.activeConversationId && !conversationId) throw new Error('tool_policy_scope_unavailable');
     const policy = await waitedFor(waits, 'policy_ms', input.prep.policy);
     const gated = toolGate === undefined ? policy : gatedTools(policy, toolGate, signal);
-    // The guest allow-list is the last word on what a guest's turn offers: whatever the groups above hold, now or later.
-    const filterTools = guestTurn(session) ? (tools: Record<string, Tool>) => guestTools(gated(tools)) : gated;
+    const filterTools = deviceToolFilter(deps, session, input, gated);
     const buildStartedAt = Date.now();
     const agent = deps.agent.create({
       mode: 'device',

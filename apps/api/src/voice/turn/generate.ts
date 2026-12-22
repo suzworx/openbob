@@ -4,12 +4,14 @@ import { moduleJournal } from '../../platform/logger.ts';
 import { sessionBoard } from '../session-board.ts';
 import { deviceCorrelation } from '../socket-diagnostics.ts';
 import {
+  NO_AGENT_ACTION,
   agentActionOutcome,
   deviceToolParts,
   agentSectionSizes,
   agentUsageFields,
   MAX_HISTORY_MESSAGES,
   type AgentActionOutcome,
+  sessionUserId,
   sincePrevTurnMs,
   trimHistory,
   type AgentSectionSizes,
@@ -31,6 +33,9 @@ import { buildDeviceAgent, type DeviceAgent } from '../../turn/device-agent.ts';
 import { guardDeviceReply, holdOnceGameOpens } from '../../turn/game-turn.ts';
 import { guardSecretWord } from '../../turn/speech-guard.ts';
 import type { ChunkGapSummary } from '../../platform/observability/stream-timing.ts';
+import { SAFETY_OFF, refusalTextFor, type SafetySetting } from '../../safety/rails.ts';
+import type { SafetyService } from '../../safety/service.ts';
+import { ensurePrivateSpace } from '../../spaces/store.ts';
 
 // The early prep and speculative eligibility live in turn/; speculate.ts and workflow-voice-turn.ts import them from here.
 export { peekEarlyPrep, startEarlyPrep, takeEarlyPrep, type EarlyPrep } from '../../turn/early-prep.ts';
@@ -59,6 +64,8 @@ export interface GeneratedReply {
   toolParts: Array<Record<string, unknown>>;
   /** A speculative run's history for `session.messages`, which the caller writes on commit. */
   keptHistory?: ChatMessage[];
+  /** The input was blocked by the space's rails: it must not be stored or feed memory. */
+  inputBlocked?: boolean;
 }
 
 /** A history message's size in characters: its text, or its parts as JSON. */
@@ -88,6 +95,45 @@ export interface ReplyOptions {
   toolGate?: Promise<void>;
 }
 
+/** A guest turn, or a session with no account, may stay off. */
+function deviceSafetyApplies(session: SessionDto, memory: TurnMemoryContext | null): boolean {
+  return !guestTurn(session) && (sessionUserId(session) !== undefined || memory !== null);
+}
+
+/** A speculative run never settles prepare or resolves a new space; an
+ *  unknown scope fails closed (the caller then marks it ineligible). */
+function speculativeSafetySetting(safety: SafetyService, memory: TurnMemoryContext): Promise<SafetySetting> | SafetySetting {
+  const spaceId = memory.conversation?.spaceId ?? null;
+  if (memory.scopeFailed === true || memory.conversation === null || spaceId === null) return safety.unavailable('ScopeUnavailable');
+  return safety.settingsForSpace(memory.userId, spaceId);
+}
+
+/** The private space for a turn with no known conversation; null when none could be resolved. */
+async function privateSpaceId(memory: TurnMemoryContext): Promise<string | null> {
+  try {
+    const space = await ensurePrivateSpace(memory.db, memory.userId);
+    return space?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The setting for the space the turn really lands in. When safety is wired
+ *  the anchor write is settled first so a first turn or a moved conversation
+ *  reads the landed space's setting; unknown/failed scopes fail closed. */
+async function resolveDeviceSafetySetting(
+  deps: TurnDeps, session: SessionDto, memory: TurnMemoryContext | null, prepare: Promise<void> | undefined, speculative: boolean,
+): Promise<SafetySetting> {
+  const safety = deps.safety;
+  if (!safety || !deviceSafetyApplies(session, memory)) return SAFETY_OFF;
+  if (memory === null) return safety.unavailable('ScopeUnavailable');
+  if (speculative) return speculativeSafetySetting(safety, memory);
+  if (prepare !== undefined) await prepare;
+  if (memory.scopeFailed === true) return safety.unavailable('ScopeUnavailable');
+  const spaceId = memory.conversation !== null ? memory.conversation?.spaceId ?? null : await privateSpaceId(memory);
+  return spaceId === null ? safety.unavailable('SpaceUnavailable') : safety.settingsForSpace(memory.userId, spaceId);
+}
+
 /** Runs the agent on the store-backed history (or in-memory fallback) and returns the reply.
  *  With `onText` the reply is streamed into it, unless a game is ACTIVE
  *  in this conversation (its guard needs the whole reply before any is spoken).
@@ -109,6 +155,33 @@ export async function generateReply(
 ): Promise<GeneratedReply> {
   const startedAt = Date.now();
   const speculative = options?.speculative === true ? { speculative: true } : {};
+  // Per-step prep timings for the completed journal: ms only. prepare_ms is the anchor write's own, set when it settles.
+  const timings: Record<string, number> = {};
+  if (prepare !== undefined) timed(timings, 'prepare_ms', prepare).catch(() => undefined);
+  // The conversation's space sets the rails (off by default; no account or
+  // guest means off). A gated or unknown-scope turn is never speculated.
+  const safety = deps.safety;
+  const safetySetting = await resolveDeviceSafetySetting(deps, session, memory, prepare, options?.speculative === true);
+  const safetyOn = safety !== undefined && safetySetting.mode !== 'off';
+  if (safetyOn && options?.speculative === true) throw new SpeculationIneligibleError();
+  if (safety && safetyOn) {
+    const verdict = await safety.checkInput(safetySetting, transcriptText, 'device', signal);
+    if (verdict.blocked) {
+      // An early prep already started its reads; settle them quietly so a late
+      // failure is never an unhandled rejection on the refusal path.
+      if (early !== undefined) {
+        void early.snapshot.then(async (skipped) => {
+          if (skipped === null) return;
+          await Promise.allSettled([
+            skipped.capabilities, skipped.policy, skipped.history.result, skipped.google, skipped.appTools,
+            ...(skipped.pack === null ? [] : [skipped.pack]),
+          ]);
+        }).catch(() => undefined);
+      }
+      if (memory !== null) memory.inputBlocked = true;
+      return { text: refusalTextFor(verdict.check), streamed: false, actions: NO_AGENT_ACTION, toolParts: [], inputBlocked: true };
+    }
+  }
   let spaceMs: number | undefined;
   let gameMs: number | undefined;
   // The prep window's critical path, wait by wait (ms only): with other_ms
@@ -116,9 +189,6 @@ export async function generateReply(
   const waits: Record<string, number> = {};
   let sections: AgentSectionSizes = agentSectionSizes({ tools: {}, instructions: BOB_AGENT_INSTRUCTIONS });
   let agent: AgentImpl;
-  // Per-step prep timings for the completed journal: ms only. prepare_ms is the anchor write's own, set when it settles.
-  const timings: Record<string, number> = {};
-  if (prepare !== undefined) timed(timings, 'prepare_ms', prepare).catch(() => undefined);
   journalTurnStage({
     interface: 'cardputer', turnId: turnRef, stage: 'prep', outcome: 'started',
     fields: { board: sessionBoard(session), paired: memory !== null, conversation_id: session.activeConversationId, ...speculative },
@@ -175,6 +245,7 @@ export async function generateReply(
     partialRecall = packed?.partialRecall;
     ({ agent, offeredToolMap, sections, toolScope, gameTurn, gameActive, spaceMs, gameMs, secret } = await buildDeviceAgent({
       deps, session, turnRef, memory, prep, block: packed?.block ?? null, toolGate, signal, waits, speculative, journal,
+      ...(safetyOn ? { safetySetting } : {}),
       ...(options?.speculative === true ? {} : { transcript: transcriptText }),
     }));
     memory.gameTurn = gameTurn;
@@ -235,7 +306,9 @@ export async function generateReply(
   const modelStartedAt = Date.now();
   // Decided before the model runs; a game tool that
   // opens a game mid-turn flips gameTurn.gameTurn, and the rest is then held.
-  const streamed = onText !== undefined && !gameActive && canStream(agent);
+  // A gated space does not stream to TTS before its output rail has passed: the
+  // reply is checked whole, then spoken or persisted as the refusal.
+  const streamed = onText !== undefined && !gameActive && !safetyOn && canStream(agent);
   const hold = holdOnceGameOpens(gameTurn);
   // One trace per turn; session.id is the client (socket) session, the conversation is its own id.
   // Unpaired turns have no memory (no user); the wrapper drops undefined.
@@ -298,7 +371,10 @@ export async function generateReply(
   // A Pictionary word still in play is never spoken, shown or stored (turn/speech-guard.ts): on the whole reply, and on
   // the held rest a streamed reply speaks after the game opened (its earlier text already played).
   const heldTail = guarded?.heldTail === undefined ? undefined : await guardSecretWord(guarded.heldTail, secret, journal);
-  const replyText = await guardSecretWord(guarded?.replyText ?? result.text, secret, journal);
+  let replyText = await guardSecretWord(guarded?.replyText ?? result.text, secret, journal);
+  if (safety && safetyOn) {
+    replyText = (await safety.checkOutput(safetySetting, replyText, 'device', signal)).text;
+  }
   const kept = [...textTurns(messages), { role: 'assistant' as const, content: replyText }];
   const keptHistory = trimHistory(kept, MAX_HISTORY_MESSAGES, 0);
   if (options?.speculative !== true) keepSessionChat(session, keptHistory);

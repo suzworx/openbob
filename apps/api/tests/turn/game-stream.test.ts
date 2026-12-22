@@ -84,6 +84,7 @@ vi.mock('../../src/voice/audio/stt-tts.ts', async (importOriginal) => ({
 }));
 vi.mock('../../src/voice/cardputer-conversation.ts', () => ({
   loadCardputerHistory: vi.fn(async () => []),
+  preparePrivateDeviceTurn: vi.fn(async () => null),
   // The turn is saved where it was pinned, as a real user message.
   persistDeviceTurn: vi.fn(async (db: import('../../src/platform/db/db.ts').Db, user: string, input: { pinnedRef: string; transcriptText: string }) => {
     const { appendMessage: append } = await import('../../src/conversations/store.ts');

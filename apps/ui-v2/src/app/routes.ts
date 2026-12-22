@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react';
 import { GOOGLE_CALLBACK_KEYS } from '@/features/integrations/google-accounts-api';
 import { prefixedId, uuidOf, type UrlIdKind } from '../lib/ids';
 
-export const SPACE_SECTIONS = ['threads', 'tasks', 'notes', 'agenda', 'members', 'apps'] as const;
+export const SPACE_SECTIONS = ['threads', 'tasks', 'notes', 'agenda', 'members', 'apps', 'safety'] as const;
 export type SpaceSection = (typeof SPACE_SECTIONS)[number];
 
 /** The URL names the threads section /conversations; /threads is its old name. */

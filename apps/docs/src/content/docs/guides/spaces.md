@@ -52,6 +52,12 @@ to exactly one conversation. Reusable links store only hashes, and joining is an
 Group chat runs use the shared chat history, without personal memory, private integrations or the space's
 productivity tools.
 
+## Safety rails
+
+A space owner or admin can turn on **Family** or **Custom** safety rails for a space from its **Safety**
+tab. They are off by default and apply only to that space's conversations. See
+[Safety rails for a space](/guides/safety-rails/).
+
 ## The active space
 
 Each account also has an **active space** pointer, separate from the active conversation. The web app and

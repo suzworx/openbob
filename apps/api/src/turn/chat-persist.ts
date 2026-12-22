@@ -22,14 +22,17 @@ export interface ReplyPersister {
   checkOnce: (text: string) => Promise<string>;
 }
 
-export function createReplyPersister(ctx: Pick<TurnCtx, 'deps' | 'db' | 'userId' | 'conversation' | 'regenerate' | 'surface' | 'stored'>, run: TurnRun, memoryOn: boolean): ReplyPersister {
+export function createReplyPersister(ctx: Pick<TurnCtx, 'deps' | 'db' | 'userId' | 'conversation' | 'regenerate' | 'surface' | 'stored'>, run: TurnRun, memoryOn: boolean, outputCheck?: (text: string) => Promise<string>): ReplyPersister {
   const { deps, db, userId, conversation, regenerate, surface } = ctx;
   const worker = deps.memoryWorker;
   let persisted = false;
   // The reply is checked once: the saved copy and the held stream share it.
+  // A game reply passes the game guard first, then the space's output rail.
   let checkedReply: Promise<string> | null = null;
-  const checkOnce = (text: string): Promise<string> =>
-    (checkedReply ??= run.gameTurn === null ? Promise.resolve(text) : guardGameReply(text, run.gameTurn, journal));
+  const checkOnce = (text: string): Promise<string> => (checkedReply ??= (async () => {
+    const guarded = run.gameTurn === null ? text : await guardGameReply(text, run.gameTurn, journal);
+    return outputCheck === undefined ? guarded : outputCheck(guarded);
+  })());
   const persistReply = async (streamed: Array<Record<string, unknown>>): Promise<void> => {
     if (persisted || streamed.length === 0) return;
     persisted = true;
@@ -37,8 +40,9 @@ export function createReplyPersister(ctx: Pick<TurnCtx, 'deps' | 'db' | 'userId'
     if (!await ctx.stored.then(() => true, () => false)) return;
     let parts = streamed;
     // A game reply is saved only once checked: an unsafe or off-script one is
-    // replaced by the last game tool's `say`.
-    if (run.gameTurn !== null) {
+    // replaced by the last game tool's `say`. A gated space's reply is checked
+    // even outside a game, so a blocked output is replaced by the refusal.
+    if (run.gameTurn !== null || outputCheck !== undefined) {
       const text = parts.filter((part) => part.type === 'text').map((part) => String(part.text ?? '')).join('');
       const safe = await checkOnce(text);
       if (safe !== text) parts = [...parts.filter((part) => part.type !== 'text'), { type: 'text', text: safe }];

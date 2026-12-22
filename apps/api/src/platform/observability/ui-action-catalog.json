@@ -5000,6 +5000,21 @@
     "category": "action"
   },
   {
+    "id": "spaces.safety-panel.safety-panel.segmented-control.safety-rail-mode.change",
+    "trigger": "onChange",
+    "category": "action"
+  },
+  {
+    "id": "spaces.safety-panel.safety-panel.text-area.set-terms-text.change",
+    "trigger": "onChange",
+    "category": "edit"
+  },
+  {
+    "id": "spaces.safety-panel.safety-panel.button.save.click",
+    "trigger": "onClick",
+    "category": "action"
+  },
+  {
     "id": "spaces.space-header.items.menu.tools.click",
     "trigger": "onClick",
     "category": "action"

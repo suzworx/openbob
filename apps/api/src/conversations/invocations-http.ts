@@ -17,6 +17,7 @@ import { accountTimeZone } from '../account/auth.ts';
 import { publishThreadMessage, type ThreadMessageEvents } from './thread-events.ts';
 import { CreateInvocationRequestSchema } from './invocations-schemas.ts';
 import type { AppTurnExtension } from '../bob-apps/app-turn-extension.ts';
+import type { SafetyService } from '../safety/service.ts';
 
 const journal = moduleJournal('conversations');
 
@@ -41,6 +42,8 @@ interface InvocationsRouterDeps {
   events?: ThreadMessageEvents;
   /** The installed apps' turn extension from AppDeps, handed to every invocation. */
   appTurnTools: AppTurnExtension;
+  /** Per-space safety rails from AppDeps, handed to every invocation. */
+  safety?: SafetyService;
 }
 
 function mapError(response: Response, error: unknown): void {
@@ -84,7 +87,7 @@ function respondToRun(response: Response, result: InvocationResult): void {
 
 const IdParams = z.object({ id: UuidPath });
 
-export function createInvocationsRouter({ getDb, run = runInvocation, agent, events, appTurnTools }: InvocationsRouterDeps): Router {
+export function createInvocationsRouter({ getDb, run = runInvocation, agent, events, appTurnTools, safety }: InvocationsRouterDeps): Router {
   const router = Router();
 
   router.post('/threads/:id/invocations', route({ body: CreateInvocationRequestSchema, params: IdParams, mapError },
@@ -106,7 +109,7 @@ export function createInvocationsRouter({ getDb, run = runInvocation, agent, eve
         timeZone: accountTimeZone(request),
         ...(body.appBinding ? { appBinding: body.appBinding } : {}),
       };
-      const result = await run(ctx, { db, agent, appTurnTools });
+      const result = await run(ctx, { db, agent, appTurnTools, ...(safety ? { safety } : {}) });
       if (events && result.claimed && result.outcome === 'completed' && result.resultMessageId) {
         await publishThreadMessage(db, events, userId, await getMessage(db, userId, result.resultMessageId));
       }
