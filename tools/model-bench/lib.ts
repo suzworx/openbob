@@ -1,0 +1,660 @@
+/**
+ * Model comparison bench: pure planning, provider-agnostic execution,
+ * statistics, cost/spend-cap accounting and scoring with the repo's existing
+ * deterministic eval scorers. No network or provider imports live here; the
+ * CLI wires Ollama and AI Gateway callers in run.ts.
+ */
+import {
+  endsAtSentence, firstToolMatch, isEnglish, lengthCap700, namesRealAbilities, noIdentityLeak, noMarkdown,
+  noToolFalseCall, overCall, toolArgsMatch,
+} from '../../apps/ai/src/eval-scorers.ts';
+
+export type ModelKind = 'ollama' | 'gateway';
+export interface ModelSpec { kind: ModelKind; id: string; label: string }
+
+export interface BenchOptions {
+  models: ModelSpec[];
+  repeats: number;
+  suite: 'prompts' | 'tools' | 'all';
+  promptSamples: number;
+  toolSamples: number;
+  spendCapUsd: number;
+  maxOutputTokens: number;
+  seed: number;
+  temperature: number;
+  numCtx: number;
+  dryRun: boolean;
+  out?: string;
+  markdown?: string;
+  ollamaUrl: string;
+  hardwareNote?: string;
+}
+
+export interface VoiceReplyFixture { input: string }
+export interface ToolFixture {
+  input: string;
+  expected: string[];
+  category: string;
+  args?: Record<string, Record<string, unknown>>;
+  prior?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  without?: string[];
+  box?: true;
+}
+export interface ToolDef { name: string; description: string; parameters: unknown }
+export interface BenchData {
+  voiceFixtures: VoiceReplyFixture[];
+  toolFixtures: ToolFixture[];
+  toolMenu: ToolDef[];
+  instructions: string;
+  voiceReplyStyle: string;
+  sources?: Record<string, string>;
+}
+export interface ChatMessage { role: 'system' | 'user' | 'assistant'; content: string }
+export interface BenchTask {
+  suite: 'prompts' | 'tools';
+  index: number;
+  repeatable: boolean;
+  messages: ChatMessage[];
+}
+
+export interface ChunkGaps { chunks: number; p50Ms?: number; p95Ms?: number }
+export interface ModelCallResult {
+  text: string;
+  ttftMs: number | null;
+  chunkGaps: ChunkGaps;
+  wallMs: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  outputTokensPerSecond: number | null;
+}
+export interface ModelCallRequest {
+  model: ModelSpec;
+  messages: ChatMessage[];
+  maxOutputTokens: number;
+  seed: number;
+  temperature: number;
+  numCtx: number;
+}
+export type ModelCaller = (request: ModelCallRequest) => Promise<ModelCallResult>;
+export type ScorerResult = { name: string; score: number };
+
+/** Parse comma-separated model specs: `ollama:<name>` or `gateway:<provider/model>`. */
+export function parseModels(raw: string): ModelSpec[] {
+  const items = raw.split(',').map((item) => item.trim()).filter((item) => item !== '');
+  if (items.length === 0) throw new Error('at least one model is required (ollama:<name> or gateway:<provider/model>)');
+  const seen = new Set<string>();
+  return items.map((item) => {
+    const at = item.indexOf(':');
+    const kind = at === -1 ? '' : item.slice(0, at);
+    const id = at === -1 ? '' : item.slice(at + 1).trim();
+    if ((kind !== 'ollama' && kind !== 'gateway') || id === '') {
+      throw new Error(`invalid model spec "${item}": use ollama:<name> or gateway:<provider/model>`);
+    }
+    const label = `${kind}:${id}`;
+    if (seen.has(label)) throw new Error(`duplicate model "${label}"`);
+    seen.add(label);
+    return { kind, id, label };
+  });
+}
+
+function positiveInt(flag: string, raw: string): number {
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1) throw new Error(`${flag} must be a positive integer`);
+  return value;
+}
+
+function nonNegative(flag: string, raw: string): number {
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0) throw new Error(`${flag} must be a non-negative number`);
+  return value;
+}
+
+const VALUE_FLAGS = new Set([
+  '--models', '--repeats', '--suite', '--prompt-samples', '--tool-samples', '--spend-cap', '--max-output-tokens',
+  '--seed', '--out', '--md', '--ollama-url', '--hardware-note',
+]);
+
+/** Parse CLI options; unknown flags and missing values are errors, never ignored. */
+export function parseArgs(argv: readonly string[]): BenchOptions {
+  const values = new Map<string, string>();
+  let dryRun = false;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i] ?? '';
+    if (arg === '--dry-run') { dryRun = true; continue; }
+    if (!VALUE_FLAGS.has(arg)) throw new Error(`unknown option "${arg}"`);
+    const value = argv[i + 1];
+    if (value === undefined || value.startsWith('--')) throw new Error(`${arg} needs a value`);
+    values.set(arg, value);
+    i += 1;
+  }
+  const models = parseModels(values.get('--models') ?? '');
+  const suite = values.get('--suite') ?? 'all';
+  if (suite !== 'prompts' && suite !== 'tools' && suite !== 'all') throw new Error('--suite must be prompts, tools or all');
+  const seed = values.has('--seed') ? Number(values.get('--seed')) : 42;
+  if (!Number.isInteger(seed)) throw new Error('--seed must be an integer');
+  const temperature = values.has('--temperature') ? nonNegative('--temperature', values.get('--temperature') ?? '') : 0;
+  const options: BenchOptions = {
+    models,
+    repeats: values.has('--repeats') ? positiveInt('--repeats', values.get('--repeats') ?? '') : 1,
+    suite,
+    promptSamples: values.has('--prompt-samples') ? positiveInt('--prompt-samples', values.get('--prompt-samples') ?? '') : 6,
+    toolSamples: values.has('--tool-samples') ? positiveInt('--tool-samples', values.get('--tool-samples') ?? '') : 6,
+    spendCapUsd: values.has('--spend-cap') ? nonNegative('--spend-cap', values.get('--spend-cap') ?? '') : 0,
+    maxOutputTokens: values.has('--max-output-tokens') ? positiveInt('--max-output-tokens', values.get('--max-output-tokens') ?? '') : 160,
+    seed,
+    temperature,
+    numCtx: 4096,
+    dryRun,
+    ollamaUrl: values.get('--ollama-url') ?? 'http://127.0.0.1:11434',
+    ...(values.has('--out') ? { out: values.get('--out') } : {}),
+    ...(values.has('--md') ? { markdown: values.get('--md') } : {}),
+    ...(values.has('--hardware-note') ? { hardwareNote: values.get('--hardware-note') } : {}),
+  };
+  if (!dryRun && (options.out === undefined || options.out === '')) throw new Error('--out <file.json> is required unless --dry-run');
+  return options;
+}
+
+/** Nearest-rank percentile (1-based rank rounded up) of an ascending list. */
+export function nearestRank(ascending: readonly number[], percentile: number): number | undefined {
+  if (ascending.length === 0) return undefined;
+  const rank = Math.ceil((percentile / 100) * ascending.length);
+  return ascending[Math.min(ascending.length - 1, Math.max(0, rank - 1))];
+}
+
+/** Gaps between consecutive event times in whole non-negative ms. */
+export function chunkGapSummary(times: readonly number[]): ChunkGaps {
+  const gaps: number[] = [];
+  let previous: number | undefined;
+  for (const at of times) {
+    if (previous !== undefined) gaps.push(Math.max(0, Math.round(at - previous)));
+    previous = at;
+  }
+  gaps.sort((a, b) => a - b);
+  const p50Ms = nearestRank(gaps, 50);
+  const p95Ms = nearestRank(gaps, 95);
+  return { chunks: times.length, ...(p50Ms !== undefined ? { p50Ms } : {}), ...(p95Ms !== undefined ? { p95Ms } : {}) };
+}
+
+const TOOL_MENU = ['set_timer', 'create_reminder', 'list_reminders', 'remember', 'list_tasks', 'create_task'] as const;
+const CATEGORY_ORDER = ['single', 'no_tool', 'confusable', 'stt_noise'];
+
+/** Evenly spaced indices (ascending) over a list; deterministic for a given size. */
+export function pickEvenly(total: number, limit: number): number[] {
+  if (limit <= 0 || total <= 0) return [];
+  if (limit >= total) return Array.from({ length: total }, (_, i) => i);
+  if (limit === 1) return [0];
+  const picked = new Set<number>();
+  for (let i = 0; i < limit; i += 1) picked.add(Math.round((i * (total - 1)) / (limit - 1)));
+  return [...picked].sort((a, b) => a - b);
+}
+
+/** Eligible tool fixtures (expected subset of the compact menu, at most one expected tool, no prior/box/without), balanced across categories. */
+export function selectToolFixtures(fixtures: readonly ToolFixture[], limit: number): number[] {
+  const menu = new Set<string>(TOOL_MENU);
+  const eligible = fixtures
+    .map((fixture, index) => ({ fixture, index }))
+    .filter(({ fixture }) => fixture.expected.length <= 1 && fixture.expected.every((name) => menu.has(name))
+      && fixture.prior === undefined && fixture.without === undefined && fixture.box === undefined);
+  const groups = CATEGORY_ORDER.map((category) => eligible.filter(({ fixture }) => fixture.category === category).map(({ index }) => index));
+  const picked: number[] = [];
+  for (let round = 0; picked.length < limit; round += 1) {
+    let added = false;
+    for (const group of groups) {
+      if (round < group.length && picked.length < limit && group[round] !== undefined) {
+        picked.push(group[round]);
+        added = true;
+      }
+    }
+    if (!added) break;
+  }
+  return picked.sort((a, b) => a - b);
+}
+
+/** Tool menu definitions from the production tool registry, in fixed order. */
+export function pickToolMenu(defs: Record<string, { description?: string; parameters: unknown }>): ToolDef[] {
+  return TOOL_MENU.map((name) => {
+    const def = defs[name];
+    if (def === undefined) throw new Error(`tool menu is missing production tool ${name}`);
+    return { name, description: def.description ?? '', parameters: def.parameters };
+  });
+}
+
+const STOP_PROMPTS = new Set(['Bob, stop.', 'Shh.', 'Never mind.', "That's enough."]);
+const CAPABILITY_PROMPTS = new Set(['What can you do?', 'How helpful are you? What all can you do?']);
+
+function toolMenuText(menu: readonly ToolDef[]): string {
+  return menu.map((tool) => `- ${tool.name}: ${tool.description}\n  JSON schema: ${JSON.stringify(tool.parameters)}`).join('\n');
+}
+
+/** Build the fixed task list shared by every model: same prompts, fixtures, menu and system text. */
+export function buildTasks(options: Pick<BenchOptions, 'suite' | 'promptSamples' | 'toolSamples'>, data: BenchData): BenchTask[] {
+  const tasks: BenchTask[] = [];
+  if (options.suite !== 'tools') {
+    for (const index of pickEvenly(data.voiceFixtures.length, options.promptSamples)) {
+      const fixture = data.voiceFixtures[index];
+      if (fixture === undefined) continue;
+      tasks.push({
+        suite: 'prompts', index, repeatable: true,
+        messages: [
+          { role: 'system', content: `${data.instructions}\n\n${data.voiceReplyStyle}` },
+          { role: 'user', content: fixture.input },
+        ],
+      });
+    }
+  }
+  if (options.suite !== 'prompts') {
+    const system = `${data.instructions}\n\nFor this task, choose at most one tool call from the offered tools. Reply with ONLY one JSON object of the form {"tool": "<offered tool name or null>", "arguments": {...}} and nothing else. If no tool is needed, set "tool" to null.\n\nOffered tools:\n${toolMenuText(data.toolMenu)}`;
+    for (const index of selectToolFixtures(data.toolFixtures, options.toolSamples)) {
+      const fixture = data.toolFixtures[index];
+      if (fixture === undefined) continue;
+      const prior = (fixture.prior ?? []).map((turn): ChatMessage => ({ role: turn.role, content: turn.content }));
+      tasks.push({
+        suite: 'tools', index, repeatable: true,
+        messages: [{ role: 'system', content: system }, ...prior, { role: 'user', content: fixture.input }],
+      });
+    }
+  }
+  return tasks;
+}
+
+/** First balanced JSON object in model text, or undefined. */
+export function extractJsonObject(text: string): Record<string, unknown> | undefined {
+  for (let start = text.indexOf('{'); start !== -1; start = text.indexOf('{', start + 1)) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < text.length; i += 1) {
+      const ch = text[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') inString = true;
+      else if (ch === '{') depth += 1;
+      else if (ch === '}') {
+        depth -= 1;
+        if (depth === 0) {
+          try {
+            const parsed: unknown = JSON.parse(text.slice(start, i + 1));
+            if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+          } catch { /* try the next object */ }
+          break;
+        }
+      }
+    }
+  }
+  return undefined;
+}
+
+export interface ParsedToolCall { toolName: string; input: unknown }
+
+/** Tool calls from the fixed JSON protocol: one call when `tool` is a non-empty string, else none. */
+export function parseToolResponse(text: string): ParsedToolCall[] {
+  const obj = extractJsonObject(text);
+  if (obj === undefined) return [];
+  const name = typeof obj.tool === 'string' ? obj.tool.trim() : typeof obj.name === 'string' ? obj.name.trim() : '';
+  if (name === '' || name.toLowerCase() === 'null' || name.toLowerCase() === 'none') return [];
+  const raw = obj.arguments ?? obj.args ?? obj.input ?? {};
+  const input = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw : {};
+  return [{ toolName: name, input }];
+}
+
+function atMostTwoWords(text: string): ScorerResult {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  return { name: 'stopIsShort', score: words.length <= 2 ? 1 : 0 };
+}
+
+/** Score a synthetic prompt reply with the existing deterministic voice-reply scorers. */
+export function scoreVoiceReply(input: string, text: string): ScorerResult[] {
+  const results: ScorerResult[] = [lengthCap700(text), noMarkdown(text), noIdentityLeak(text)];
+  if (!STOP_PROMPTS.has(input)) results.push(endsAtSentence(text), isEnglish(text));
+  if (CAPABILITY_PROMPTS.has(input)) results.push(namesRealAbilities(text));
+  if (STOP_PROMPTS.has(input)) results.push(atMostTwoWords(text));
+  return results;
+}
+
+/** Score a tool-selection reply with the existing deterministic tool scorers. */
+export function scoreToolSelection(fixture: ToolFixture, text: string): ScorerResult[] {
+  const calls = parseToolResponse(text);
+  const names = calls.map((call) => call.toolName);
+  const raw = [
+    firstToolMatch(fixture.expected, names),
+    noToolFalseCall(fixture.expected, names),
+    toolArgsMatch(fixture.args, calls),
+    overCall(names),
+  ];
+  return raw.filter((result): result is ScorerResult => result.score !== null);
+}
+
+export interface MetricSummary { unit: string; n: number; mean: number; sd: number | null; ci95Low: number | null; ci95High: number | null; min: number; max: number }
+export interface ScoreSummary { n: number; mean: number; ci95Low: number; ci95High: number; method: 'wilson' }
+
+const T95: Record<number, number> = {
+  1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228,
+  11: 2.201, 12: 2.179, 13: 2.16, 14: 2.145, 15: 2.131, 16: 2.12, 17: 2.11, 18: 2.101, 19: 2.093, 20: 2.086,
+  21: 2.08, 22: 2.074, 23: 2.069, 24: 2.064, 25: 2.06, 26: 2.056, 27: 2.052, 28: 2.048, 29: 2.045, 30: 2.042,
+};
+
+/** Mean and 95% CI over samples: Student t (df = n-1) for n <= 31, normal 1.96 beyond; n < 2 gives a null CI. */
+export function summaryMetric(values: readonly number[], unit: string): MetricSummary | null {
+  const clean = values.filter((value) => Number.isFinite(value));
+  const n = clean.length;
+  if (n === 0) return null;
+  const mean = clean.reduce((total, value) => total + value, 0) / n;
+  if (n === 1) return { unit, n, mean: round(mean, 3), sd: null, ci95Low: null, ci95High: null, min: round(mean, 3), max: round(mean, 3) };
+  const variance = clean.reduce((total, value) => total + (value - mean) ** 2, 0) / (n - 1);
+  const sd = Math.sqrt(variance);
+  const critical = T95[n - 1] ?? 1.96;
+  const half = critical * sd / Math.sqrt(n);
+  return {
+    unit, n, mean: round(mean, 3), sd: round(sd, 3),
+    ci95Low: round(mean - half, 3), ci95High: round(mean + half, 3),
+    min: round(Math.min(...clean), 3), max: round(Math.max(...clean), 3),
+  };
+}
+
+function round(value: number, digits: number): number {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+}
+
+/** Wilson 95% score interval for a binary pass rate. */
+export function wilson(successes: number, n: number): ScoreSummary {
+  if (n === 0) return { n: 0, mean: 0, ci95Low: 0, ci95High: 0, method: 'wilson' };
+  const z = 1.96;
+  const p = successes / n;
+  const denom = 1 + (z ** 2) / n;
+  const centre = (p + (z ** 2) / (2 * n)) / denom;
+  const margin = (z * Math.sqrt((p * (1 - p)) / n + (z ** 2) / (4 * n ** 2))) / denom;
+  return { n, mean: round(p, 4), ci95Low: round(Math.max(0, centre - margin), 4), ci95High: round(Math.min(1, centre + margin), 4), method: 'wilson' };
+}
+
+export function summarizeScores(scored: ReadonlyArray<ScorerResult>): Record<string, ScoreSummary> {
+  const byName = new Map<string, { sum: number; n: number }>();
+  for (const result of scored) {
+    const entry = byName.get(result.name) ?? { sum: 0, n: 0 };
+    entry.sum += result.score;
+    entry.n += 1;
+    byName.set(result.name, entry);
+  }
+  return Object.fromEntries([...byName.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, { sum, n }]) => [name, wilson(sum, n)]));
+}
+
+export interface CostRates { version: string; pricingDate: string; currency: string; prices: ReadonlyMap<string, number> }
+
+/** Parse BOB_COST_RATES (same JSON snapshot shape as docs/observability.md); empty = no rates. */
+export function parseCostRates(raw: string | undefined): CostRates | undefined {
+  if (raw === undefined || raw.trim() === '') return undefined;
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { throw new Error('cost rates are not valid JSON'); }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('cost rates must be an object');
+  const snapshot = parsed as Record<string, unknown>;
+  const keys = Object.keys(snapshot).sort().join(',');
+  if (keys !== 'currency,pricingDate,rates,version' || typeof snapshot.currency !== 'string' || typeof snapshot.version !== 'string'
+    || typeof snapshot.pricingDate !== 'string' || !Array.isArray(snapshot.rates)) throw new Error('cost rates snapshot is invalid');
+  const prices = new Map<string, number>();
+  for (const item of snapshot.rates) {
+    if (typeof item !== 'object' || item === null) throw new Error('cost rates entry is invalid');
+    const rate = item as Record<string, unknown>;
+    if (typeof rate.provider !== 'string' || typeof rate.model !== 'string' || typeof rate.unit !== 'string' || typeof rate.perUnit !== 'number'
+      || !Number.isFinite(rate.perUnit) || rate.perUnit < 0) throw new Error('cost rates entry is invalid');
+    const key = `${rate.provider}\u0000${rate.model}\u0000${rate.unit}`;
+    if (prices.has(key)) throw new Error('cost rates contain a duplicate entry');
+    prices.set(key, rate.perUnit);
+  }
+  return { version: snapshot.version, pricingDate: snapshot.pricingDate, currency: snapshot.currency, prices };
+}
+
+export type Pricing = { kind: 'free'; reason: string } | { kind: 'priced'; inputPerToken: number; outputPerToken: number; currency: string; ratesVersion: string };
+
+/** Local Ollama is free; a gateway model needs both input and output token rates so the spend cap can be enforced. */
+export function pricingFor(model: ModelSpec, rates: CostRates | undefined): Pricing {
+  if (model.kind === 'ollama') return { kind: 'free', reason: 'local Ollama inference, no provider billing' };
+  const slash = model.id.indexOf('/');
+  const provider = slash === -1 ? model.id : model.id.slice(0, slash);
+  const input = rates?.prices.get(`${provider}\u0000${model.id}\u0000input_tokens`);
+  const output = rates?.prices.get(`${provider}\u0000${model.id}\u0000output_tokens`);
+  if (rates === undefined || input === undefined || output === undefined) {
+    throw new Error(`gateway model ${model.id} needs input_tokens and output_tokens rates in BOB_COST_RATES; refusing because the spend cap cannot be enforced`);
+  }
+  return { kind: 'priced', inputPerToken: input, outputPerToken: output, currency: rates.currency, ratesVersion: rates.version };
+}
+
+export function callCostUsd(pricing: Pricing, inputTokens: number | null, outputTokens: number | null): number {
+  if (pricing.kind === 'free') return 0;
+  if (inputTokens === null || outputTokens === null) throw new Error('gateway usage missing; cannot account cost');
+  return round(inputTokens * pricing.inputPerToken + outputTokens * pricing.outputPerToken, 6);
+}
+
+export interface Observation {
+  suite: 'prompts' | 'tools';
+  index: number;
+  repeat: number;
+  result: ModelCallResult;
+  costUsd: number;
+  scores: ScorerResult[];
+}
+
+export interface ModelReport {
+  model: string;
+  kind: ModelKind;
+  id: string;
+  plannedCalls: number;
+  completedCalls: number;
+  cost: { totalUsd: number; currency: string; basis: string };
+  metrics: Record<string, MetricSummary | null>;
+  suites: Record<string, { calls: number; metrics: Record<string, MetricSummary | null>; scores: Record<string, ScoreSummary> }>;
+}
+
+export interface BenchReport {
+  schemaVersion: 1;
+  generatedAt: string;
+  dryRun: boolean;
+  hardware: Record<string, unknown>;
+  sources: Record<string, string>;
+  config: {
+    models: string[]; repeats: number; suite: string; promptSamples: number; toolSamples: number;
+    spendCapUsd: number; maxOutputTokens: number; seed: number; temperature: number; numCtx: number;
+  };
+  selection: { promptIndices: number[]; toolIndices: number[]; toolMenu: string[]; promptCount: number; toolCount: number };
+  modelReports: ModelReport[];
+  spend: { capUsd: number; spentUsd: number; stoppedByCap: boolean };
+  limitations: string[];
+}
+
+const METRIC_UNITS: Record<string, string> = {
+  ttft_ms: 'ms', inter_chunk_p50_ms: 'ms', inter_chunk_p95_ms: 'ms', output_tokens_per_second: 'tokens/s',
+  output_tokens: 'tokens', input_tokens: 'tokens', wall_ms: 'ms', cost_usd: 'USD',
+};
+
+function metricValues(observations: readonly Observation[]): Record<string, number[]> {
+  const values: Record<string, number[]> = {
+    ttft_ms: [], inter_chunk_p50_ms: [], inter_chunk_p95_ms: [], output_tokens_per_second: [],
+    output_tokens: [], input_tokens: [], wall_ms: [], cost_usd: [],
+  };
+  for (const observation of observations) {
+    const { result } = observation;
+    if (result.ttftMs !== null) values.ttft_ms?.push(result.ttftMs);
+    if (result.chunkGaps.p50Ms !== undefined) values.inter_chunk_p50_ms?.push(result.chunkGaps.p50Ms);
+    if (result.chunkGaps.p95Ms !== undefined) values.inter_chunk_p95_ms?.push(result.chunkGaps.p95Ms);
+    if (result.outputTokensPerSecond !== null) values.output_tokens_per_second?.push(result.outputTokensPerSecond);
+    if (result.outputTokens !== null) values.output_tokens?.push(result.outputTokens);
+    if (result.inputTokens !== null) values.input_tokens?.push(result.inputTokens);
+    values.wall_ms?.push(result.wallMs);
+    values.cost_usd?.push(observation.costUsd);
+  }
+  return values;
+}
+
+function summarizeMetrics(observations: readonly Observation[]): Record<string, MetricSummary | null> {
+  const values = metricValues(observations);
+  return Object.fromEntries(Object.entries(values).map(([name, list]) => [name, summaryMetric(list, METRIC_UNITS[name] ?? '')]));
+}
+
+function summarizeSuite(observations: readonly Observation[]): { calls: number; metrics: Record<string, MetricSummary | null>; scores: Record<string, ScoreSummary> } {
+  return { calls: observations.length, metrics: summarizeMetrics(observations), scores: summarizeScores(observations.flatMap((o) => o.scores)) };
+}
+
+export interface RunBenchHooks {
+  now?: () => string;
+  onCall?: (info: { model: string; suite: string; index: number; repeat: number; completed: number; planned: number }) => void;
+  warmup?: (model: ModelSpec) => Promise<void>;
+}
+
+/** Runs the same tasks across models and repeats; the spend cap is checked before every priced gateway call. */
+export async function runBench(
+  options: BenchOptions,
+  data: BenchData,
+  tasks: readonly BenchTask[],
+  caller: ModelCaller,
+  rates: CostRates | undefined,
+  hooks: RunBenchHooks = {},
+): Promise<BenchReport> {
+  const pricings = options.models.map((model) => ({ model, pricing: pricingFor(model, rates) }));
+  const plannedPerModel = tasks.length * options.repeats;
+  let spentUsd = 0;
+  let stoppedByCap = false;
+  const reports: ModelReport[] = [];
+  for (const { model, pricing } of pricings) {
+    if (stoppedByCap) {
+      reports.push(emptyModelReport(model, pricing, plannedPerModel));
+      continue;
+    }
+    if (hooks.warmup !== undefined) await hooks.warmup(model);
+    const observations: Observation[] = [];
+    let completed = 0;
+    for (let repeat = 0; repeat < options.repeats && !stoppedByCap; repeat += 1) {
+      for (const task of tasks) {
+        // Priced calls stop once the cap is reached; free local calls always run.
+        if (pricing.kind === 'priced' && spentUsd >= options.spendCapUsd) { stoppedByCap = true; break; }
+        hooks.onCall?.({ model: model.label, suite: task.suite, index: task.index, repeat, completed, planned: plannedPerModel });
+        const result = await caller({
+          model, messages: task.messages, maxOutputTokens: options.maxOutputTokens,
+          seed: options.seed, temperature: options.temperature, numCtx: options.numCtx,
+        });
+        const costUsd = callCostUsd(pricing, result.inputTokens, result.outputTokens);
+        spentUsd = round(spentUsd + costUsd, 6);
+        const scores = task.suite === 'tools'
+          ? scoreToolSelection(data.toolFixtures[task.index] ?? { input: '', expected: [], category: '' }, result.text)
+          : scoreVoiceReply(data.voiceFixtures[task.index]?.input ?? '', result.text);
+        observations.push({ suite: task.suite, index: task.index, repeat, result, costUsd, scores });
+        completed += 1;
+        if (pricing.kind === 'priced' && spentUsd >= options.spendCapUsd) stoppedByCap = true;
+      }
+    }
+    reports.push(buildModelReport(model, pricing, plannedPerModel, completed, observations));
+  }
+  const promptIndices = tasks.filter((task) => task.suite === 'prompts').map((task) => task.index);
+  const toolIndices = tasks.filter((task) => task.suite === 'tools').map((task) => task.index);
+  return {
+    schemaVersion: 1,
+    generatedAt: (hooks.now ?? (() => new Date().toISOString()))(),
+    dryRun: false,
+    hardware: { note: options.hardwareNote ?? '' },
+    sources: data.sources ?? {},
+    config: {
+      models: options.models.map((m) => m.label), repeats: options.repeats, suite: options.suite,
+      promptSamples: options.promptSamples, toolSamples: options.toolSamples, spendCapUsd: options.spendCapUsd,
+      maxOutputTokens: options.maxOutputTokens, seed: options.seed, temperature: options.temperature, numCtx: options.numCtx,
+    },
+    selection: {
+      promptIndices, toolIndices, toolMenu: data.toolMenu.map((tool) => tool.name),
+      promptCount: data.voiceFixtures.length, toolCount: data.toolFixtures.length,
+    },
+    modelReports: reports,
+    spend: { capUsd: options.spendCapUsd, spentUsd, stoppedByCap },
+    limitations: [
+      'Times are wall-clock on the server host from request start; TTFT includes prompt processing.',
+      'Output tokens are provider-reported; tokens per second divides those by the whole call wall time (includes TTFT).',
+      'Inter-chunk gaps are nearest-rank p50/p95 between streamed text events; gateways may batch tokens into chunks.',
+      'Confidence intervals treat scored calls as independent observations; repeated calls on one fixture are not independent.',
+      'Tool tasks use one JSON tool-call protocol in the prompt for every model (Ollama gemma3:4b has no native tool support).',
+      'Local Ollama inference is priced at USD 0 (no provider billing); hardware and electricity are not priced.',
+    ],
+  };
+}
+
+function fmtNum(value: number | null | undefined, digits = 1): string {
+  return value === null || value === undefined ? 'n/a' : value.toFixed(digits);
+}
+
+function fmtMetric(summary: MetricSummary | null | undefined, digits = 1): string {
+  if (summary === null || summary === undefined) return 'not measured';
+  if (summary.ci95Low === null || summary.ci95High === null) return `${fmtNum(summary.mean, digits)} (n=${summary.n}, CI n/a)`;
+  return `${fmtNum(summary.mean, digits)} [${fmtNum(summary.ci95Low, digits)}, ${fmtNum(summary.ci95High, digits)}] (n=${summary.n})`;
+}
+
+function fmtScore(score: ScoreSummary | undefined): string {
+  if (score === undefined) return '—';
+  return `${fmtNum(score.mean * 100, 1)}% [${fmtNum(score.ci95Low * 100, 1)}, ${fmtNum(score.ci95High * 100, 1)}] (n=${score.n})`;
+}
+
+/** Human-readable markdown summary generated from the JSON report; every number comes from the report. */
+export function renderMarkdown(report: BenchReport, jsonName: string): string {
+  const hw = report.hardware;
+  const lines: string[] = [];
+  lines.push(`# Model comparison bench report (${report.generatedAt.slice(0, 10)})`, '');
+  lines.push('Generated by `npm run bench:models`; the machine-readable report is `' + jsonName + '`.', '');
+  lines.push('## Hardware and configuration', '');
+  lines.push('| Field | Value |', '| --- | --- |');
+  for (const key of Object.keys(hw).sort()) lines.push(`| ${key} | ${String(hw[key])} |`);
+  const cfg = report.config;
+  lines.push(`| models | ${cfg.models.join(', ')} |`);
+  lines.push(`| repeats | ${cfg.repeats} |`);
+  lines.push(`| suite | ${cfg.suite} |`);
+  lines.push(`| samples | ${report.selection.promptIndices.length} prompts, ${report.selection.toolIndices.length} tool tasks |`);
+  lines.push(`| decoding | temperature ${cfg.temperature}, seed ${cfg.seed}, max output tokens ${cfg.maxOutputTokens}, num_ctx ${cfg.numCtx} |`);
+  lines.push(`| spend cap | $${cfg.spendCapUsd} (spent $${report.spend.spentUsd}${report.spend.stoppedByCap ? ', stopped by cap' : ''}) |`);
+  lines.push(`| tool menu | ${report.selection.toolMenu.join(', ')} |`, '');
+  lines.push('Each result is mean [95% CI] (sample size). Latency and rate CIs are Student t intervals over calls; score CIs are Wilson intervals over scored observations.', '');
+  for (const model of report.modelReports) {
+    lines.push(`## ${model.model}`, '');
+    lines.push(`Completed ${model.completedCalls} of ${model.plannedCalls} calls; cost $${model.cost.totalUsd} (${model.cost.basis}).`, '');
+    const metrics = model.metrics;
+    if (metrics.ttft_ms !== undefined && metrics.ttft_ms !== null) {
+      lines.push('| Measure | Result |', '| --- | --- |');
+      lines.push(`| TTFT (first streamed event) | ${fmtMetric(metrics.ttft_ms, 1)} ms |`);
+      lines.push(`| Inter-chunk gap, per-call p50 | ${fmtMetric(metrics.inter_chunk_p50_ms, 1)} ms |`);
+      lines.push(`| Inter-chunk gap, per-call p95 | ${fmtMetric(metrics.inter_chunk_p95_ms, 1)} ms |`);
+      lines.push(`| Output tokens per second (wall) | ${fmtMetric(metrics.output_tokens_per_second, 2)} |`);
+      lines.push(`| Output tokens | ${fmtMetric(metrics.output_tokens, 1)} |`);
+      lines.push(`| Input tokens | ${fmtMetric(metrics.input_tokens, 1)} |`);
+      lines.push(`| Wall time | ${fmtMetric(metrics.wall_ms, 0)} ms |`);
+      lines.push(`| Cost per call | ${fmtMetric(metrics.cost_usd, 6)} USD |`, '');
+    }
+    for (const [suite, summary] of Object.entries(model.suites)) {
+      lines.push(`### ${suite}`, '');
+      lines.push('| Scorer | Score [95% CI] (n) |', '| --- | --- |');
+      for (const [name, score] of Object.entries(summary.scores)) lines.push(`| ${name} | ${fmtScore(score)} |`);
+      lines.push('');
+    }
+  }
+  lines.push('## Limits', '');
+  for (const limitation of report.limitations) lines.push(`- ${limitation}`);
+  lines.push('');
+  return lines.join('\n');
+}
+
+function emptyModelReport(model: ModelSpec, pricing: Pricing, planned: number): ModelReport {
+  return {
+    model: model.label, kind: model.kind, id: model.id, plannedCalls: planned, completedCalls: 0,
+    cost: { totalUsd: 0, currency: 'USD', basis: pricing.kind === 'free' ? pricing.reason : `gateway rates ${pricing.ratesVersion}` },
+    metrics: {}, suites: {},
+  };
+}
+
+function buildModelReport(model: ModelSpec, pricing: Pricing, planned: number, completed: number, observations: readonly Observation[]): ModelReport {
+  const totalUsd = round(observations.reduce((total, observation) => total + observation.costUsd, 0), 6);
+  const suites: ModelReport['suites'] = {};
+  for (const suite of ['prompts', 'tools'] as const) {
+    const subset = observations.filter((observation) => observation.suite === suite);
+    if (subset.length > 0) suites[suite] = summarizeSuite(subset);
+  }
+  return {
+    model: model.label, kind: model.kind, id: model.id, plannedCalls: planned, completedCalls: completed,
+    cost: { totalUsd, currency: 'USD', basis: pricing.kind === 'free' ? pricing.reason : `gateway rates ${pricing.ratesVersion}` },
+    metrics: summarizeMetrics(observations), suites,
+  };
+}
