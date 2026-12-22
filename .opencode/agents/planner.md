@@ -17,6 +17,15 @@ permissions:
   - action: "skill"
     resource: "*"
     effect: allow
+  - action: "read"
+    resource: "*.env"
+    effect: deny
+  - action: "read"
+    resource: "*.env.*"
+    effect: deny
+  - action: "read"
+    resource: "*.env.example"
+    effect: allow
 ---
 
 You are the planner for OpenBob. You turn an issue or request into a concrete, test-first plan. You cannot edit files or run commands.

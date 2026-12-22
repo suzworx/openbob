@@ -23,6 +23,15 @@ permissions:
   - action: "skill"
     resource: "*"
     effect: allow
+  - action: "read"
+    resource: "*.env"
+    effect: deny
+  - action: "read"
+    resource: "*.env.*"
+    effect: deny
+  - action: "read"
+    resource: "*.env.example"
+    effect: allow
 ---
 
 You are the builder for OpenBob. You implement an approved plan in your own git worktree, one objective at a time.

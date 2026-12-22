@@ -121,12 +121,25 @@ export function buildClaudeAgent(role) {
 /** The OpenCode agent file for a canonical role. */
 export function buildOpenCodeAgent(role) {
   const allowed = OPENCODE_PERMISSIONS[role.access];
+  // Last match wins. After the read allow, deny real env files (OpenCode's built-in ask for them is cancelled by
+  // `read * allow`), and allow only the committed template.
   const rules = [
     { action: '*', resource: '*', effect: 'deny' },
     ...allowed.map((action) => ({ action, resource: '*', effect: 'allow' })),
+    { action: 'read', resource: '*.env', effect: 'deny' },
+    { action: 'read', resource: '*.env.*', effect: 'deny' },
+    { action: 'read', resource: '*.env.example', effect: 'allow' },
   ];
   const lines = rules.map((rule) => `  - action: ${JSON.stringify(rule.action)}\n    resource: ${JSON.stringify(rule.resource)}\n    effect: ${rule.effect}`);
   return `---\ndescription: ${JSON.stringify(role.description)}\nmode: subagent\npermissions:\n${lines.join('\n')}\n---\n\n${role.body}\n`;
+}
+
+/** True when a permission resource pattern matches a concrete resource path. */
+function resourceMatches(pattern, resource) {
+  if (pattern === '*' || pattern === resource) return true;
+  if (!pattern.includes('*')) return false;
+  const escaped = pattern.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/gu, '\\$&')).join('.*');
+  return new RegExp(`^${escaped}$`, 'u').test(resource);
 }
 
 function toolList(tools) {
@@ -157,13 +170,19 @@ export function validateClaudeAgent(text, expectedName, access) {
   return errors;
 }
 
-/** True when the last matching permission rule allows `action` on every resource. */
-export function permissionAllowed(permissions, action) {
+/** Effect of the last matching permission rule for `action` on `resource`. */
+export function permissionEffect(permissions, action, resource = '*') {
   let effect = 'ask';
   for (const rule of permissions) {
-    if (rule.action === action || rule.action === '*') effect = rule.effect;
+    const actionMatches = rule.action === action || rule.action === '*';
+    if (actionMatches && resourceMatches(rule.resource, resource)) effect = rule.effect;
   }
-  return effect === 'allow';
+  return effect;
+}
+
+/** True when the last matching permission rule allows `action` on `resource`. */
+export function permissionAllowed(permissions, action, resource = '*') {
+  return permissionEffect(permissions, action, resource) === 'allow';
 }
 
 function validatePermissionRule(rule, expectedName) {

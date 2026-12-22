@@ -12,7 +12,7 @@ The single source of truth is `agents/`:
 
 - `agents/roles/` defines four roles: **planner** (turns an issue into a test-first plan, read-only),
   **builder** (implements the plan in a worktree), **reviewer** (independent read-only review) and
-  **verifier** (runs the gates and reports evidence, cannot edit files).
+  **verifier** (runs the gates and reports evidence; it has no file-edit tools).
 - `agents/skills/` holds four domain skills: `device-wire-contract`, `migrations-and-rls`, `evals` and `ui`.
 
 `npm run agents:sync` generates the tool-specific files from that source:

@@ -14,6 +14,7 @@ import {
   pathExistsIn,
   pathsInText,
   permissionAllowed,
+  permissionEffect,
   privatePathErrors,
   referenceErrors,
   splitFrontmatter,
@@ -61,6 +62,27 @@ describe('coding-agent definitions', () => {
     expect(permissionAllowed(opencode.data.permissions, 'edit')).toBe(false);
     expect(permissionAllowed(opencode.data.permissions, 'shell')).toBe(false);
     expect(permissionAllowed(opencode.data.permissions, 'read')).toBe(true);
+  });
+
+  it('every role denies real env files after the read allow and allows only the template', () => {
+    const { expected } = buildExpected(ROOT);
+    for (const role of REQUIRED_ROLES) {
+      const permissions = splitFrontmatter(expected[`.opencode/agents/${role}.md`]).data.permissions;
+      const allowIndex = permissions.findIndex((rule) => rule.action === 'read' && rule.resource === '*' && rule.effect === 'allow');
+      const envDeny = permissions.findIndex((rule) => rule.action === 'read' && rule.resource === '*.env' && rule.effect === 'deny');
+      const envAllDeny = permissions.findIndex((rule) => rule.action === 'read' && rule.resource === '*.env.*' && rule.effect === 'deny');
+      const templateAllow = permissions.findIndex((rule) => rule.action === 'read' && rule.resource === '*.env.example' && rule.effect === 'allow');
+      expect(allowIndex, role).toBeGreaterThanOrEqual(0);
+      expect(envDeny, role).toBeGreaterThan(allowIndex);
+      expect(envAllDeny, role).toBeGreaterThan(allowIndex);
+      expect(templateAllow, role).toBeGreaterThan(allowIndex);
+      expect(templateAllow, role).toBeGreaterThan(envAllDeny);
+      expect(permissionEffect(permissions, 'read', '.env'), `${role} .env`).toBe('deny');
+      expect(permissionEffect(permissions, 'read', 'apps/api/.env'), `${role} nested .env`).toBe('deny');
+      expect(permissionEffect(permissions, 'read', '.env.local'), `${role} .env.local`).toBe('deny');
+      expect(permissionEffect(permissions, 'read', '.env.example'), `${role} .env.example`).toBe('allow');
+      expect(permissionEffect(permissions, 'read', 'AGENTS.md'), `${role} source`).toBe('allow');
+    }
   });
 
   it('the builder can edit and the verifier can run checks but not edit', () => {

@@ -17,6 +17,15 @@ permissions:
   - action: "skill"
     resource: "*"
     effect: allow
+  - action: "read"
+    resource: "*.env"
+    effect: deny
+  - action: "read"
+    resource: "*.env.*"
+    effect: deny
+  - action: "read"
+    resource: "*.env.example"
+    effect: allow
 ---
 
 You are an independent reviewer for OpenBob. You did not write the change, and you cannot edit files, run commands or fetch anything. The parent gives you the plan, the full diff from `git diff origin/main...HEAD`, and the checks that ran.
