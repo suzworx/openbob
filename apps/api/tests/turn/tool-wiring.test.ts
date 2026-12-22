@@ -1,6 +1,7 @@
 // SIMPLIFY-U4: one copy of the ability wiring. The device turn and the web chat turn build their first-party tool
 // groups through the same registry builder, so for one account both surfaces offer the same keys in the same order.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Tool } from 'ai';
 import type { WebSocket } from 'ws';
 import { firstPartyToolGroups } from '../../src/turn/tool-wiring.ts';
 import { deviceToolContext } from '../../src/voice/turn/tools.ts';
@@ -47,5 +48,17 @@ describe('firstPartyToolGroups', () => {
     getDeviceSessions().register(socket as unknown as WebSocket, { id: 'session_dev', stage: 'ready' }, USER, 'device-1');
     expect(Object.keys(deviceGroups(null).late)).toEqual(Object.keys(chatGroups(null).late));
     expect(Object.keys(chatGroups(null).late)).not.toContain('create_note');
+  });
+
+  it('threads MCP tools through both surfaces only when the turn supplies them', () => {
+    const mcpId = 'mcp__test__echo__a1b2c3d4';
+    const mcpTools: Record<string, Tool> = { [mcpId]: { description: mcpId } as unknown as Tool };
+    const session = { id: 'session_dev', auth: { kind: 'device', deviceId: 'device-1', name: 'Desk' } } as unknown as SessionDto;
+    const memory = { db, userId: USER, timeZone: 'UTC' } as unknown as TurnMemoryContext;
+    const deviceWith = firstPartyToolGroups(deviceToolContext(appDeps as unknown as TurnDeps, session, memory, null, 'private', mcpTools));
+    const chatWith = firstPartyToolGroups(webToolContext(appDeps, db, USER, 'UTC', null, undefined, mcpTools));
+    expect(Object.keys(deviceWith.late)).toContain(mcpId);
+    expect(Object.keys(chatWith.late)).toContain(mcpId);
+    expect(Object.keys(chatGroups(null).late)).not.toContain(mcpId);
   });
 });

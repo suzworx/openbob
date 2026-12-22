@@ -36,10 +36,13 @@ import { listRoutineResults } from './routines/run-store.ts';
 import { listGoogleCalendarSelections } from './integrations/google-calendar-selection-store.ts';
 import { createAppTurnExtension, type AppTurnExtension } from './bob-apps/app-turn-extension.ts';
 import { saveAppIdea } from './workflows/workflow-app-idea.ts';
+import { mcpServiceFromEnv, type McpService } from './mcp/service.ts';
 
 export interface AppDeps {
   /** Configured only with verified Google grants; shared by web and device. */
   googleTools?: GoogleTurnTools;
+  /** User-connected MCP tool servers; absent (the default: BOB_MCP_ENABLED is off) means no MCP tools. */
+  mcp?: McpService;
   googleAgenda?: ReturnType<typeof createGoogleAgendaService>;
   googleConnection?: ReturnType<typeof createGoogleConnectionService>;
   routineDigest?: ReturnType<typeof createRoutineDigest>;
@@ -112,9 +115,11 @@ export function createAppDeps(options: Pick<AppDeps, 'googleTools' | 'googleAgen
   const changed = (userId?: string): Promise<void> => timersChanged({ registry: deviceSessions, getDb, scheduler: timerScheduler }, userId);
   const recordTurnMetric = createTurnMetricRecorder(getDb);
   const appTurnTools = createAppTurnExtension(saveAppIdea);
+  const mcp = mcpServiceFromEnv({ getDb });
   const turn: TurnDeps = {
     googleTools,
     appTurnTools,
+    ...(mcp ? { mcp } : {}),
     getDb,
     recordTurnMetric,
     embedder: embedderOnce,
@@ -126,5 +131,5 @@ export function createAppDeps(options: Pick<AppDeps, 'googleTools' | 'googleAgen
     startEarlyPrep: (session, turnRef) => { startEarlyPrep(turn, session, turnRef); },
     onEndOfTurn: (session, turnRef, event, hypothesis) => { onSpeculationEvent(turn, session, turnRef, event, hypothesis); },
   };
-  return { appTurnTools, getDb, speech, agent, deviceSessions, embedder: embedderOnce, timerScheduler, timersChanged: changed, turn, recordTurnMetric, googleTools, googleAgenda, googleConnection, routineDigest, insightRefresh };
+  return { appTurnTools, getDb, speech, agent, deviceSessions, embedder: embedderOnce, timerScheduler, timersChanged: changed, turn, recordTurnMetric, googleTools, googleAgenda, googleConnection, routineDigest, insightRefresh, ...(mcp ? { mcp } : {}) };
 }

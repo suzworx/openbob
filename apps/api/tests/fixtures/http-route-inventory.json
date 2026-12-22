@@ -252,6 +252,30 @@
     "path": "/api/tools/preferences"
   },
   {
+    "method": "GET",
+    "path": "/api/mcp/connections"
+  },
+  {
+    "method": "POST",
+    "path": "/api/mcp/connections"
+  },
+  {
+    "method": "POST",
+    "path": "/api/mcp/connections/:id/discover"
+  },
+  {
+    "method": "POST",
+    "path": "/api/mcp/connections/:id/revoke"
+  },
+  {
+    "method": "POST",
+    "path": "/api/mcp/connections/:id/tools/:toolName/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/mcp/connections/:id/tools/:toolName/revoke"
+  },
+  {
     "method": "POST",
     "path": "/api/chat"
   },

@@ -55,6 +55,7 @@ export default defineConfig({
             { label: 'Use Gemini or Vertex AI directly', slug: 'guides/google-provider' },
             { label: 'Use a self-hosted model server', slug: 'guides/self-hosted-models' },
             { label: 'Connect Google Workspace', slug: 'guides/google-workspace' },
+            { label: 'Connect MCP tool servers', slug: 'guides/mcp-servers' },
             { label: 'Monitor and debug', slug: 'guides/observability' },
             { label: 'Measure token latency', slug: 'guides/token-latency-metrics' },
             { label: 'Run the evals', slug: 'guides/evals' },

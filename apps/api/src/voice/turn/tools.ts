@@ -30,6 +30,7 @@ import type { GoogleTurnAnchor } from '../../integrations/google-tools.ts';
 import {
   firstPartyToolGroups, isLivePrivateScope, lazyAnchor, readGameScope, spaceProductivityTools,
 } from '../../turn/tool-wiring.ts';
+import { mcpTurnTools } from '../../mcp/turn.ts';
 
 const journal = moduleJournal('voice');
 
@@ -70,13 +71,14 @@ function deviceTurnTools(
   memory: TurnMemoryContext,
   spaceId: string | null,
   spaceKind: 'private' | 'space' = sharedTurn(session, memory) ? 'space' : 'private',
+  mcpTools?: Record<string, Tool>,
 ): { timers: Record<string, Tool>; late: Record<string, Tool> } {
-  // `late` (voice, device) follows memory in the tool order.
-  return firstPartyToolGroups(deviceToolContext(deps, session, memory, spaceId, spaceKind));
+  // `late` (voice, device, MCP) follows memory in the tool order.
+  return firstPartyToolGroups(deviceToolContext(deps, session, memory, spaceId, spaceKind, mcpTools));
 }
 
 /** The device turn's first-party context: device tools bind to the calling device (the web chat drives every connected one). */
-export function deviceToolContext(deps: TurnDeps, session: SessionDto, memory: TurnMemoryContext, spaceId: string | null, spaceKind: 'private' | 'space' = sharedTurn(session, memory) ? 'space' : 'private'): FirstPartyToolContext {
+export function deviceToolContext(deps: TurnDeps, session: SessionDto, memory: TurnMemoryContext, spaceId: string | null, spaceKind: 'private' | 'space' = sharedTurn(session, memory) ? 'space' : 'private', mcpTools?: Record<string, Tool>): FirstPartyToolContext {
   const { db, userId, timeZone } = memory;
   const deviceSession = session as DeviceTurnSession;
   const auth = deviceSession.auth;
@@ -86,6 +88,7 @@ export function deviceToolContext(deps: TurnDeps, session: SessionDto, memory: T
     turnId: session.turnRef ?? null,
     surface: 'device',
     timersChanged: deps.timersChanged,
+    ...(mcpTools && Object.keys(mcpTools).length > 0 ? { mcpTools } : {}),
     device: {
       registry: deps.deviceSessions,
       userId,
@@ -210,19 +213,26 @@ Tasks, events, reminders and notes you create or list belong to the space "${act
  */
 export async function buildTurnCapabilities(deps: TurnDeps, session: SessionDto, memory: TurnMemoryContext): Promise<TurnCapabilities> {
   const spacePromise = spaceTools(memory, session);
+  const mcpPromise = isLivePrivateScope(memory.conversation)
+    ? mcpTurnTools({
+      mcp: deps.mcp, userId: memory.userId, conversationId: session.activeConversationId ?? null,
+      turnId: session.turnRef ?? null, surface: 'device',
+    })
+    : Promise.resolve({});
   const gameStartedAt = Date.now();
   const game = await turnGameScope(deps, session, memory);
   const gameMs = Date.now() - gameStartedAt;
   // An ACTIVE game replaces every capability tool with its own, keeping only
-  // set_volume. No Space, productivity, timer or voice tool is offered for it
-  // (the parallel Space read is discarded).
+  // set_volume. No Space, productivity, timer, voice or MCP tool is offered for it
+  // (the parallel Space read is discarded, and mcpPromise resolves to nothing used).
   if (game?.mode === 'active') {
     const kept = keepForActiveGame(deviceTurnTools(deps, session, memory, null).late, game);
     return { capabilityTools: game.tools, lateTools: kept, spaceContext: null, scope: 'private', spaceMs: 0, gameMs, game };
   }
   const { productivityTools, spaceContext, scope, toolSpaceId, spaceMs } = await spacePromise;
-  // Timers lead; voice/device go last as `lateTools`, after memory.
-  const groups = deviceTurnTools(deps, session, memory, toolSpaceId, scope);
+  const mcpTools = await mcpPromise;
+  // Timers lead; voice/device/MCP tools go last as `lateTools`, after memory.
+  const groups = deviceTurnTools(deps, session, memory, toolSpaceId, scope, mcpTools);
   return { capabilityTools: { ...groups.timers, ...productivityTools, ...(game?.tools ?? {}) }, lateTools: groups.late, toolSpaceId, spaceContext, scope, spaceMs, gameMs, game };
 }
 

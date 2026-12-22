@@ -11,11 +11,14 @@ import type { Db } from '../../platform/db/db.ts';
 import type { TurnMetricRow } from '../../platform/observability/turn-metrics.ts';
 import type { GoogleTurnTools } from '../../integrations/google-tools.ts';
 import type { AppTurnExtension } from '../../bob-apps/app-turn-extension.ts';
+import type { McpService } from '../../mcp/service.ts';
 
 export interface TurnDeps {
   googleTools?: GoogleTurnTools;
   /** The installed apps' turn extension (bob-apps/app-turn-extension.ts); absent, a device turn offers no app tools. */
   appTurnTools?: AppTurnExtension;
+  /** User-connected MCP tool servers; absent (or off by default), no MCP tools are offered. */
+  mcp?: McpService;
   /** The shared database handle, resolved when a stage first needs it. */
   getDb(): Promise<Db>;
   /** The memory embedder, built once and reused (never at import time, never per turn). */

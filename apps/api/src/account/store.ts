@@ -76,6 +76,9 @@ export async function purgeAccountContent(
     await deleteOwnRows(tx, userId, 'bob.approval_proposals');
     const [tools] = await tx.query<{ present: boolean }>("select to_regclass('bob.tool_preferences') is not null as present");
     if (tools?.present) await tx.query('delete from bob.tool_preferences where owner_user_id=$1', [userId]);
+    // User-connected MCP servers; discovered tools cascade from the connection.
+    const [mcp] = await tx.query<{ present: boolean }>("select to_regclass('bob.mcp_connections') is not null as present");
+    if (mcp?.present) await deleteOwnRows(tx, userId, 'bob.mcp_connections');
     // Photo folders (devices/photo-folders.ts) hold message ids in an array; no membership table.
     await deleteOwnRows(tx, userId, 'bob.photo_folders');
     // Cached pictures (devices/pictures/store.ts) live 24 h, but erasure removes them now.

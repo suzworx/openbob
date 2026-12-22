@@ -109,6 +109,8 @@ const HANDLED: Record<string, Handler> = {
   'photo_folders.user_id': PURGE,
   // Cached pictures (20261202130000_pictures.sql); the 24 h purge is not erasure.
   'pictures.user_id': PURGE,
+  // User-connected MCP servers (20261222120000_mcp_connections.sql); discovered tools cascade.
+  'mcp_connections.user_id': PURGE,
   'approval_proposals.user_id': PURGE,
   'approval_audit.user_id': { cascadeFrom: 'approval_proposals' },
   'notifications.recipient_user_id': { definer: 'purge_account_notifications(uuid)' },

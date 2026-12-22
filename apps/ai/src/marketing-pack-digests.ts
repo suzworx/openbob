@@ -32,11 +32,11 @@ function excerptOf(sourcePath: string, line: number, excerpt: string, excerptSha
 
 /** Local code and documentation evidence: repository path to SHA-256 of its raw bytes. */
 export const localFileSha256 = {
-  'AGENTS.md': '6a86be337998b26e3226b7ee8e85f894dd796a2737b16e5d5159e921c555ee5a',
+  'AGENTS.md': 'f3f24a0dbdd45544a4deb27fbf3add92bab2d875eafc4412e7f13f0d61abfdf7',
   'apps/ai/src/productivity-tools.ts': 'a04260c85a54d11fe8d00278f1649c8090b8ae6f2cde74cf9c5d22c9c185317f',
   'apps/api/src/tasks/agent-callbacks.ts': '0db9bc20d4101c3f97c0659b07c3803073adcf6444e56cf0fb3f4599a46b0fba',
   'apps/ai/src/voice-tools.ts': 'ca66ca56c48b60b74f0fe7cddec384c52f935bdf10055883b370863f23465c7b',
-  'apps/api/src/voice/tool-providers.ts': '32ebe47a921856e2f0fd9779385152c4ab8a0caf1fb95eaabcef367bf4f88aa7',
+  'apps/api/src/voice/tool-providers.ts': '79205fd9016a116bdcb76b5681980c2720ab137c4447834ffa8916b252e06bf3',
   'apps/ai/src/games/registry.ts': 'eb12ce76c028f5c6f0461bd6806915f02230ebaed181b79f7af78da7395af8df',
   'apps/ai/src/memory-tools.ts': '511b3470e03446325bfd4acff2eee1bf255df17f87205319c2c506f8d3c398b3',
   'apps/api/src/voice/voice-tools.ts': 'c185e1d6c39a4fe99dfb2854c9d0313525a7ae6c725a598495803efd7dcd3bd6',

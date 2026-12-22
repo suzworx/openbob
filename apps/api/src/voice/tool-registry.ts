@@ -8,7 +8,7 @@ import type { Tool } from 'ai';
 
 /** What a provider may touch. Declared in the provider, enforced by `resolve`, not by the model. */
 type ToolScope = 'timers' | 'reminders' | 'tasks' | 'notes' | 'calendar' | 'memory'
-  | 'device.control' | 'voice.query' | 'games' | 'space.read' | 'space.write' | 'bob-apps';
+  | 'device.control' | 'voice.query' | 'games' | 'space.read' | 'space.write' | 'bob-apps' | 'mcp';
 
 /**
  * `early` tools lead the tool list; `late` tools follow memory in the cache-v1

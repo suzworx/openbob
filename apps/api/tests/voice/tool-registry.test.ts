@@ -119,4 +119,13 @@ describe('first-party providers', () => {
     expect(noSpace).toEqual(Object.keys(createDeviceTools(bindDeviceTools(device, { db }))).filter(ungated));
     expect(await registry.resolve({ ...base, spaceId: null }, 'late')).toEqual({});
   });
+
+  it('offers approved MCP tools late only when the turn supplies them', async () => {
+    const mcpId = 'mcp__test__echo__a1b2c3d4';
+    const mcpTools = { [mcpId]: fakeTool(mcpId) };
+    const withMcp = Object.keys(await registry.resolve({ ...base, spaceId: null, mcpTools }, 'late'));
+    expect(withMcp).toContain(mcpId);
+    const withoutMcp = Object.keys(await registry.resolve({ ...base, spaceId: null }, 'late'));
+    expect(withoutMcp).not.toContain(mcpId);
+  });
 });
