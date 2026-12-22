@@ -26,7 +26,10 @@ files; never print a real secret value (use a placeholder).
 | --- | --- | --- |
 | `AI_GATEWAY_API_KEY` | unset | No provider — `test:live` and provider-backed evals refuse |
 | `BOB_GATEWAY_BASE_URL` | unset | Provider default endpoint |
-| `BOB_CHAT_MODEL` | `openai/gpt-4o` | The agent's chat model |
+| `BOB_CHAT_PROVIDER` | `gateway` | `gateway` sends every role through the AI Gateway (today's behaviour); `google` sends the chat model direct to the Gemini API (`GEMINI_API_KEY`, `BOB_CHAT_MODEL` is a bare or `google/` Gemini id); `vertex` sends the chat model to Vertex AI with Application Default Credentials (`GOOGLE_VERTEX_PROJECT`, `GOOGLE_VERTEX_LOCATION`, optional `GOOGLE_APPLICATION_CREDENTIALS`; never `GOOGLE_VERTEX_API_KEY`). Bad or partial settings refuse to boot (`v2.chat_provider_error`). Speech, embeddings, eval judge, memory gate and picture vetting always stay on the Gateway (`GATEWAY_ONLY_ROLES`); memory extraction, memory judge and routine summaries follow the chat model unless their own Gateway override is set (`FOLLOW_CHAT_ROLES`) |
+| `BOB_CHAT_MODEL` | `openai/gpt-4o` | The agent's chat model (Gateway `provider/model` when `gateway`; a Gemini model id when `google`/`vertex`) |
+| `GEMINI_API_KEY` | unset | Direct Gemini API key, only with `BOB_CHAT_PROVIDER=google` (secret) |
+| `BOB_GOOGLE_BASE_URL` / `BOB_VERTEX_BASE_URL` | unset | Undocumented test seams pointing the direct providers at a local fake server; unset in production |
 | `BOB_STT_MODEL` | `fish-audio/transcribe-1` | STT model (decodes wav, mp3, m4a, ogg — not webm) |
 | `BOB_STT_LANGUAGE` | `en` | STT language pin; also sent as a prompt backstop |
 | `BOB_TTS_MODEL` / `BOB_TTS_VOICE` | `microsoft/mai-voice-2.1-flash` / `en-US-Harper` | TTS model and voice |
@@ -53,7 +56,8 @@ Debug-only flags: `BOB_DEBUG`, `BOB_DEBUG_PAYLOAD`, `BOB_DEBUG_FRAMES`, and
 
 `@bob/api` imports this workspace through the `@bob/ai` package (its `exports` point at raw
 `src/index.ts`) and the `@/ai/*` path alias. Core modules: `agents.ts` (the agent factory),
-`config.ts` (provider and model selection), `tools.ts` plus `memory-tools.ts` and
+`provider.ts` (the chat-model provider seam: AI Gateway by default, or direct Gemini/Vertex
+for the chat model only), `config.ts` (provider and model selection), `tools.ts` plus `memory-tools.ts` and
 `productivity-tools.ts` (the `tool()` capabilities), `memory-extractor.ts` / `embeddings.ts`
 (memory), and `telemetry.ts` (OpenTelemetry traces and metrics over standard OTLP; the backend
 is chosen only by the `OTEL_*` variables). It calls out to the AI Gateway for inference and to

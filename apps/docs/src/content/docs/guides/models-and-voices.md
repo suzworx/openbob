@@ -3,9 +3,11 @@ title: Choose models and voices
 description: "Change the chat, speech-to-text, text-to-speech and embedding models, and tune speech timeouts and fallbacks."
 ---
 
-Every model call goes through the [Vercel AI Gateway](https://vercel.com/ai-gateway) with one key,
+By default every model call goes through the [Vercel AI Gateway](https://vercel.com/ai-gateway) with one key,
 `AI_GATEWAY_API_KEY`. Models are named `provider/model`, so switching provider is a change of one variable,
-not of code. All variables live in the root `.env` (template: `.env.example`); never put them in browser or
+not of code. The optional [direct Gemini or Vertex AI provider](/guides/google-provider/) can serve the
+chat model only; speech, embeddings, the judges, memory gate and picture vetting stay on the Gateway.
+All variables live in the root `.env` (template: `.env.example`); never put them in browser or
 device files.
 
 ## Defaults
