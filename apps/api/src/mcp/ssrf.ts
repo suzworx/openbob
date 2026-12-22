@@ -54,6 +54,13 @@ export function isBlockedAddress(address: string): boolean {
   if (family === 4) return BLOCKED.check(clean, 'ipv4');
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/u.exec(clean);
   if (mapped?.[1] && isIP(mapped[1]) === 4) return BLOCKED.check(mapped[1], 'ipv4');
+  const hexMapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u.exec(clean);
+  if (hexMapped?.[1] && hexMapped[2]) {
+    const hi = Number.parseInt(hexMapped[1], 16);
+    const lo = Number.parseInt(hexMapped[2], 16);
+    const v4 = `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+    return BLOCKED.check(v4, 'ipv4');
+  }
   return BLOCKED.check(clean, 'ipv6');
 }
 

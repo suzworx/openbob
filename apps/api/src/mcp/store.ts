@@ -181,7 +181,7 @@ async function ownedConnection(tx: Db, id: string): Promise<ConnectionDbRow> {
 
 async function upsertTool(tx: Db, connectionId: string, tool: ReturnType<typeof validateDiscovery>[number]): Promise<void> {
   await tx.query(
-    `insert into bob.mcp_tools
+    `insert into bob.mcp_tools as t
        (connection_id, tool_name, tool_id, description, input_schema, requires_confirmation, content_hash, discovered_at)
      values ($1, $2, $3, $4, ${jsonbParam('$5')}, $6, $7, now())
      on conflict (connection_id, tool_name) do update set
@@ -190,8 +190,8 @@ async function upsertTool(tx: Db, connectionId: string, tool: ReturnType<typeof 
        input_schema = excluded.input_schema,
        requires_confirmation = excluded.requires_confirmation,
        content_hash = excluded.content_hash,
-       approval_hash = case when bob.mcp_tools.content_hash = excluded.content_hash then bob.mcp_tools.approval_hash else null end,
-       approved_at = case when bob.mcp_tools.content_hash = excluded.content_hash then bob.mcp_tools.approved_at else null end,
+       approval_hash = case when t.content_hash = excluded.content_hash then t.approval_hash else null end,
+       approved_at = case when t.content_hash = excluded.content_hash then t.approved_at else null end,
        discovered_at = now()`,
     [connectionId, tool.name, tool.toolId, tool.description, JSON.stringify(tool.inputSchema), tool.requiresConfirmation, tool.contentHash],
   );
