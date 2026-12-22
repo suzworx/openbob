@@ -14,16 +14,33 @@ const digest = (key: string): string => `d:${key}`;
 const GOOGLE_NO_THINKING = { thinkingConfig: { thinkingBudget: 0 } };
 
 describe.each(['google', 'vertex'] as const)('direct chat provider %s', (provider) => {
-  it('treats bare Gemini ids as the google family and still adds the thinking budget', () => {
+  it('treats bare Gemini ids as the google family and keeps the budget for 2.5 models', () => {
     vi.stubEnv('BOB_CHAT_PROVIDER', provider);
-    expect(providerFamily('gemini-2.5-flash')).toBe('google');
-    expect(withThinkingBudget(undefined, 'gemini-2.5-flash')).toEqual({ google: GOOGLE_NO_THINKING });
+    expect(providerFamily('gemini-2.5-flash-lite')).toBe('google');
+    expect(withThinkingBudget(undefined, 'gemini-2.5-flash-lite')).toEqual({ google: GOOGLE_NO_THINKING });
+  });
+
+  it('uses the lowest thinking level for Gemini 3.5 Flash-Lite and Gemini 3.8 Flash', () => {
+    vi.stubEnv('BOB_CHAT_PROVIDER', provider);
+    expect(withThinkingBudget(undefined, 'gemini-3.5-flash-lite')).toEqual({
+      google: { thinkingConfig: { thinkingLevel: 'minimal' } },
+    });
+    expect(withThinkingBudget({ gateway: { order: ['vertex'] } }, 'gemini-3.1-flash-lite')).toEqual({
+      gateway: { order: ['vertex'] },
+      google: { thinkingConfig: { thinkingLevel: 'minimal' } },
+    });
+    expect(withThinkingBudget(undefined, 'gemini-3.8-flash')).toEqual({
+      google: { thinkingConfig: { thinkingLevel: 'low' } },
+    });
+    expect(withThinkingBudget(undefined, 'gemini-4-carbon')).toEqual({
+      google: { thinkingConfig: { thinkingLevel: 'low' } },
+    });
   });
 
   it('omits the Gateway order and the OpenAI cache key', () => {
     vi.stubEnv('BOB_CHAT_PROVIDER', provider);
     vi.stubEnv('BOB_GATEWAY_ORDER', 'vertex');
-    expect(cacheProviderOptions('conv-1', digest, 'gemini-2.5-flash')).toBeUndefined();
+    expect(cacheProviderOptions('conv-1', digest, 'gemini-3.5-flash-lite')).toBeUndefined();
     expect(cacheProviderOptions('conv-1', digest, 'openai/gpt-4o')).toBeUndefined();
   });
 
@@ -32,6 +49,7 @@ describe.each(['google', 'vertex'] as const)('direct chat provider %s', (provide
     const base = { gateway: { order: ['vertex'] } };
     expect(withThinkingBudget(undefined, 'gemini-2.5-pro')).toBeUndefined();
     expect(withThinkingBudget(base, 'gemini-2.5-pro')).toBe(base);
+    expect(withThinkingBudget(undefined, 'gemini-3.1-pro-preview')).toBeUndefined();
   });
 });
 

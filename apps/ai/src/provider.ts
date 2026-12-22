@@ -72,7 +72,7 @@ function googleModelId(raw: string, provider: 'google' | 'vertex'): { ok: true; 
   if (!bare.includes('/') && GOOGLE_MODEL_ID.test(bare)) return { ok: true, modelId: bare };
   return {
     ok: false,
-    error: `BOB_CHAT_PROVIDER=${provider} requires BOB_CHAT_MODEL to be a Gemini model id such as gemini-2.5-flash (bare or google/ prefixed)`,
+    error: `BOB_CHAT_PROVIDER=${provider} requires BOB_CHAT_MODEL to be a Gemini model id such as gemini-3.5-flash-lite (bare or google/ prefixed)`,
   };
 }
 

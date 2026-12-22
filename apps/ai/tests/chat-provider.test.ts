@@ -39,7 +39,7 @@ afterEach(() => {
 
 type Env = Record<string, string | undefined>;
 
-const GOOGLE_MODEL = 'gemini-2.5-flash';
+const GOOGLE_MODEL = 'gemini-3.5-flash-lite';
 const SECRET_KEY = 'synthetic-gemini-key-not-real';
 const VERTEX_TOKEN = 'synthetic-vertex-token-not-real';
 const VERTEX_PROJECT = 'demo-project';
@@ -471,13 +471,34 @@ describe('provider module wiring through environment', () => {
       expect(request?.headers['x-goog-api-key']).toBe(SECRET_KEY);
       const body = request?.body ?? {};
       const generationConfig = record(body.generationConfig);
-      expect(record(generationConfig.thinkingConfig).thinkingBudget).toBe(0);
+      const thinkingConfig = record(generationConfig.thinkingConfig);
+      expect(thinkingConfig.thinkingLevel).toBe('minimal');
+      expect(thinkingConfig.thinkingBudget).toBeUndefined();
       expect(JSON.stringify(generationConfig)).not.toContain('order');
       expect(Object.keys(body)).not.toContain('gateway');
       const systemParts = array(record(body.systemInstruction).parts).map(record);
       expect(systemParts[0]?.text).toBe(BOB_AGENT_INSTRUCTIONS);
       expect(String(systemParts[1]?.text ?? '')).toContain('Current date and time:');
       expect(array(body.tools).length).toBeGreaterThan(0);
+    } finally {
+      await fake.close();
+    }
+  });
+
+  it('sends the legacy thinkingBudget zero for a Gemini 2.5 Flash-Lite chat model', async () => {
+    const fake = await startFake(() => ({ json: textJson('ok') }));
+    try {
+      clearEnv();
+      vi.stubEnv('BOB_CHAT_PROVIDER', 'google');
+      vi.stubEnv('BOB_CHAT_MODEL', 'gemini-2.5-flash-lite');
+      vi.stubEnv('GEMINI_API_KEY', SECRET_KEY);
+      vi.stubEnv('BOB_GOOGLE_BASE_URL', `${fake.url}/v1beta`);
+      vi.resetModules();
+      const { createBobAgent } = await import('../src/agents.ts');
+      await createBobAgent({ mode: 'unpaired', timeZone: 'UTC' }).generate({ prompt: 'hello' });
+      const generationConfig = record(fake.requests[0]?.body?.generationConfig);
+      expect(record(generationConfig.thinkingConfig).thinkingBudget).toBe(0);
+      expect(record(generationConfig.thinkingConfig).thinkingLevel).toBeUndefined();
     } finally {
       await fake.close();
     }

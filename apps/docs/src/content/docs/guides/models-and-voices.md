@@ -29,7 +29,7 @@ The `.env.example` file explains each choice, including bake-off results for the
 
 ```bash
 # .env
-BOB_CHAT_MODEL=google/gemini-2.5-flash
+BOB_CHAT_MODEL=google/gemini-3.5-flash-lite
 ```
 
 Restart the server. `npm run dev:debug` logs the model and tool registry at start-up (`logAgentConfig`).

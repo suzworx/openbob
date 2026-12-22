@@ -23,7 +23,7 @@ Direct Gemini API:
 
 ```bash
 BOB_CHAT_PROVIDER=google
-BOB_CHAT_MODEL=gemini-2.5-flash
+BOB_CHAT_MODEL=gemini-3.5-flash-lite
 GEMINI_API_KEY=<your-key>
 ```
 
@@ -32,11 +32,17 @@ the metadata server on Google Cloud):
 
 ```bash
 BOB_CHAT_PROVIDER=vertex
-BOB_CHAT_MODEL=gemini-2.5-flash
+BOB_CHAT_MODEL=gemini-3.5-flash-lite
 GOOGLE_VERTEX_PROJECT=your-project-id
 GOOGLE_VERTEX_LOCATION=us-central1
 # GOOGLE_APPLICATION_CREDENTIALS=/path/to/adc.json   # optional; ambient ADC works unset
 ```
+
+`gemini-3.5-flash-lite` is a current stable Flash model on both the Gemini API and Vertex AI
+([Gemini API deprecations](https://ai.google.dev/gemini-api/docs/deprecations) and
+[Vertex AI model versions](https://cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions),
+read 2026-12-22; `gemini-2.5-flash` is retired or routed). Any Gemini model id works; pick one
+still served on both APIs.
 
 Leave `GOOGLE_VERTEX_API_KEY` unset: Vertex uses ADC, not Express Mode API keys. Set only the
 variables for the chosen provider. Missing or partial configuration refuses to boot with
@@ -59,7 +65,10 @@ URL, or credential value. An unknown `BOB_CHAT_PROVIDER` is refused the same way
   `AI_GATEWAY_API_KEY`; the direct provider does not replace the Gateway for them.
 - Prompt caching is Gemini's implicit cache (the byte-stable instructions and context layout still
   apply); `BOB_GATEWAY_ORDER` and the OpenAI `promptCacheKey` are Gateway-only and are not sent to a
-  direct provider. Non-`-pro` Gemini models still get `thinkingConfig.thinkingBudget = 0`.
+  direct provider. Gemini 2.5 non-`-pro` models get `thinkingConfig.thinkingBudget = 0`; Gemini 3
+  and later models use the lowest supported `thinkingConfig.thinkingLevel` (`minimal` through
+  Gemini 3.6, `low` from Gemini 3.7 and Gemini 4) because the newer family rejects the legacy
+  budget. `-pro` models keep their defaults.
 - Vertex checks only the local shape of `GOOGLE_APPLICATION_CREDENTIALS` at boot (readable JSON
   object); credentials valid for Google are verified by Google on the first request.
 - `BOB_GOOGLE_BASE_URL` and `BOB_VERTEX_BASE_URL` are undocumented seams for tests against a local

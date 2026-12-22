@@ -67,10 +67,27 @@ export function cacheProviderOptions(
 }
 
 /**
- * No reasoning tokens before the first token, for a Gemini model that spends them by default
- * (`thinkingConfig.thinkingBudget` is the Gemini-via-Gateway key), merged into `base` without dropping it.
- * An Anthropic model gets `anthropic.thinking = disabled`, keeping `base.anthropic` (cacheControl).
- * A Gemini `-pro` (thinking-only) model and any other provider get `base` unchanged.
+ * The lowest Google thinking setting for a model that spends thinking tokens
+ * by default: Gemini 3/4 use `thinkingLevel` (`minimal` through Gemini 3.6,
+ * `low` from Gemini 3.7 and Gemini 4); older models use `thinkingBudget: 0`.
+ * Pro models are left unchanged (their minimum is not off).
+ */
+function lowestGoogleThinking(modelId: string): { thinkingBudget: number } | { thinkingLevel: 'minimal' | 'low' } {
+  const name = modelId.split('/').at(-1)?.toLowerCase() ?? '';
+  const version = /^gemini-(\d+)(?:\.(\d+))?/.exec(name);
+  if (version === null) return { thinkingBudget: 0 };
+  const major = Number(version[1]);
+  const minor = Number(version[2] ?? '0');
+  if (major < 3) return { thinkingBudget: 0 };
+  if (major === 3 && minor < 7) return { thinkingLevel: 'minimal' };
+  return { thinkingLevel: 'low' };
+}
+
+/**
+ * Lowest-thinking override for a model that spends reasoning tokens by default, merged into `base`
+ * without dropping it. Gemini 2.5 Flash gets `google.thinkingConfig.thinkingBudget = 0`; Gemini 3/4
+ * gets the lowest supported `thinkingLevel` (the newer family rejects the legacy budget). A `-pro`
+ * model and every other provider get `base` unchanged.
  */
 export function withThinkingBudget(
   base?: AgentProviderOptions,
@@ -78,7 +95,7 @@ export function withThinkingBudget(
 ): AgentProviderOptions | undefined {
   if (providerFamily(modelId) === 'anthropic') return { ...base, anthropic: { ...base?.anthropic, thinking: { type: 'disabled' } } };
   if (providerFamily(modelId) !== 'google' || modelId.includes('-pro')) return base;
-  return { ...base, google: { thinkingConfig: { thinkingBudget: 0 } } };
+  return { ...base, google: { thinkingConfig: lowestGoogleThinking(modelId) } };
 }
 
 /**
