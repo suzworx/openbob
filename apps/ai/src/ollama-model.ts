@@ -147,17 +147,19 @@ function parseArguments(raw: unknown): string {
   return JSON.stringify(raw ?? {});
 }
 
-function buildContent(response: OllamaChatResponse): Content[] {
+function buildContent(response: OllamaChatResponse, nextGeneratedId: () => string): Content[] {
   const content: Content[] = [];
   const text = response.message?.content;
   if (typeof text === 'string' && text !== '') content.push({ type: 'text', text });
   const calls = response.message?.tool_calls ?? [];
-  for (const [index, call] of calls.entries()) {
+  for (const call of calls) {
     const name = call.function?.name;
     if (typeof name !== 'string' || name === '') continue;
     content.push({
       type: 'tool-call',
-      toolCallId: call.id ?? `ollama_call_${index}`,
+      // Ollama sends no id; the model instance counter keeps the generated
+      // ids unique across every step of a turn, not just within one response.
+      toolCallId: call.id === undefined || call.id === '' ? nextGeneratedId() : call.id,
       toolName: name,
       input: parseArguments(call.function?.arguments),
     });
@@ -234,11 +236,11 @@ function callSignal(call: CallOptions, timeoutMs: number): AbortSignal {
   return call.abortSignal === undefined ? timeout : AbortSignal.any([call.abortSignal, timeout]);
 }
 
-function parseResult(parsed: OllamaChatResponse, modelId: string): GenerateResult {
+function parseResult(parsed: OllamaChatResponse, modelId: string, nextGeneratedId: () => string): GenerateResult {
   const inputTokens = parsed.prompt_eval_count;
   const outputTokens = parsed.eval_count;
   return {
-    content: buildContent(parsed),
+    content: buildContent(parsed, nextGeneratedId),
     finishReason: finishReasonOf(parsed),
     usage: {
       inputTokens: { total: inputTokens, noCache: undefined, cacheRead: undefined, cacheWrite: undefined },
@@ -259,6 +261,12 @@ export function createOllamaModel(options: OllamaModelOptions): LanguageModelV4 
   };
   const timeoutMs = positiveInt(options.timeoutMs, 5 * 60_000);
   const fetchImpl = options.fetch ?? globalThis.fetch;
+  let generatedToolCallCount = 0;
+  const nextGeneratedId = (): string => {
+    const id = `ollama_call_${generatedToolCallCount}`;
+    generatedToolCallCount += 1;
+    return id;
+  };
 
   async function generate(call: CallOptions): Promise<GenerateResult> {
     const response = await fetchImpl(`${baseUrl}/api/chat`, {
@@ -269,7 +277,7 @@ export function createOllamaModel(options: OllamaModelOptions): LanguageModelV4 
     });
     if (!response.ok) throw new Error(`ollama /api/chat returned HTTP ${response.status}`);
     const parsed = (await response.json()) as OllamaChatResponse;
-    return parseResult(parsed, options.modelId);
+    return parseResult(parsed, options.modelId, nextGeneratedId);
   }
 
   return {

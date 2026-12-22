@@ -1,6 +1,9 @@
 /**
  * LLM judge scorer (spec 009, D5): scores an agent output against a written
- * criterion using the AI Gateway chat model with structured output.
+ * criterion with structured output. The judge model is an AI Gateway model
+ * and goes to the Gateway for every chat provider except local Ollama, for
+ * which it follows the chat provider to the named local model. An eval spend
+ * cap, when set, meters the Gateway call.
  *
  * Constitution V: a missing gateway key is a hard error -- the judge never
  * returns a fabricated score. The key is read at call time so tests can
@@ -9,7 +12,7 @@
  */
 import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
-import { chatModelFor } from './chat-model.ts';
+import { gatewayUnlessOllamaModel, ollamaProviderConfigured } from './chat-model.ts';
 import { BOB_CHAT_MODEL } from './config.ts';
 import { agentTelemetry, traceSpan } from './telemetry.ts';
 
@@ -82,11 +85,10 @@ function buildJudgePrompt({ criteria, input, output, expected }: JudgeInput): st
  * identifiable in a Braintrust experiment.
  */
 export async function judge(args: JudgeInput, options: JudgeOptions = {}): Promise<JudgeResult> {
-  const localProvider = (process.env.BOB_CHAT_PROVIDER ?? '').trim().toLowerCase() === 'ollama';
-  if (options.model === undefined && !localProvider && (process.env.AI_GATEWAY_API_KEY ?? '') === '') {
+  if (options.model === undefined && !ollamaProviderConfigured() && (process.env.AI_GATEWAY_API_KEY ?? '') === '') {
     throw new Error('eval judge requires AI_GATEWAY_API_KEY (set it, use BOB_CHAT_PROVIDER=ollama, or pass a model override)');
   }
-  const model = options.model ?? chatModelFor(resolveJudgeModelId());
+  const model = options.model ?? gatewayUnlessOllamaModel(resolveJudgeModelId());
   let result: Awaited<ReturnType<typeof generateText>>;
   try {
     result = await traceSpan('bob-eval-judge', { observationType: 'chain' }, () => generateText({

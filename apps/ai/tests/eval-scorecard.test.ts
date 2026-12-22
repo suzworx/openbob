@@ -40,7 +40,17 @@ const ENV_KEYS = [
   'BOB_EVAL_BACKEND',
   'BOB_EVAL_MAX_CONCURRENCY',
   'BOB_CHAT_PROVIDER',
+  'BOB_CHAT_MODEL',
+  'BOB_MEMORY_EXTRACT_MODEL',
+  'BOB_EVAL_JUDGE_MODEL',
   'BOB_EVAL_SPEND_CAP_USD',
+  'BOB_GATEWAY_BASE_URL',
+  'BOB_OLLAMA_BASE_URL',
+  'BOB_OLLAMA_NUM_CTX',
+  'BOB_OLLAMA_MAX_TOKENS',
+  'BOB_SELF_HOSTED_BASE_URL',
+  'BOB_GOOGLE_BASE_URL',
+  'GEMINI_API_KEY',
   'AI_GATEWAY_API_KEY',
   'BOB_PROD_KEY_FINGERPRINT',
   'BOB_ALLOW_PROD_KEY',
@@ -338,11 +348,26 @@ describe('scorecard aggregation', () => {
         spendCapUsd: 0,
         selectedSuites: ['advice'],
         maxConcurrency: 1,
+        ollamaNumCtx: 16_384,
+        ollamaMaxTokens: 512,
       },
       suites: { advice: { status: 'complete', reportFiles: ['advice-0.jsonl'] } },
     };
-    const matching = resumeMismatchReasons(manifest, { hash: 'abc123', dirty: true }, { ...manifest.settings });
+    const matching = resumeMismatchReasons(manifest, { hash: 'abc123', dirty: false }, { ...manifest.settings });
     expect(matching).toEqual([]);
+    expect(resumeMismatchReasons(manifest, { hash: 'abc123', dirty: true }, { ...manifest.settings })).toEqual([
+      expect.stringMatching(/dirty/),
+    ]);
+    const recordedDirty: ScorecardRunManifest = { ...manifest, commit: { hash: 'abc123', dirty: true } };
+    expect(resumeMismatchReasons(recordedDirty, { hash: 'abc123', dirty: false }, { ...manifest.settings })).toEqual([
+      expect.stringMatching(/dirty/),
+    ]);
+    expect(resumeMismatchReasons(manifest, { hash: 'abc123', dirty: false }, { ...manifest.settings, ollamaNumCtx: 8192 })).toEqual([
+      expect.stringMatching(/BOB_OLLAMA_NUM_CTX/),
+    ]);
+    expect(resumeMismatchReasons(manifest, { hash: 'abc123', dirty: false }, { ...manifest.settings, ollamaMaxTokens: 256 })).toEqual([
+      expect.stringMatching(/BOB_OLLAMA_MAX_TOKENS/),
+    ]);
     expect(resumeMismatchReasons(manifest, { hash: 'def456', dirty: false }, { ...manifest.settings })).toEqual([
       expect.stringMatching(/commit/),
     ]);
@@ -700,5 +725,325 @@ describe('chat model provider and eval spend cap', () => {
     await generateText({ model: wrapped, prompt: 'two' });
     expect(state.calls).toBe(2);
     expect(state.spentUsd).toBe(0);
+  });
+});
+
+function jsonResponse(body: unknown): Response {
+  return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+}
+
+interface FakeGateway {
+  url: string;
+  paths: string[];
+  close(): Promise<void>;
+}
+
+/** A local HTTP fake for the AI Gateway language-model endpoint; records every path it receives. */
+async function startFakeGateway(text: string, cost: number): Promise<FakeGateway> {
+  const paths: string[] = [];
+  const server = createServer((request: IncomingMessage, response: ServerResponse) => {
+    let raw = '';
+    request.on('data', (chunk: Buffer) => {
+      raw += chunk.toString('utf8');
+    });
+    request.on('end', () => {
+      paths.push(request.url ?? '');
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify({
+        content: [{ type: 'text', text }],
+        finishReason: { unified: 'stop', raw: 'stop' },
+        usage: {
+          inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 5, text: 5, reasoning: 0 },
+        },
+        providerMetadata: { gateway: { cost } },
+        warnings: [],
+      }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new Error('fake gateway did not bind');
+  return {
+    url: `http://127.0.0.1:${address.port}/ai`,
+    paths,
+    close: () => new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve()))),
+  };
+}
+
+/** Records the URL of every global-fetch call and answers in the shape of the host it was sent to. */
+function recordingFetch(text: string): string[] {
+  const urls: string[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: Parameters<typeof globalThis.fetch>[0]) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    urls.push(url);
+    if (url.startsWith('http://ollama.invalid')) {
+      return jsonResponse({ model: 'qwen3:8b', message: { role: 'assistant', content: text }, done_reason: 'stop', prompt_eval_count: 5, eval_count: 3 });
+    }
+    if (url.includes('google.invalid')) {
+      return jsonResponse({
+        candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' }],
+        usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, totalTokenCount: 15 },
+      });
+    }
+    return jsonResponse({
+      id: 'chatcmpl-fake', object: 'chat.completion', created: 1, model: 'fake',
+      choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+    });
+  });
+  return urls;
+}
+
+function clearEvalEnv(): void {
+  for (const key of ENV_KEYS) delete process.env[key];
+}
+
+describe('memory extraction and judge model routing', () => {
+  const extractInput = { userText: 'I live in Leeds.', assistantText: '', existing: [], now: new Date('2026-12-22T12:00:00.000Z') };
+
+  it('sends a BOB_MEMORY_EXTRACT_MODEL override to the Gateway, not the NIM chat provider', async () => {
+    const gateway = await startFakeGateway('{"ops":[]}', 0.001);
+    try {
+      vi.resetModules();
+      clearEvalEnv();
+      vi.stubEnv('BOB_CHAT_PROVIDER', 'nim');
+      vi.stubEnv('BOB_CHAT_MODEL', 'Qwen/Qwen3-8B');
+      vi.stubEnv('BOB_SELF_HOSTED_BASE_URL', 'http://nim.invalid:8000/v1');
+      vi.stubEnv('BOB_MEMORY_EXTRACT_MODEL', 'openai/gpt-4o');
+      vi.stubEnv('AI_GATEWAY_API_KEY', 'synthetic-gateway-key');
+      vi.stubEnv('BOB_GATEWAY_BASE_URL', gateway.url);
+      const urls = recordingFetch('{"ops":[]}');
+      const { createMemoryExtractor } = await import('../src/memory-extractor.ts');
+      const result = await createMemoryExtractor()(extractInput);
+      expect(result.ops).toEqual([]);
+      expect(gateway.paths.some((path) => path.includes('/language-model'))).toBe(true);
+      expect(urls.some((url) => url.includes('nim.invalid'))).toBe(false);
+    } finally {
+      await gateway.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('sends a BOB_MEMORY_EXTRACT_MODEL override to the Gateway, not the Google chat provider', async () => {
+    const gateway = await startFakeGateway('{"ops":[]}', 0.001);
+    try {
+      vi.resetModules();
+      clearEvalEnv();
+      vi.stubEnv('BOB_CHAT_PROVIDER', 'google');
+      vi.stubEnv('BOB_CHAT_MODEL', 'gemini-2.5-flash');
+      vi.stubEnv('GEMINI_API_KEY', 'synthetic-google-key');
+      vi.stubEnv('BOB_GOOGLE_BASE_URL', 'http://google.invalid/v1beta');
+      vi.stubEnv('BOB_MEMORY_EXTRACT_MODEL', 'openai/gpt-4o');
+      vi.stubEnv('AI_GATEWAY_API_KEY', 'synthetic-gateway-key');
+      vi.stubEnv('BOB_GATEWAY_BASE_URL', gateway.url);
+      const urls = recordingFetch('{"ops":[]}');
+      const { createMemoryExtractor } = await import('../src/memory-extractor.ts');
+      const result = await createMemoryExtractor()(extractInput);
+      expect(result.ops).toEqual([]);
+      expect(gateway.paths.some((path) => path.includes('/language-model'))).toBe(true);
+      expect(urls.some((url) => url.includes('google.invalid'))).toBe(false);
+    } finally {
+      await gateway.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('sends a BOB_MEMORY_EXTRACT_MODEL override to local Ollama when BOB_CHAT_PROVIDER=ollama', async () => {
+    const gateway = await startFakeGateway('{"ops":[]}', 0.001);
+    try {
+      vi.resetModules();
+      clearEvalEnv();
+      vi.stubEnv('BOB_CHAT_PROVIDER', 'ollama');
+      vi.stubEnv('BOB_CHAT_MODEL', 'qwen3:8b');
+      vi.stubEnv('BOB_OLLAMA_BASE_URL', 'http://ollama.invalid:11435');
+      vi.stubEnv('BOB_MEMORY_EXTRACT_MODEL', 'qwen3:8b');
+      vi.stubEnv('BOB_GATEWAY_BASE_URL', gateway.url);
+      const urls = recordingFetch('{"ops":[]}');
+      const { createMemoryExtractor } = await import('../src/memory-extractor.ts');
+      const result = await createMemoryExtractor()(extractInput);
+      expect(result.ops).toEqual([]);
+      expect(urls).toEqual([expect.stringContaining('ollama.invalid:11435/api/chat')]);
+      expect(gateway.paths).toEqual([]);
+    } finally {
+      await gateway.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('meters a Gateway extraction override call against BOB_EVAL_SPEND_CAP_USD', async () => {
+    const gateway = await startFakeGateway('{"ops":[]}', 0.01);
+    try {
+      vi.resetModules();
+      clearEvalEnv();
+      vi.stubEnv('BOB_CHAT_PROVIDER', 'nim');
+      vi.stubEnv('BOB_CHAT_MODEL', 'Qwen/Qwen3-8B');
+      vi.stubEnv('BOB_SELF_HOSTED_BASE_URL', 'http://nim.invalid:8000/v1');
+      vi.stubEnv('BOB_MEMORY_EXTRACT_MODEL', 'openai/gpt-4o');
+      vi.stubEnv('AI_GATEWAY_API_KEY', 'synthetic-gateway-key');
+      vi.stubEnv('BOB_GATEWAY_BASE_URL', gateway.url);
+      vi.stubEnv('BOB_EVAL_SPEND_CAP_USD', '0.005');
+      recordingFetch('{"ops":[]}');
+      const { createMemoryExtractor } = await import('../src/memory-extractor.ts');
+      await expect(createMemoryExtractor()(extractInput)).rejects.toThrow(/spend cap/);
+      expect(gateway.paths.some((path) => path.includes('/language-model'))).toBe(true);
+    } finally {
+      await gateway.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('sends the eval judge to the Gateway, not the NIM chat provider', async () => {
+    const gateway = await startFakeGateway('{"score":0.75,"rationale":"ok"}', 0.001);
+    try {
+      vi.resetModules();
+      clearEvalEnv();
+      vi.stubEnv('BOB_CHAT_PROVIDER', 'nim');
+      vi.stubEnv('BOB_CHAT_MODEL', 'Qwen/Qwen3-8B');
+      vi.stubEnv('BOB_SELF_HOSTED_BASE_URL', 'http://nim.invalid:8000/v1');
+      vi.stubEnv('AI_GATEWAY_API_KEY', 'synthetic-gateway-key');
+      vi.stubEnv('BOB_GATEWAY_BASE_URL', gateway.url);
+      const urls = recordingFetch('{"score":0.75,"rationale":"ok"}');
+      const { judge: freshJudge } = await import('../src/eval-judge.ts');
+      const result = await freshJudge({ criteria: 'helpful', input: 'q', output: 'a' });
+      expect(result.score).toBe(0.75);
+      expect(gateway.paths.some((path) => path.includes('/language-model'))).toBe(true);
+      expect(urls.some((url) => url.includes('nim.invalid'))).toBe(false);
+    } finally {
+      await gateway.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('sends the eval judge to the Gateway, not the Google chat provider', async () => {
+    const gateway = await startFakeGateway('{"score":0.75,"rationale":"ok"}', 0.001);
+    try {
+      vi.resetModules();
+      clearEvalEnv();
+      vi.stubEnv('BOB_CHAT_PROVIDER', 'google');
+      vi.stubEnv('BOB_CHAT_MODEL', 'gemini-2.5-flash');
+      vi.stubEnv('GEMINI_API_KEY', 'synthetic-google-key');
+      vi.stubEnv('BOB_GOOGLE_BASE_URL', 'http://google.invalid/v1beta');
+      vi.stubEnv('AI_GATEWAY_API_KEY', 'synthetic-gateway-key');
+      vi.stubEnv('BOB_GATEWAY_BASE_URL', gateway.url);
+      const urls = recordingFetch('{"score":0.75,"rationale":"ok"}');
+      const { judge: freshJudge } = await import('../src/eval-judge.ts');
+      const result = await freshJudge({ criteria: 'helpful', input: 'q', output: 'a' });
+      expect(result.score).toBe(0.75);
+      expect(gateway.paths.some((path) => path.includes('/language-model'))).toBe(true);
+      expect(urls.some((url) => url.includes('google.invalid'))).toBe(false);
+    } finally {
+      await gateway.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('sends the eval judge to local Ollama when BOB_CHAT_PROVIDER=ollama', async () => {
+    const gateway = await startFakeGateway('{"score":0.75,"rationale":"ok"}', 0.001);
+    try {
+      vi.resetModules();
+      clearEvalEnv();
+      vi.stubEnv('BOB_CHAT_PROVIDER', 'ollama');
+      vi.stubEnv('BOB_CHAT_MODEL', 'qwen3:8b');
+      vi.stubEnv('BOB_OLLAMA_BASE_URL', 'http://ollama.invalid:11435');
+      vi.stubEnv('BOB_GATEWAY_BASE_URL', gateway.url);
+      const urls = recordingFetch('{"score":0.75,"rationale":"ok"}');
+      const { judge: freshJudge } = await import('../src/eval-judge.ts');
+      const result = await freshJudge({ criteria: 'helpful', input: 'q', output: 'a' });
+      expect(result.score).toBe(0.75);
+      expect(urls).toEqual([expect.stringContaining('ollama.invalid:11435/api/chat')]);
+      expect(gateway.paths).toEqual([]);
+    } finally {
+      await gateway.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('meters a Gateway judge call against BOB_EVAL_SPEND_CAP_USD', async () => {
+    const gateway = await startFakeGateway('{"score":0.75,"rationale":"ok"}', 0.01);
+    try {
+      vi.resetModules();
+      clearEvalEnv();
+      vi.stubEnv('BOB_CHAT_PROVIDER', 'nim');
+      vi.stubEnv('BOB_CHAT_MODEL', 'Qwen/Qwen3-8B');
+      vi.stubEnv('BOB_SELF_HOSTED_BASE_URL', 'http://nim.invalid:8000/v1');
+      vi.stubEnv('AI_GATEWAY_API_KEY', 'synthetic-gateway-key');
+      vi.stubEnv('BOB_GATEWAY_BASE_URL', gateway.url);
+      vi.stubEnv('BOB_EVAL_SPEND_CAP_USD', '0.005');
+      recordingFetch('{"score":0.75,"rationale":"ok"}');
+      const { judge: freshJudge } = await import('../src/eval-judge.ts');
+      const { currentSpendUsd } = await import('../src/spend-cap.ts');
+      await expect(freshJudge({ criteria: 'helpful', input: 'q', output: 'a' })).rejects.toMatchObject({ name: 'JudgeError' });
+      expect(currentSpendUsd()).toBeGreaterThan(0.005);
+      expect(gateway.paths.some((path) => path.includes('/language-model'))).toBe(true);
+    } finally {
+      await gateway.close();
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe('Ollama tool call ids', () => {
+  it('gives every tool call a unique id across the steps of one turn', async () => {
+    let calls = 0;
+    const toolCall = { function: { name: 'getTime', arguments: { timeZone: 'UTC' } } };
+    const fakeFetch = (async () => {
+      calls += 1;
+      if (calls === 1) {
+        return jsonResponse({ model: 'qwen3:8b', message: { role: 'assistant', content: '', tool_calls: [toolCall, toolCall] }, done_reason: 'stop', prompt_eval_count: 5, eval_count: 2 });
+      }
+      if (calls === 2) {
+        return jsonResponse({ model: 'qwen3:8b', message: { role: 'assistant', content: '', tool_calls: [toolCall] }, done_reason: 'stop', prompt_eval_count: 5, eval_count: 2 });
+      }
+      return jsonResponse({ model: 'qwen3:8b', message: { role: 'assistant', content: 'It is noon UTC.' }, done_reason: 'stop', prompt_eval_count: 5, eval_count: 2 });
+    }) as typeof globalThis.fetch;
+    const model = createOllamaModel({ modelId: 'qwen3:8b', fetch: fakeFetch });
+    const result = await generateText({
+      model,
+      prompt: 'What time is it?',
+      stopWhen: stepCountIs(3),
+      tools: {
+        getTime: tool({
+          description: 'Get the time.',
+          inputSchema: z.object({ timeZone: z.string() }),
+          execute: async () => '12:00',
+        }),
+      },
+    });
+    const ids = result.steps.flatMap((step) => step.toolCalls.map((call) => call.toolCallId));
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids).size).toBe(3);
+    expect(ids.every((id) => id.startsWith('ollama_call_'))).toBe(true);
+    expect(result.text).toBe('It is noon UTC.');
+  });
+});
+
+describe('agents import with a bad provider config', () => {
+  it('imports with BOB_CHAT_PROVIDER=bogus and exports the provider failing model unchanged when no spend cap is set', async () => {
+    try {
+      vi.resetModules();
+      clearEvalEnv();
+      vi.stubEnv('BOB_CHAT_PROVIDER', 'bogus');
+      const agents = await import('../src/agents.ts');
+      const provider = await import('../src/provider.ts');
+      expect(agents.chatModel).toBe(provider.chatModel);
+      await expect(generateText({ model: agents.chatModel, prompt: 'hi', maxRetries: 0 })).rejects.toThrow(/BOB_CHAT_PROVIDER must be one of/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('wraps the provider chat model only when BOB_EVAL_SPEND_CAP_USD is set', async () => {
+    try {
+      vi.resetModules();
+      clearEvalEnv();
+      vi.stubEnv('BOB_CHAT_PROVIDER', 'bogus');
+      vi.stubEnv('BOB_EVAL_SPEND_CAP_USD', '1');
+      const agents = await import('../src/agents.ts');
+      const provider = await import('../src/provider.ts');
+      expect(agents.chatModel).not.toBe(provider.chatModel);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

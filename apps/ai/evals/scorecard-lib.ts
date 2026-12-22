@@ -281,6 +281,10 @@ export interface ScorecardRunSettings {
   /** The `--suites` selection as passed, or null when omitted (all runner suites). */
   selectedSuites: string[] | null;
   maxConcurrency?: number;
+  /** Effective BOB_OLLAMA_NUM_CTX for an Ollama run; absent for Gateway models. */
+  ollamaNumCtx?: number;
+  /** Effective BOB_OLLAMA_MAX_TOKENS for an Ollama run; absent for Gateway models. */
+  ollamaMaxTokens?: number;
 }
 
 /** Per-suite state persisted next to the raw reports of an unfinished run. */
@@ -310,7 +314,8 @@ function sameSuiteSelection(a: string[] | null, b: string[] | null): boolean {
 
 /**
  * Why a resume must be refused: the recorded model digest, commit or settings
- * differ from the current run. Empty means the finished suites may be reused.
+ * differ from the current run, or either worktree is dirty. Empty means the
+ * finished suites may be reused.
  */
 export function resumeMismatchReasons(
   manifest: ScorecardRunManifest,
@@ -321,6 +326,12 @@ export function resumeMismatchReasons(
   const recorded = manifest.settings;
   if (manifest.commit.hash !== commit.hash) {
     reasons.push(`commit differs (recorded ${manifest.commit.hash}, current ${commit.hash})`);
+  }
+  if (manifest.commit.dirty) {
+    reasons.push(`recorded worktree was dirty at commit ${manifest.commit.hash} (uncommitted changes are not the code that ran)`);
+  }
+  if (commit.dirty) {
+    reasons.push(`current worktree is dirty at commit ${commit.hash} (uncommitted changes are not the code that ran)`);
   }
   if (recorded.provider !== settings.provider || recorded.modelId !== settings.modelId) {
     reasons.push(`model differs (recorded ${recorded.provider}:${recorded.modelId}, current ${settings.provider}:${settings.modelId})`);
@@ -340,6 +351,12 @@ export function resumeMismatchReasons(
   }
   if (!sameSuiteSelection(recorded.selectedSuites, settings.selectedSuites)) {
     reasons.push(`selected suites differ (recorded ${(recorded.selectedSuites ?? []).join(',') || 'all'}, current ${(settings.selectedSuites ?? []).join(',') || 'all'})`);
+  }
+  if (recorded.ollamaNumCtx !== settings.ollamaNumCtx) {
+    reasons.push(`BOB_OLLAMA_NUM_CTX differs (recorded ${recorded.ollamaNumCtx ?? 'none'}, current ${settings.ollamaNumCtx ?? 'none'})`);
+  }
+  if (recorded.ollamaMaxTokens !== settings.ollamaMaxTokens) {
+    reasons.push(`BOB_OLLAMA_MAX_TOKENS differs (recorded ${recorded.ollamaMaxTokens ?? 'none'}, current ${settings.ollamaMaxTokens ?? 'none'})`);
   }
   return reasons;
 }

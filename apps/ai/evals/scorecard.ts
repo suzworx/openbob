@@ -273,6 +273,12 @@ function modelSlug(spec: ModelSpec): string {
   return spec.id.replace(/[^A-Za-z0-9._-]+/gu, '-');
 }
 
+/** Effective positive-integer Ollama setting, mirroring provider.ts validation defaults. */
+function ollamaIntSetting(raw: string | undefined, fallback: number): number {
+  const value = Number.parseInt(raw ?? '', 10);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
 function buildSettings(
   spec: ModelSpec,
   modelDetails: ModelDetails | undefined,
@@ -289,6 +295,12 @@ function buildSettings(
     spendCapUsd: options.spendCapUsd,
     selectedSuites: selectedRaw === null ? null : [...selectedRaw],
     ...(maxConcurrency === undefined ? {} : { maxConcurrency }),
+    ...(spec.provider === 'ollama'
+      ? {
+          ollamaNumCtx: ollamaIntSetting(process.env.BOB_OLLAMA_NUM_CTX, 16_384),
+          ollamaMaxTokens: ollamaIntSetting(process.env.BOB_OLLAMA_MAX_TOKENS, 512),
+        }
+      : {}),
   };
 }
 

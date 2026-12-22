@@ -6,8 +6,8 @@ import { createHash } from 'node:crypto';
 import { ToolLoopAgent, stepCountIs } from 'ai';
 import type { GenerateTextOnFinishCallback, LanguageModel, PrepareStepFunction, StopCondition, Tool, ToolSet } from 'ai';
 import { BOB_CHAT_MODEL } from './config.ts';
-import { chatProviderStatus } from './provider.ts';
-import { chatModelFor } from './chat-model.ts';
+import { chatModel as providerChatModel, chatProviderStatus } from './provider.ts';
+import { withEvalSpendCap } from './chat-model.ts';
 import { evalNow } from './eval-clock.ts';
 import { debugLog } from './debug.ts';
 import { cacheProviderOptions, cacheableInstructions, markHistoryBreakpoint, withThinkingBudget } from './prompt-cache.ts';
@@ -18,7 +18,13 @@ import { toolResultObserver } from './tool-observability.ts';
 import { withSpecialists } from './specialists.ts';
 
 export { gateway, warmGateway } from './gateway.ts';
-export const chatModel = chatModelFor(BOB_CHAT_MODEL);
+/**
+ * The provider's chat model, exactly as provider.ts exports it (a model whose
+ * calls fail with the configuration error on a bad provider config, so boot
+ * can print its clear refusal instead of this module throwing at import).
+ * Only an eval spend cap wraps it.
+ */
+export const chatModel = withEvalSpendCap(providerChatModel);
 
 /** Registers Braintrust telemetry before the agent is constructed. */
 initTelemetry();
