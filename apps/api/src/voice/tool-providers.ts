@@ -5,6 +5,7 @@
  * on each surface (the calling device, or every connected device on the web).
  */
 import { createDeviceTools, createTimerTools, createVoiceTools } from '@bob/ai';
+import type { Tool } from 'ai';
 import { bindTimerTools } from '../timers/tools.ts';
 import { createBobAppTools } from '../bob-apps/tools.ts';
 import type { Db } from '../platform/db/db.ts';
@@ -29,11 +30,18 @@ export interface FirstPartyToolContext {
   timersChanged(userId?: string): Promise<void>;
   /** How device tools bind on this surface; absent omits them. */
   device?: Parameters<typeof bindDeviceTools>[0];
+  /** Approved MCP tools for this private turn; absent omits the MCP provider. */
+  mcpTools?: Record<string, Tool>;
 }
 
 /** Timers first (account-wide), then voice, then device: the order (and cache-v1 slots) turns have always had. */
 export function firstPartyToolProviders(): ToolProvider<FirstPartyToolContext>[] {
   return [
+    {
+      id: 'bob.mcp', scopes: ['mcp'], slot: 'late', order: 50,
+      needs: (ctx) => ctx.mcpTools !== undefined && Object.keys(ctx.mcpTools).length > 0,
+      createTools: (ctx) => ctx.mcpTools ?? {},
+    },
     {
       id: 'bob.bob-apps', scopes: ['bob-apps'], slot: 'late', order: 40,
       // A shared Space's conversation never offers the account's app tools at all.

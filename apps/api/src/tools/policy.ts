@@ -1,5 +1,6 @@
 import type { Tool } from 'ai';
 import type { Db } from '../platform/db/db.ts';
+import { isMcpToolApproved } from '../mcp/store.ts';
 import { isInternalTool } from './catalog.ts';
 import type { ToolContext } from './schemas.ts';
 import { getEffectiveTools } from './store.ts';
@@ -7,9 +8,25 @@ import { getEffectiveTools } from './store.ts';
 export class ToolPolicyError extends Error {
   constructor(readonly code: 'tool_disabled' | 'tool_policy_unavailable') { super(code); this.name = 'ToolPolicyError'; }
 }
+
+/** A user-approved MCP tool (mcp__server__tool__hash); its approval is checked fresh on every execute. */
+function isMcpToolId(toolId: string): boolean {
+  return /^mcp__[a-z0-9_]+__[a-z0-9_]+__[a-f0-9]{8}$/u.test(toolId);
+}
+
 /** A fresh policy read never replaces the capability, OAuth or scope guard. */
 export async function assertToolEnabled(db: Db, userId: string, toolId: string, context: ToolContext = {}): Promise<void> {
   if (isInternalTool(toolId)) return;
+  if (isMcpToolId(toolId)) {
+    let approved = false;
+    try {
+      approved = await isMcpToolApproved(db, userId, toolId);
+    } catch {
+      throw new ToolPolicyError('tool_policy_unavailable');
+    }
+    if (!approved) throw new ToolPolicyError('tool_disabled');
+    return;
+  }
   let enabled = false;
   try {
     enabled = (await getEffectiveTools(db, userId, context)).tools.some((tool) => tool.id === toolId && tool.enabled);
@@ -20,7 +37,7 @@ export async function assertToolEnabled(db: Db, userId: string, toolId: string, 
 export async function prepareToolPolicyFilter(db: Db, userId: string, context: ToolContext = {}): Promise<(tools: Record<string, Tool>) => Record<string, Tool>> {
   const result = await getEffectiveTools(db, userId, context);
   const allowed = new Set(result.tools.filter((tool) => tool.enabled).map((tool) => tool.id));
-  return (tools) => Object.fromEntries(Object.entries(tools).filter(([id]) => allowed.has(id) || isInternalTool(id)).map(([id, definition]) => {
+  return (tools) => Object.fromEntries(Object.entries(tools).filter(([id]) => allowed.has(id) || isInternalTool(id) || isMcpToolId(id)).map(([id, definition]) => {
     const execute = definition.execute;
     if (!execute) return [id, definition];
     return [id, { ...definition, execute: async (input: unknown, options: Parameters<NonNullable<Tool['execute']>>[1]) => {

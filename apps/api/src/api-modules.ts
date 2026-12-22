@@ -60,6 +60,7 @@ import { routineModule } from './routine-module.ts';
 import { createRoutineRouter, createInsightsRouter } from './routines/http.ts';
 import { createTimelineRouter } from './timeline/http.ts';
 import { createToolsRouter } from './tools/http.ts';
+import { createMcpRouter } from './mcp/http.ts';
 import { createMarketingRouter } from './bob-apps/marketing-http.ts';
 import { createMarketingCampaignRouter } from './bob-apps/marketing-campaign-http.ts';
 import { createMarketingConfigRouter } from './bob-apps/marketing-config-http.ts';
@@ -154,6 +155,9 @@ export const apiModules: readonly ApiModule[] = [
   }),
   routes('timeline', (app, deps) => { app.use('/api/timeline', createTimelineRouter(deps)); }),
   routes('tools', (app, deps) => { app.use('/api/tools', createToolsRouter(deps)); }),
+  routes('mcp', (app, deps) => {
+    app.use('/api/mcp', createMcpRouter({ mcp: deps.mcp, requireActiveSession: requireActiveSession(deps.getDb) }));
+  }),
   routes('chat', (app, deps) => {
     app.post('/api/chat', webChat(deps));
     // #466: an explicit Stop; closing the tab no longer cancels a turn.

@@ -24,6 +24,7 @@ import { ensurePrivateSpace } from '../spaces/store.ts';
 import { moduleJournal } from '../platform/logger.ts';
 import { StoreNotFoundError, type Db } from '../platform/db/db.ts';
 import { webTurnToolGroups, type WebChatDeps, type WebTurnScope } from '../conversations/chat-tools.ts';
+import { mcpTurnTools } from '../mcp/turn.ts';
 import type { AppBinding, AppTurnExtension, AppTurnTools } from '../bob-apps/app-turn-extension.ts';
 import { gatedTools, started, timed, waitedFor, type PrepTimings } from './prep-kit.ts';
 import {
@@ -201,11 +202,17 @@ async function capabilityToolGroups(deps: WebChatDeps, db: Db, userId: string, t
   } catch {
     capabilityTools = undefined;
   }
-  // Timers lead the productivity group and the conditional voice/device
+  // Timers lead the productivity group, then the MCP tools and the conditional voice/device
   // tools go last, after memory; a wiring failure keeps what the turn has.
   let lateTools: Record<string, Tool> | undefined;
   try {
-    const groups = webTurnToolGroups(deps, db, userId, timeZone, privateSpaceId, turn);
+    let mcpTools: Record<string, Tool> = {};
+    if (privateSpaceId !== null) {
+      mcpTools = await mcpTurnTools({
+        mcp: deps.mcp, userId, conversationId: turn.conversationId, turnId: turn.turnId, surface: 'web',
+      });
+    }
+    const groups = webTurnToolGroups(deps, db, userId, timeZone, privateSpaceId, turn, mcpTools);
     capabilityTools = { ...groups.timers, ...(capabilityTools ?? {}) };
     lateTools = groups.late;
   } catch {

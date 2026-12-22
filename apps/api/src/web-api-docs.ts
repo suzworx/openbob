@@ -164,6 +164,12 @@ const webApiOperationDescriptions: Record<string, string> = {
   'DELETE /api/account': 'Starts self-service account erasure and dependent cleanup. Erasure can be retried after a partial failure; accounts that own groups are refused.',
   'GET /api/search': 'Searches accessible tasks, notes, events, and threads; inaccessible spaces produce no results rather than a permission error.',
   'GET /api/me/usage': 'Returns usage counts and active-day totals for the signed-in account over the requested range.',
+  'GET /api/mcp/connections': 'Lists the signed-in account\'s MCP servers and discovered tools; credentials are never returned.',
+  'POST /api/mcp/connections': 'Adds an HTTPS MCP server for the account, encrypting an optional static credential at rest.',
+  'POST /api/mcp/connections/:id/discover': 'Connects through the SSRF-safe HTTPS client, refreshes the tool snapshot and clears approval for changed tools.',
+  'POST /api/mcp/connections/:id/revoke': 'Revokes an owned MCP server so its tools are no longer offered or callable.',
+  'POST /api/mcp/connections/:id/tools/:toolName/approve': 'Approves one discovered tool only when the supplied content hash matches its current name, description and schema.',
+  'POST /api/mcp/connections/:id/tools/:toolName/revoke': 'Clears approval for one discovered MCP tool.',
   'GET /health': 'Reports the HTTP protocol and applied-versus-shipped schema status; a schema-behind result becomes 503 only in strict mode.',
 };
 

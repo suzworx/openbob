@@ -21,6 +21,7 @@ import { ReminderPreviewResponseSchema, ReminderResponseSchema, RemindersRespons
 import { ReadStateSchema, RevisionsResponseSchema, MessagesResponseSchema, ThreadMessageSchema, ThreadsResponseSchema, ThreadSummarySchema } from './spaces/threads-http.ts';
 import { TimerCancelResponseSchema, TimersResponseSchema } from './timers/http.ts';
 import { TimerNotificationStateResponseSchema } from './timers/schemas.ts';
+import { McpConnectionListSchema, McpConnectionViewSchema } from './mcp/schemas.ts';
 import { PushRegisteredSchema } from './notifications/push-schemas.ts';
 import { GameSettingsResponseSchema, GameSettingsSavedResponseSchema } from './voice/game-settings-http.ts';
 import { InvocationResponseSchema } from './conversations/invocations-http.ts';
@@ -270,6 +271,11 @@ export const webApiResponseDocOverrides: ApiOverrides = {
   'POST /api/operator/firmware/halt': { responseSchema: z.object({ channel: z.string(), board: z.string(), halted: z.boolean() }) },
   'POST /api/operator/firmware/ingest': { responseSchema: z.object({ version: z.string(), inserted: z.boolean(), advanced: z.array(z.string()) }) },
   'GET /api/operator/firmware/android': { responseSchema: z.object({ channels: z.array(z.object({ channel: z.enum(['dev', 'beta', 'stable']), halted: z.object({ version_code: z.number(), reason: z.enum(['health_failed', 'bad_build', 'operator']), last_good: z.object({ version_code: z.number(), version_name: z.string() }).nullable(), updated_at: z.string() }).nullable() })) }) },
-  'POST /api/operator/firmware/android/halt': { responseSchema: z.object({ channel: z.enum(['dev', 'beta', 'stable']), halted: z.boolean(), version_code: z.number().optional(), reason: z.enum(['health_failed', 'bad_build', 'operator']).optional(), last_good: z.object({ version_code: z.number(), version_name: z.string() }).nullable().optional() }) },
+  'GET /api/mcp/connections': { responseSchema: McpConnectionListSchema },
+  'POST /api/mcp/connections': { responseStatus: 201, responseSchema: McpConnectionViewSchema },
+  'POST /api/mcp/connections/:id/discover': { responseSchema: McpConnectionViewSchema, noBody: true },
+  'POST /api/mcp/connections/:id/revoke': { responseSchema: McpConnectionViewSchema, noBody: true },
+  'POST /api/mcp/connections/:id/tools/:toolName/approve': { responseSchema: McpConnectionViewSchema },
+  'POST /api/mcp/connections/:id/tools/:toolName/revoke': { responseSchema: McpConnectionViewSchema, noBody: true },  'POST /api/operator/firmware/android/halt': { responseSchema: z.object({ channel: z.enum(['dev', 'beta', 'stable']), halted: z.boolean(), version_code: z.number().optional(), reason: z.enum(['health_failed', 'bad_build', 'operator']).optional(), last_good: z.object({ version_code: z.number(), version_name: z.string() }).nullable().optional() }) },
   'GET /api/operator/metrics/:page': { responseSchema: z.union([operatorMetricSchemas.users, operatorMetricSchemas.usage, operatorMetricSchemas.voice, operatorMetricSchemas.platform, operatorMetricSchemas.ai, operatorMetricSchemas.devices, operatorMetricSchemas.features]), responseDescription: 'Aggregate metrics; schema selected by the page parameter.' },
 };

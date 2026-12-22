@@ -10,7 +10,7 @@ import { firstPartyToolGroups } from '../turn/tool-wiring.ts';
 
 /** What webChat needs from the process. Read at request time, so a memory worker set after the route is
  *  mounted is picked up. */
-export type WebChatDeps = Pick<AppDeps, 'getDb' | 'agent' | 'deviceSessions' | 'timersChanged' | 'embedder' | 'memoryWorker' | 'recordTurnMetric' | 'googleTools'>;
+export type WebChatDeps = Pick<AppDeps, 'getDb' | 'agent' | 'deviceSessions' | 'timersChanged' | 'embedder' | 'memoryWorker' | 'recordTurnMetric' | 'googleTools' | 'mcp'>;
 
 /** The web turn the tools act against: an app record confirm is held per conversation, and a retried write in one
  *  turn (the user message it answers) reuses its receipt. Absent when the caller builds groups outside a turn. */
@@ -36,17 +36,27 @@ export function webTurnToolGroups(
   timeZone: string,
   spaceId: string | null,
   turn: WebTurnScope = NO_TURN,
+  mcpTools?: Record<string, Tool>,
 ): { timers: Record<string, Tool>; late: Record<string, Tool> } {
-  return firstPartyToolGroups(webToolContext(deps, db, userId, timeZone, spaceId, turn));
+  return firstPartyToolGroups(webToolContext(deps, db, userId, timeZone, spaceId, turn, mcpTools));
 }
 
 /** The web turn's first-party context: device tools drive every connected device of the account. A web chat turn is
  *  always the private Space (a shared thread takes the invocation path), so the app tools are offered there. */
-export function webToolContext(deps: WebChatDeps, db: Db, userId: string, timeZone: string, spaceId: string | null, turn: WebTurnScope = NO_TURN): FirstPartyToolContext {
+export function webToolContext(
+  deps: WebChatDeps,
+  db: Db,
+  userId: string,
+  timeZone: string,
+  spaceId: string | null,
+  turn: WebTurnScope = NO_TURN,
+  mcpTools?: Record<string, Tool>,
+): FirstPartyToolContext {
   const registry = deps.deviceSessions;
   return {
     db, userId, timeZone, spaceId, spaceKind: 'private', conversationId: turn.conversationId, turnId: turn.turnId, surface: 'web',
     timersChanged: deps.timersChanged,
+    ...(mcpTools && Object.keys(mcpTools).length > 0 ? { mcpTools } : {}),
     // Every connected device of the account, starting from the first one's state; none connected omits device tools.
     device: registry.forAccount(userId).length === 0
       ? undefined

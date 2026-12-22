@@ -37,7 +37,7 @@ const DEVICE_SESSIONS = `${API_SRC}voice/device-sessions.ts`;
 /** The composition roots: the only files that resolve the process-wide singletons. */
 const ROOTS = new Set([`${API_SRC}server.ts`, `${API_SRC}app-deps.ts`]);
 /** One level of feature folders under apps/api/src (docs/adr/0003-flat-feature-folders.md). */
-const FEATURE_FILE = /^apps\/api\/src\/(?:account|devices|integrations|routines|spaces|conversations|memory|notifications|firmware|tasks|notes|calendar|reminders|timers|voice)\//u;
+const FEATURE_FILE = /^apps\/api\/src\/(?:account|devices|integrations|routines|spaces|conversations|memory|notifications|firmware|tasks|notes|calendar|reminders|timers|voice|mcp)\//u;
 /** The voice transport: the session state machine and its handlers, the turn pipeline and the device socket. */
 const VOICE_TRANSPORT = /^apps\/api\/src\/voice\/(?:session[^/]*\.ts|handle-[^/]+\.ts|turn\/.+|device-socket\.ts|http\.ts)$/u;
 /** HTTP routers: http.ts and <part>-http.ts in a feature folder. */

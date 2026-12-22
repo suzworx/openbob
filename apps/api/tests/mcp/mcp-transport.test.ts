@@ -1,0 +1,162 @@
+import { request as httpRequest } from 'node:http';
+import { Readable } from 'node:stream';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createMcpClient } from '../../src/mcp/client.ts';
+import { McpError } from '../../src/mcp/errors.ts';
+import { createSafeFetch, isBlockedAddress, resolvePublicAddress, validateMcpUrl, type Dial } from '../../src/mcp/ssrf.ts';
+import { startTestMcpServer, type TestMcpServer } from './test-mcp-server.ts';
+
+const PUBLIC_ADDRESS = '93.184.216.34';
+const resolve = async (): Promise<Array<{ address: string; family: number }>> => [{ address: PUBLIC_ADDRESS, family: 4 }];
+
+/** A test-only dial: sends the already-validated request to the in-process loopback server over plain HTTP. */
+function loopbackDial(port: number, requests: URL[]): Dial {
+  return (url, init) => new Promise((resolveDial, rejectDial) => {
+    requests.push(url);
+    const headers = Object.fromEntries(new Headers(init.headers).entries());
+    const body = typeof init.body === 'string' ? init.body : undefined;
+    const req = httpRequest({ hostname: '127.0.0.1', port, path: `${url.pathname}${url.search}`, method: init.method ?? 'GET', headers }, (res) => {
+      const responseHeaders = new Headers();
+      for (const [key, value] of Object.entries(res.headers)) {
+        if (Array.isArray(value)) for (const item of value) responseHeaders.append(key, item);
+        else if (value !== undefined) responseHeaders.set(key, value);
+      }
+      const stream = Readable.toWeb(res) as ReadableStream<Uint8Array>;
+      resolveDial(new Response(stream, { status: res.statusCode ?? 500, headers: responseHeaders }));
+    });
+    const onAbort = (): void => { req.destroy(new Error('aborted')); };
+    if (init.signal?.aborted) onAbort();
+    else init.signal?.addEventListener('abort', onAbort, { once: true });
+    req.on('error', (error) => {
+      if (init.signal?.aborted) rejectDial(new Error('aborted'));
+      else rejectDial(error);
+    });
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
+}
+
+describe('MCP safe fetch and official SDK client', () => {
+  let server: TestMcpServer;
+  beforeAll(async () => { server = await startTestMcpServer(); });
+  afterAll(async () => { await server.close(); });
+
+  function client(options: { timeoutMs?: number; maxResponseBytes?: number; requests?: URL[]; fromPort?: number } = {}) {
+    const requests = options.requests ?? [];
+    const safeFetch = createSafeFetch({
+      resolve,
+      dial: loopbackDial(options.fromPort ?? server.port, requests),
+      timeoutMs: options.timeoutMs ?? 2000,
+      maxResponseBytes: options.maxResponseBytes ?? 65536,
+    });
+    return { mcp: createMcpClient({ fetch: safeFetch }), requests };
+  }
+
+  it('discovers tools from the official MCP SDK server over Streamable HTTP', async () => {
+    const { mcp, requests } = client();
+    const tools = await mcp.listTools(server.url);
+    expect(tools.map((tool) => tool.name).sort()).toEqual(['echo', 'huge', 'inject', 'slow', 'whoami', 'write_note']);
+    const echo = tools.find((tool) => tool.name === 'echo');
+    expect(echo?.description).toBe('Echo text back');
+    expect(echo?.inputSchema).toMatchObject({ type: 'object' });
+    expect(requests[0]?.protocol).toBe('https:');
+  });
+
+  it('calls a tool and sends the server credential header without exposing it to the caller', async () => {
+    const { mcp } = client();
+    const result = await mcp.callTool(server.url, 'whoami', {}, { authorization: 'Bearer test-secret' });
+    expect(result.isError).toBe(false);
+    expect(result.content).toBe('Bearer test-secret');
+    const echo = await mcp.callTool(server.url, 'echo', { text: 'hi' }, { authorization: 'Bearer test-secret' });
+    expect(echo.content).toBe('echo:hi');
+  });
+
+  it('rejects non-HTTPS URLs and URLs with embedded credentials before any request', async () => {
+    const dial = vi.fn<Dial>();
+    const fetchSafe = createSafeFetch({ resolve, dial });
+    await expect(fetchSafe('http://mcp.test/mcp')).rejects.toMatchObject({ code: 'mcp_https_required' });
+    await expect(fetchSafe('https://user:pass@mcp.test/mcp')).rejects.toMatchObject({ code: 'mcp_invalid_url' });
+    expect(dial).not.toHaveBeenCalled();
+    expect(() => validateMcpUrl('http://example.test/mcp')).toThrow(McpError);
+    expect(validateMcpUrl('https://example.test/mcp').href).toBe('https://example.test/mcp');
+  });
+
+  it('blocks private, loopback, link-local, metadata and non-global addresses, including IPv4-mapped IPv6', async () => {
+    for (const address of ['127.0.0.1', '10.0.0.1', '172.16.5.4', '192.168.1.2', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '::1', '::', 'fc00::1', 'fd12::1', 'fe80::1', '::ffff:127.0.0.1', '::ffff:169.254.169.254', '2001:db8::1', 'ff02::1']) {
+      expect(isBlockedAddress(address), address).toBe(true);
+    }
+    for (const address of [PUBLIC_ADDRESS, '1.1.1.1', '2606:2800:220:1:248:1893:25c8:1946']) {
+      expect(isBlockedAddress(address), address).toBe(false);
+    }
+    const dial = vi.fn<Dial>();
+    const fetchSafe = createSafeFetch({ resolve, dial });
+    await expect(fetchSafe('https://127.0.0.1/mcp')).rejects.toMatchObject({ code: 'mcp_ssrf_blocked' });
+    await expect(fetchSafe('https://169.254.169.254/latest/meta-data')).rejects.toMatchObject({ code: 'mcp_ssrf_blocked' });
+    await expect(fetchSafe('https://[::1]/mcp')).rejects.toMatchObject({ code: 'mcp_ssrf_blocked' });
+    await expect(resolvePublicAddress('localhost', async () => [{ address: '127.0.0.1', family: 4 }])).rejects.toMatchObject({ code: 'mcp_ssrf_blocked' });
+    expect(dial).not.toHaveBeenCalled();
+  });
+
+  it('resolves once, passes the validated public address to the dial and blocks rebinding on a redirect', async () => {
+    const targets: Array<{ address: string; family: number }> = [];
+    const serially: Array<Array<{ address: string; family: number }>> = [
+      [{ address: PUBLIC_ADDRESS, family: 4 }],
+      [{ address: '169.254.169.254', family: 4 }],
+    ];
+    let resolved = 0;
+    const dial: Dial = async (url, _init, target) => {
+      targets.push(target);
+      if (url.hostname === 'public.test') return new Response(null, { status: 302, headers: { location: 'https://rebind.test/private' } });
+      return new Response('ok', { status: 200 });
+    };
+    const fetchSafe = createSafeFetch({ resolve: async () => serially[resolved++] ?? [{ address: '127.0.0.1', family: 4 }], dial });
+    await expect(fetchSafe('https://public.test/start', { method: 'POST', body: '{}' })).rejects.toMatchObject({ code: 'mcp_ssrf_blocked' });
+    expect(targets).toEqual([{ address: PUBLIC_ADDRESS, family: 4 }]);
+    expect(resolved).toBe(2);
+  });
+
+  it('strips caller headers on a cross-origin redirect', async () => {
+    const seen: Array<{ url: string; authorization: string | null }> = [];
+    const dial: Dial = async (url, init) => {
+      seen.push({ url: url.href, authorization: new Headers(init.headers).get('authorization') });
+      if (url.hostname === 'a.test') return new Response(null, { status: 307, headers: { location: 'https://b.test/mcp' } });
+      return new Response('ok', { status: 200 });
+    };
+    const fetchSafe = createSafeFetch({ resolve, dial });
+    const response = await fetchSafe('https://a.test/mcp', { method: 'POST', headers: { authorization: 'Bearer secret', 'content-type': 'application/json' }, body: '{}' });
+    expect(response.status).toBe(200);
+    expect(seen).toEqual([
+      { url: 'https://a.test/mcp', authorization: 'Bearer secret' },
+      { url: 'https://b.test/mcp', authorization: null },
+    ]);
+  });
+
+  it('blocks a redirect to a private address before following it', async () => {
+    const dial = vi.fn<Dial>(async () => new Response(null, { status: 302, headers: { location: 'http://127.0.0.1/admin' } }));
+    const fetchSafe = createSafeFetch({ resolve, dial });
+    await expect(fetchSafe('https://mcp.test/mcp')).rejects.toMatchObject({ code: 'mcp_https_required' });
+    expect(dial).toHaveBeenCalledTimes(1);
+    const redirects = vi.fn<Dial>(async () => new Response(null, { status: 307, headers: { location: 'https://internal.test/secret' } }));
+    const blockedRedirect = createSafeFetch({
+      resolve: async (host) => [{ address: host === 'mcp.test' ? PUBLIC_ADDRESS : '10.0.0.5', family: 4 }],
+      dial: redirects,
+    });
+    await expect(blockedRedirect('https://mcp.test/mcp')).rejects.toMatchObject({ code: 'mcp_ssrf_blocked' });
+    expect(redirects).toHaveBeenCalledTimes(1);
+  });
+
+  it('times out a slow server and aborts the request', async () => {
+    const { mcp } = client({ timeoutMs: 40 });
+    await expect(mcp.callTool(server.url, 'slow', {})).rejects.toMatchObject({ code: 'mcp_timeout' });
+  });
+
+  it('caps an oversized reply', async () => {
+    const { mcp } = client({ maxResponseBytes: 512 });
+    await expect(mcp.callTool(server.url, 'huge', {})).rejects.toMatchObject({ code: 'mcp_response_too_large' });
+    await expect(createMcpClient({ fetch: loopbackUnaffected(server.port) }).callTool(server.url, 'echo', { text: 'ok' })).resolves.toMatchObject({ content: 'echo:ok' });
+  });
+});
+
+function loopbackUnaffected(port: number): ReturnType<typeof createSafeFetch> {
+  return createSafeFetch({ resolve, dial: loopbackDial(port, []), timeoutMs: 2000, maxResponseBytes: 4096 });
+}
