@@ -66,9 +66,11 @@ npm run eval:scorecard -- --model ollama:qwen3:8b --repeats 1 --spend-cap 0 \
   --resume apps/ai/evals/reports/<date>-<model>.run
 ```
 
-`--resume` reuses suites marked complete only when the model digest, commit and
-run settings (repeats, spend cap, selected suites, judge model) all match the
-recorded manifest; otherwise it refuses and says what differs.
+`--resume` reuses suites marked complete only when the worktree is clean (both
+when the run started and now), and the model digest, commit and run settings
+(repeats, spend cap, selected suites, judge model, and for a local model
+`BOB_OLLAMA_NUM_CTX` and `BOB_OLLAMA_MAX_TOKENS`) all match the recorded
+manifest; otherwise it refuses and says what differs.
 
 For a local model the scorecard uses the Ollama native `/api/chat` endpoint with
 `think: false`, one request at a time (`BOB_EVAL_MAX_CONCURRENCY=1`), and keeps the
