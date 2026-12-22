@@ -34,13 +34,19 @@ certs/
 .specstory/*
 openspec/
 
-# Local AI-agent and editor state: never committed.
-.claude/
+# Local AI-agent and editor state: never committed. Project sub-agents and
+# skills under .claude/agents, .claude/skills, .opencode/agents and
+# .opencode/skills are checked in (generated from agents/ by npm run agents:sync).
+.claude/*
+!.claude/agents/
+!.claude/skills/
+.opencode/*
+!.opencode/agents/
+!.opencode/skills/
 .mcp.json
 CLAUDE.md
 .agents/
 .codex/
-.opencode/
 .specify/
 .omo/
 .flywheel/

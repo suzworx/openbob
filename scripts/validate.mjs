@@ -193,6 +193,7 @@ WARN: ${ANDROID_STEP} will fail: ${androidPrereq}`);
     run('import boundaries', 'node', [resolve(ROOT, 'scripts/check-boundaries.mjs')]);
     run('dead code (knip)', npm, ['run', 'lint:dead']);
     run('doc paths', 'node', [resolve(ROOT, 'scripts/check-doc-paths.mjs')]);
+    run('coding agents', 'node', [resolve(ROOT, 'scripts/check-coding-agents.mjs')]);
     run('ui catalog', 'node', [resolve(ROOT, 'scripts/ui-catalog/check.mjs')]);
     run('marketing pack integrity', npm, ['run', 'check:marketing-pack']);
     run('ios design consistency', 'node', [resolve(ROOT, 'scripts/check-ios-design.mjs')]);

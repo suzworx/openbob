@@ -27,6 +27,8 @@
     "lint:dead": "knip --no-progress",
     "docs:gen": "node apps/docs/scripts/gen-reference.mjs",
     "check:docs": "node scripts/check-doc-paths.mjs",
+    "check:agents": "node scripts/check-coding-agents.mjs",
+    "agents:sync": "node scripts/check-coding-agents.mjs --write",
     "check:ui-catalog": "node scripts/ui-catalog/check.mjs",
     "ui:mobile-sweep": "tsx apps/ui-v2/scripts/mobile-sweep.ts",
     "ui:catalog": "node scripts/ui-catalog/run.mjs",
