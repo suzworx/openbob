@@ -31,7 +31,8 @@ import { journalWebAgentStarted, storedToUiMessages } from '../conversations/web
 import type { Surface, TurnCtx, TurnMessage, TurnRun, WebChatOutput, WebChatTurnInput, WebChatTurnPorts, WebTurnDeps } from '../turn/chat-turn-ctx.ts';
 import { createOpeningConversation, storeUserMessage } from '../turn/chat-store.ts';
 import { createReplyPersister } from '../turn/chat-persist.ts';
-import { sendDocumentBusy, streamReply } from '../turn/chat-stream-reply.ts';
+import { sendDocumentBusy, streamRefusal, streamReply } from '../turn/chat-stream-reply.ts';
+import { SAFETY_OFF, SAFETY_REFUSAL_TEXT, type SafetySetting } from '../safety/rails.ts';
 
 const journal = moduleJournal('conversations');
 
@@ -172,6 +173,13 @@ async function answerTurn(ctx: TurnCtx, prep: WebPrep): Promise<void> {
   const userMessageAnchor = await prep.anchor;
   const scope = await waitedFor(waits, 'scope_wait_ms', prep.scope);
   const memoryOn = await waitedFor(waits, 'scope_wait_ms', prep.memoryOn);
+  // The space's safety rails (off by default): loaded once per turn, only for
+  // the conversation's space, and never for a missing scope.
+  const safety = deps.safety;
+  const safetySetting: SafetySetting = safety && scope?.spaceId
+    ? await safety.settingsForSpace(userId, scope.spaceId)
+    : SAFETY_OFF;
+  const safetyOn = safety !== undefined && safetySetting.mode !== 'off';
   const retrieval = await prep.retrieval;
   // Two bounds, both on what the provider is shown and neither on the store:
   // message count first, then the attachment-byte budget over what survives.
@@ -199,16 +207,33 @@ async function answerTurn(ctx: TurnCtx, prep: WebPrep): Promise<void> {
   // only the network writes stop.
   const run: TurnRun = { clientGone: false, gameTurn: null };
   out.onDisconnect(() => { run.clientGone = true; });
-  const reply = createReplyPersister(ctx, run, memoryOn);
+  const outputCheck = safety && safetyOn
+    ? (text: string) => safety.checkOutput(safetySetting, text, ctx.surface, input.cancellation.agentSignal).then((checked) => checked.text)
+    : undefined;
+  const reply = createReplyPersister(ctx, run, memoryOn, outputCheck);
 
   // Capability tools are built on every turn, memory on or off, so the tool
   // set does not flip with memory availability; memory off drops only the
   // memory tools and the block. A retrieval failure just omits the block.
   const block = retrieval ? await waitedFor(waits, 'retrieval_wait_ms', retrieval.result).then((result) => result.block, () => null) : null;
   const appTools = await waitedFor(waits, 'app_tools_wait_ms', prep.appTools);
+  // An input blocked by the space's rails never reaches the model or any tool:
+  // the reader gets a kind refusal in Bob's voice, saved as the reply.
+  if (safety && safetyOn) {
+    const verdict = await safety.checkInput(safetySetting, textOf(message), ctx.surface, input.cancellation.agentSignal);
+    if (verdict.blocked) {
+      // The prep reads started before the refusal; they are unused on this path,
+      // so make sure a late failure cannot surface as an unhandled rejection.
+      const { game, policy, capabilities, google } = prep.reads;
+      void Promise.allSettled([game, policy, capabilities, google]);
+      await streamRefusal(ctx, run, reply, { text: SAFETY_REFUSAL_TEXT, started: turnStartedAt, sincePrevTurn });
+      return;
+    }
+  }
   const built = await buildTurnAgent({
     deps, db, userId, conversationId: conversation.id, turnId, surface: ctx.surface, agentSignal: input.cancellation.agentSignal,
     reads: prep.reads, waits, toolGate: ctx.stored, scope, retrieval, block, userMessageAnchor, timeZone: input.timeZone(),
+    safetySetting,
     onGameTurn: (turn) => { run.gameTurn = turn; },
     appTools: appTools.tools,
     ...(ctx.app?.generic ? { boundApp: { kind: 'declarative' as const } } : {}),
@@ -231,5 +256,5 @@ async function answerTurn(ctx: TurnCtx, prep: WebPrep): Promise<void> {
     history_chars: prior.reduce((total, entry) => total + textChars(entry.parts), 0),
     history_attachment_bytes: replayed,
   });
-  await streamReply(ctx, run, reply, { agent, uiMessages, started: turnStartedAt, sincePrevTurn });
+  await streamReply(ctx, run, reply, { agent, uiMessages, started: turnStartedAt, sincePrevTurn, safetyGated: safetyOn });
 }

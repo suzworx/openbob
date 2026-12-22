@@ -4,6 +4,7 @@ import { moduleJournal } from '../../platform/logger.ts';
 import { sessionBoard } from '../session-board.ts';
 import { deviceCorrelation } from '../socket-diagnostics.ts';
 import {
+  NO_AGENT_ACTION,
   agentActionOutcome,
   deviceToolParts,
   agentSectionSizes,
@@ -31,6 +32,7 @@ import { buildDeviceAgent, type DeviceAgent } from '../../turn/device-agent.ts';
 import { guardDeviceReply, holdOnceGameOpens } from '../../turn/game-turn.ts';
 import { guardSecretWord } from '../../turn/speech-guard.ts';
 import type { ChunkGapSummary } from '../../platform/observability/stream-timing.ts';
+import { SAFETY_OFF, SAFETY_REFUSAL_TEXT, type SafetySetting } from '../../safety/rails.ts';
 
 // The early prep and speculative eligibility live in turn/; speculate.ts and workflow-voice-turn.ts import them from here.
 export { peekEarlyPrep, startEarlyPrep, takeEarlyPrep, type EarlyPrep } from '../../turn/early-prep.ts';
@@ -109,6 +111,31 @@ export async function generateReply(
 ): Promise<GeneratedReply> {
   const startedAt = Date.now();
   const speculative = options?.speculative === true ? { speculative: true } : {};
+  // The conversation's space sets the rails (off by default; no memory or
+  // space means off). A gated turn is never speculated: its checks commit.
+  const safety = deps.safety;
+  const safetySetting: SafetySetting = safety && memory
+    ? await safety.settingsForSpace(memory.userId, memory.conversation?.spaceId ?? null)
+    : SAFETY_OFF;
+  const safetyOn = safety !== undefined && safetySetting.mode !== 'off';
+  if (safetyOn && options?.speculative === true) throw new SpeculationIneligibleError();
+  if (safety && safetyOn && memory) {
+    const verdict = await safety.checkInput(safetySetting, transcriptText, 'device', signal);
+    if (verdict.blocked) {
+      // An early prep already started its reads; settle them quietly so a late
+      // failure is never an unhandled rejection on the refusal path.
+      if (early !== undefined) {
+        void early.snapshot.then(async (skipped) => {
+          if (skipped === null) return;
+          await Promise.allSettled([
+            skipped.capabilities, skipped.policy, skipped.history.result, skipped.google, skipped.appTools,
+            ...(skipped.pack === null ? [] : [skipped.pack]),
+          ]);
+        }).catch(() => undefined);
+      }
+      return { text: SAFETY_REFUSAL_TEXT, streamed: false, actions: NO_AGENT_ACTION, toolParts: [] };
+    }
+  }
   let spaceMs: number | undefined;
   let gameMs: number | undefined;
   // The prep window's critical path, wait by wait (ms only): with other_ms
@@ -175,6 +202,7 @@ export async function generateReply(
     partialRecall = packed?.partialRecall;
     ({ agent, offeredToolMap, sections, toolScope, gameTurn, gameActive, spaceMs, gameMs, secret } = await buildDeviceAgent({
       deps, session, turnRef, memory, prep, block: packed?.block ?? null, toolGate, signal, waits, speculative, journal,
+      ...(safetyOn ? { safetySetting } : {}),
       ...(options?.speculative === true ? {} : { transcript: transcriptText }),
     }));
     memory.gameTurn = gameTurn;
@@ -235,7 +263,9 @@ export async function generateReply(
   const modelStartedAt = Date.now();
   // Decided before the model runs; a game tool that
   // opens a game mid-turn flips gameTurn.gameTurn, and the rest is then held.
-  const streamed = onText !== undefined && !gameActive && canStream(agent);
+  // A gated space does not stream to TTS before its output rail has passed: the
+  // reply is checked whole, then spoken or persisted as the refusal.
+  const streamed = onText !== undefined && !gameActive && !safetyOn && canStream(agent);
   const hold = holdOnceGameOpens(gameTurn);
   // One trace per turn; session.id is the client (socket) session, the conversation is its own id.
   // Unpaired turns have no memory (no user); the wrapper drops undefined.
@@ -298,7 +328,10 @@ export async function generateReply(
   // A Pictionary word still in play is never spoken, shown or stored (turn/speech-guard.ts): on the whole reply, and on
   // the held rest a streamed reply speaks after the game opened (its earlier text already played).
   const heldTail = guarded?.heldTail === undefined ? undefined : await guardSecretWord(guarded.heldTail, secret, journal);
-  const replyText = await guardSecretWord(guarded?.replyText ?? result.text, secret, journal);
+  let replyText = await guardSecretWord(guarded?.replyText ?? result.text, secret, journal);
+  if (safety && safetyOn) {
+    replyText = (await safety.checkOutput(safetySetting, replyText, 'device', signal)).text;
+  }
   const kept = [...textTurns(messages), { role: 'assistant' as const, content: replyText }];
   const keptHistory = trimHistory(kept, MAX_HISTORY_MESSAGES, 0);
   if (options?.speculative !== true) keepSessionChat(session, keptHistory);

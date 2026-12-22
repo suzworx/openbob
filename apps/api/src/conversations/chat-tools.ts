@@ -10,7 +10,7 @@ import { firstPartyToolGroups } from '../turn/tool-wiring.ts';
 
 /** What webChat needs from the process. Read at request time, so a memory worker set after the route is
  *  mounted is picked up. */
-export type WebChatDeps = Pick<AppDeps, 'getDb' | 'agent' | 'deviceSessions' | 'timersChanged' | 'embedder' | 'memoryWorker' | 'recordTurnMetric' | 'googleTools' | 'mcp'>;
+export type WebChatDeps = Pick<AppDeps, 'getDb' | 'agent' | 'deviceSessions' | 'timersChanged' | 'embedder' | 'memoryWorker' | 'recordTurnMetric' | 'googleTools' | 'mcp' | 'safety'>;
 
 /** The web turn the tools act against: an app record confirm is held per conversation, and a retried write in one
  *  turn (the user message it answers) reuses its receipt. Absent when the caller builds groups outside a turn. */

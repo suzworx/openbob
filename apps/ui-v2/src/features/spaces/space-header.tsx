@@ -37,6 +37,7 @@ const SECTION_LABELS: Record<SpaceSection, string> = {
   agenda: 'Agenda',
   members: 'Members',
   apps: 'Apps',
+  safety: 'Safety',
 };
 
 /**

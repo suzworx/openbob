@@ -177,13 +177,14 @@
         "src/features/spaces/all-spaces-page.tsx",
         "src/features/spaces/invite-page.tsx",
         "src/features/spaces/members-panel.tsx",
+        "src/features/spaces/safety-panel.tsx",
         "src/features/spaces/spaces-page.tsx",
         "src/features/spaces/thread-panel.tsx",
         "src/features/timeline/timeline-page.tsx",
         "src/features/tools/tool-controls.tsx",
         "src/features/usage/usage-section.tsx"
       ],
-      "jsx": 129,
+      "jsx": 131,
       "names": [
         "Banner"
       ]
@@ -284,6 +285,7 @@
         "src/features/spaces/create-space-controls.tsx",
         "src/features/spaces/invite-page.tsx",
         "src/features/spaces/members-panel.tsx",
+        "src/features/spaces/safety-panel.tsx",
         "src/features/spaces/space-header.tsx",
         "src/features/spaces/spaces-page.tsx",
         "src/features/spaces/thread-panel.tsx",
@@ -294,7 +296,7 @@
         "src/features/voice/spoken-reply-player.tsx",
         "src/features/voice/voice-mode-bar.tsx"
       ],
-      "jsx": 294,
+      "jsx": 295,
       "names": [
         "Button"
       ]
@@ -702,6 +704,7 @@
         "src/features/spaces/all-spaces-page.tsx",
         "src/features/spaces/create-space-controls.tsx",
         "src/features/spaces/members-panel.tsx",
+        "src/features/spaces/safety-panel.tsx",
         "src/features/spaces/space-header.tsx",
         "src/features/spaces/thread-panel.tsx",
         "src/features/spaces/thread-reader.tsx",
@@ -710,7 +713,7 @@
         "src/features/voice/spoken-reply-player.tsx",
         "src/features/voice/voice-mode-bar.tsx"
       ],
-      "jsx": 162,
+      "jsx": 163,
       "names": [
         "HStack"
       ]
@@ -749,12 +752,13 @@
         "src/features/routines/saved-summary.tsx",
         "src/features/spaces/invite-page.tsx",
         "src/features/spaces/members-panel.tsx",
+        "src/features/spaces/safety-panel.tsx",
         "src/features/spaces/space-header.tsx",
         "src/features/spaces/thread-panel.tsx",
         "src/features/timeline/timeline-page.tsx",
         "src/features/tools/tool-controls.tsx"
       ],
-      "jsx": 71,
+      "jsx": 72,
       "names": [
         "Heading"
       ]
@@ -1161,10 +1165,11 @@
         "src/features/productivity/tasks-panel.tsx",
         "src/features/spaces/all-spaces-page.tsx",
         "src/features/spaces/members-panel.tsx",
+        "src/features/spaces/safety-panel.tsx",
         "src/features/spaces/thread-reader.tsx",
         "src/features/timeline/timeline-page.tsx"
       ],
-      "jsx": 21,
+      "jsx": 22,
       "names": [
         "Section"
       ]
@@ -1178,9 +1183,10 @@
         "src/features/productivity/event-people.tsx",
         "src/features/productivity/tasks-panel.tsx",
         "src/features/spaces/all-spaces-page.tsx",
+        "src/features/spaces/safety-panel.tsx",
         "src/features/usage/usage-section.tsx"
       ],
-      "jsx": 22,
+      "jsx": 26,
       "names": [
         "SegmentedControl",
         "SegmentedControlItem"
@@ -1260,12 +1266,13 @@
         "src/features/productivity/tasks-panel.tsx",
         "src/features/spaces/all-spaces-page.tsx",
         "src/features/spaces/members-panel.tsx",
+        "src/features/spaces/safety-panel.tsx",
         "src/features/spaces/spaces-page.tsx",
         "src/features/spaces/thread-panel.tsx",
         "src/features/tools/tool-controls.tsx",
         "src/features/usage/usage-section.tsx"
       ],
-      "jsx": 38,
+      "jsx": 39,
       "names": [
         "Skeleton"
       ]
@@ -1317,11 +1324,12 @@
         "src/features/productivity/tasks-panel.tsx",
         "src/features/spaces/all-spaces-page.tsx",
         "src/features/spaces/members-panel.tsx",
+        "src/features/spaces/safety-panel.tsx",
         "src/features/spaces/space-header.tsx",
         "src/features/spaces/thread-panel.tsx",
         "src/features/timeline/timeline-page.tsx"
       ],
-      "jsx": 45,
+      "jsx": 47,
       "names": [
         "Stack",
         "StackItem"
@@ -1469,6 +1477,7 @@
         "src/features/spaces/group-thread-content.tsx",
         "src/features/spaces/invite-page.tsx",
         "src/features/spaces/members-panel.tsx",
+        "src/features/spaces/safety-panel.tsx",
         "src/features/spaces/thread-panel.tsx",
         "src/features/spaces/thread-reader.tsx",
         "src/features/timeline/timeline-page.tsx",
@@ -1477,7 +1486,7 @@
         "src/features/voice/spoken-reply-player.tsx",
         "src/features/voice/voice-mode-bar.tsx"
       ],
-      "jsx": 314,
+      "jsx": 318,
       "names": [
         "Text"
       ]
@@ -1492,9 +1501,10 @@
         "src/features/productivity/notes-panel.tsx",
         "src/features/productivity/task-edit-dialog.tsx",
         "src/features/routines/routine-form.tsx",
+        "src/features/spaces/safety-panel.tsx",
         "src/features/spaces/thread-reader.tsx"
       ],
-      "jsx": 13,
+      "jsx": 14,
       "names": [
         "TextArea"
       ]
@@ -1769,6 +1779,7 @@
         "src/features/spaces/create-space-controls.tsx",
         "src/features/spaces/invite-page.tsx",
         "src/features/spaces/members-panel.tsx",
+        "src/features/spaces/safety-panel.tsx",
         "src/features/spaces/space-header.tsx",
         "src/features/spaces/spaces-page.tsx",
         "src/features/spaces/thread-panel.tsx",
@@ -1778,7 +1789,7 @@
         "src/features/tools/tools-page.tsx",
         "src/features/usage/usage-section.tsx"
       ],
-      "jsx": 265,
+      "jsx": 271,
       "names": [
         "VStack"
       ]
@@ -7337,9 +7348,33 @@
       ]
     },
     {
+      "name": "SafetyPanel",
+      "file": "src/features/spaces/safety-panel.tsx",
+      "line": 65,
+      "lines": 135,
+      "exported": true,
+      "astryx": [
+        "Banner",
+        "Button",
+        "HStack",
+        "Heading",
+        "Section",
+        "SegmentedControl",
+        "Skeleton",
+        "Stack",
+        "Text",
+        "TextArea",
+        "VStack"
+      ],
+      "local": [],
+      "renderedBy": [
+        "SpacesPage (src/features/spaces/spaces-page.tsx)"
+      ]
+    },
+    {
       "name": "SpaceHeader",
       "file": "src/features/spaces/space-header.tsx",
-      "line": 66,
+      "line": 67,
       "lines": 112,
       "exported": true,
       "astryx": [
@@ -7382,7 +7417,7 @@
     {
       "name": "Frame",
       "file": "src/features/spaces/spaces-page.tsx",
-      "line": 41,
+      "line": 42,
       "lines": 5,
       "exported": false,
       "astryx": [
@@ -7396,8 +7431,8 @@
     {
       "name": "SpacesPage",
       "file": "src/features/spaces/spaces-page.tsx",
-      "line": 50,
-      "lines": 221,
+      "line": 51,
+      "lines": 223,
       "exported": true,
       "astryx": [
         "AlertDialog",
@@ -7414,6 +7449,7 @@
         "Frame",
         "MembersPanel",
         "NotesPanel",
+        "SafetyPanel",
         "SpaceHeader",
         "TasksPanel",
         "ThreadPanel",

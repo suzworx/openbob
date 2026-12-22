@@ -9,7 +9,7 @@
  * Journal: turn stages web/prep completed, web/agent completed|failed, web/input failed; one turn metric row.
  */
 import { randomUUID } from 'node:crypto';
-import { createAgentUIStreamResponse, type UIMessage } from 'ai';
+import { createAgentUIStreamResponse, createUIMessageStream, createUIMessageStreamResponse, type UIMessage } from 'ai';
 import { prepareDocumentMessages } from '../conversations/document-attachments.ts';
 import { agentUsageFields, classifyFailure, type AgentUsageStep } from '../voice/turn-core.ts';
 import { journalTurnStage } from '../voice/turn-journal.ts';
@@ -23,6 +23,106 @@ import {
 import type { ReplyPersister } from './chat-persist.ts';
 import type { TurnCtx, TurnRun, WebChatOutput } from './chat-turn-ctx.ts';
 
+export interface RefusalInput {
+  text: string;
+  started: number;
+  sincePrevTurn: number | undefined;
+}
+
+interface RefusalMetadata {
+  workflowId: string;
+  createdAt: number;
+  traceId?: string;
+  conversationId?: string;
+  title?: string;
+}
+
+function refusalMetadata(ctx: TurnCtx, repliedAt: number): RefusalMetadata {
+  const { traceId, workflowId, createdTitle, conversation } = ctx;
+  return {
+    workflowId,
+    createdAt: repliedAt,
+    ...(traceId ? { traceId } : {}),
+    ...(createdTitle !== null ? { conversationId: conversation.id, title: createdTitle } : {}),
+  };
+}
+
+function refusalResponse(metadata: RefusalMetadata, text: string): Response {
+  const stream = createUIMessageStream({
+    execute: ({ writer }) => {
+      writer.write({ type: 'start', messageId: randomUUID(), messageMetadata: metadata } as never);
+      writer.write({ type: 'text-start', id: 'safety-refusal' });
+      writer.write({ type: 'text-delta', id: 'safety-refusal', delta: text });
+      writer.write({ type: 'text-end', id: 'safety-refusal' });
+      writer.write({ type: 'finish', messageMetadata: metadata } as never);
+    },
+  });
+  return createUIMessageStreamResponse({ stream });
+}
+
+async function pipeRefusalBody(out: WebChatOutput, body: ReadableStream<Uint8Array>, clientGone: () => boolean): Promise<void> {
+  const reader = body.getReader();
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) return;
+      if (!clientGone()) out.write(Buffer.from(chunk.value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function recordRefusalEnd(ctx: TurnCtx, run: TurnRun, input: RefusalInput, repliedAt: number): void {
+  const { deps, userId, conversation, surface } = ctx;
+  const { turnId, stop, bound } = ctx.input.cancellation;
+  const endedAt = Date.now();
+  recordWebTurnMetric(deps, {
+    surface, failed: false, stopped: stop.signal.aborted, timedOut: bound.aborted, clientGone: run.clientGone,
+    receivedAt: ctx.input.receivedAt, startedAt: input.started, modelStartedAt: repliedAt, firstTokenAt: repliedAt,
+    endedAt, steps: [], accountId: userId,
+  });
+  journalTurnStage({
+    interface: 'web',
+    turnId,
+    stage: 'agent',
+    outcome: 'completed',
+    fields: {
+      messages: 1,
+      conversation_id: conversation.id,
+      duration_ms: endedAt - input.started,
+      prep_ms: repliedAt - input.started,
+      model_ms: 0,
+      ...(input.sincePrevTurn !== undefined ? { since_prev_turn_ms: input.sincePrevTurn } : {}),
+      reply_chars: input.text.length,
+    },
+  });
+}
+
+/**
+ * A kind refusal in Bob's voice for an input the space's rails block: no model
+ * or tool runs, the reader gets a normal UI message stream with the refusal
+ * (and the new conversation's metadata), and the reply is saved like any other.
+ */
+export async function streamRefusal(ctx: TurnCtx, run: TurnRun, reply: ReplyPersister, input: RefusalInput): Promise<void> {
+  const repliedAt = Date.now();
+  journalWebPrep({
+    turnId: ctx.input.cancellation.turnId, conversationId: ctx.conversation.id, receivedAt: ctx.input.receivedAt,
+    startedAt: input.started, modelStartedAt: repliedAt, timings: ctx.clock.timings, waits: ctx.clock.waits,
+  });
+  const upstream = refusalResponse(refusalMetadata(ctx, repliedAt), input.text);
+  let storeFailed = false;
+  try {
+    await ctx.stored.catch((failure: unknown) => { storeFailed = true; throw failure; });
+    ctx.out.openStream(upstream.status, upstream.headers);
+    if (upstream.body) await pipeRefusalBody(ctx.out, upstream.body, () => run.clientGone);
+    ctx.out.end();
+    await reply.persistReply([{ type: 'text', text: input.text }]);
+  } finally {
+    if (!storeFailed) recordRefusalEnd(ctx, run, input, repliedAt);
+  }
+}
+
 export function sendDocumentBusy(error: unknown, out: WebChatOutput): boolean {
   if (!(error instanceof Error) || error.message !== 'document_busy') return false;
   out.json(503, { error: { code: 'document_busy', message: 'Bob is reading a few documents. Please try again in a moment.' } }, { 'Retry-After': '5' });
@@ -34,7 +134,7 @@ class StoreFailure extends Error {
   constructor(readonly failure: unknown) { super('store_failed'); }
 }
 
-export interface StreamInput { agent: AgentImpl; uiMessages: UIMessage[]; started: number; sincePrevTurn: number | undefined; }
+export interface StreamInput { agent: AgentImpl; uiMessages: UIMessage[]; started: number; sincePrevTurn: number | undefined; safetyGated?: boolean; }
 
 export async function streamReply(ctx: TurnCtx, run: TurnRun, reply: ReplyPersister, input: StreamInput): Promise<void> {
   const { deps, userId, conversation, surface, out, traceId, workflowId, createdTitle } = ctx;
@@ -120,7 +220,7 @@ export async function streamReply(ctx: TurnCtx, run: TurnRun, reply: ReplyPersis
     out.openStream(upstream.status, upstream.headers);
     if (!upstream.body) { out.end(); return; }
     const decoder = new TextDecoder(), reader = upstream.body.getReader();
-    const gate = createGameStreamGate(() => run.gameTurn?.gameTurn === true, checkOnce), sawFirstText = ctx.ports.createFirstTextDetector();
+    const gate = createGameStreamGate(() => input.safetyGated === true || run.gameTurn?.gameTurn === true, checkOnce), sawFirstText = ctx.ports.createFirstTextDetector();
     try {
       // Drained to the end even after the reader leaves: the agent, its tools
       // and onEnd's persistence all run off this stream.

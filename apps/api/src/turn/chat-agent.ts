@@ -27,6 +27,7 @@ import { webTurnToolGroups, type WebChatDeps, type WebTurnScope } from '../conve
 import { mcpTurnTools } from '../mcp/turn.ts';
 import type { AppBinding, AppTurnExtension, AppTurnTools } from '../bob-apps/app-turn-extension.ts';
 import { gatedTools, started, timed, waitedFor, type PrepTimings } from './prep-kit.ts';
+import type { SafetySetting } from '../safety/rails.ts';
 import { appExtensionTools, closeOnceGameOpens, isLivePrivateScope, lazyAnchor, readGameScope, spaceProductivityTools, turnMemoryTools } from './tool-wiring.ts';
 
 const journal = moduleJournal('conversations');
@@ -60,6 +61,8 @@ export interface BuildAgentInput {
   taskContext?: CoreTaskContext;
   /** The app tool names whose permitted presence keeps `taskContext`. */
   contextToolNames?: string[];
+  /** The space's safety rails setting; off/absent wraps no tool. */
+  safetySetting?: SafetySetting;
 }
 
 type BuiltAgentParts = { agent: AgentImpl; offeredToolMap: Record<string, Tool>; sections: AgentSectionSizes };
@@ -85,7 +88,8 @@ async function buildGeneralTurnAgent(input: BuildAgentInput): Promise<BuiltAgent
     // The tool set is chosen before the model runs (see scopeToolsToGame).
     ({ capabilityTools, lateTools, memoryTools, block } = scopeToolsToGame(game, { capabilityTools, lateTools, memoryTools, block }));
     const policy = await waitedFor(waits, 'policy_wait_ms', reads.policy);
-    const filterTools = gatedTools(policy, input.toolGate, input.agentSignal);
+    const gated = gatedTools(policy, input.toolGate, input.agentSignal);
+    const filterTools = safetyFilter(input, surface, gated);
     const buildStartedAt = Date.now();
     agent = deps.agent.create({
       mode: surface === 'web_voice' ? 'web_voice' : 'chat',
@@ -117,7 +121,8 @@ async function buildGeneralTurnAgent(input: BuildAgentInput): Promise<BuiltAgent
 /** An app improvement never falls back to the person's general tools or context. */
 async function buildBoundAppAgent(input: BuildAgentInput): Promise<BuiltAgentParts> {
   if (!isLivePrivateTurn(input.scope, input.userMessageAnchor)) throw new StoreNotFoundError('app_unavailable');
-  const filterTools = gatedTools(await waitedFor(input.waits, 'policy_wait_ms', input.reads.policy), input.toolGate, input.agentSignal);
+  const gated = gatedTools(await waitedFor(input.waits, 'policy_wait_ms', input.reads.policy), input.toolGate, input.agentSignal);
+  const filterTools = safetyFilter(input, input.surface, gated);
   const buildStartedAt = Date.now();
   const permitted = filterTools(input.appTools ?? {});
   const agent = input.deps.agent.create({
@@ -246,6 +251,13 @@ function scopeToolsToGame(game: GameScope | null, tools: ScopedTools): ScopedToo
     lateTools: tools.lateTools ? close(tools.lateTools) : undefined,
     memoryTools: tools.memoryTools ? close(tools.memoryTools) : undefined,
   };
+}
+
+/** Applies the space's safety rails around the already policy- and gate-filtered tools. */
+function safetyFilter(input: BuildAgentInput, surface: BuildAgentInput['surface'], filter: (tools: Record<string, Tool>) => Record<string, Tool>): (tools: Record<string, Tool>) => Record<string, Tool> {
+  const safety = input.deps.safety;
+  if (!safety || !input.safetySetting || input.safetySetting.mode === 'off') return filter;
+  return safety.applyToolFilter(input.safetySetting, surface, filter);
 }
 
 type Scope = Awaited<ReturnType<typeof getConversationScope>> | null;

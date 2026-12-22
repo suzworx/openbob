@@ -49,6 +49,7 @@ import { createGameSettingsRouter } from './voice/game-settings-http.ts';
 import { createPublicationRouter } from './spaces/publication-http.ts';
 import { createGroupChatsRouter } from './spaces/group-chat-http.ts';
 import { createSpacesRouter } from './spaces/http.ts';
+import { createSafetyRouter } from './safety/http.ts';
 import { createScopeChecker, OPERATOR_SCOPE, parseOperatorIds, requireScope } from './platform/observability/operator-gate.ts';
 import { createOperatorMetricsRouter } from './platform/observability/operator-metrics.ts';
 import { telemetryRoute } from './platform/observability/telemetry.ts';
@@ -225,6 +226,7 @@ export const apiModules: readonly ApiModule[] = [
   // additionally run requireActiveSession inside the router: both are durable,
   // account-level actions that must not survive a revoked session's token.
   routes('spaces', (app, deps) => { app.use('/api', createSpacesRouter({ getDb: deps.getDb, requireActiveSession: requireActiveSession(deps.getDb) })); }),
+  routes('safety-rails', (app, deps) => { app.use('/api', createSafetyRouter({ safety: deps.safety, requireActiveSession: requireActiveSession(deps.getDb) })); }),
   routes('group-chats', (app, deps) => { app.use('/api', createGroupChatsRouter({ getDb: deps.getDb, events: deps.turn.accountEvents(), requireActiveSession: requireActiveSession(deps.getDb) })); }),
   routes('threads', (app, deps) => { app.use('/api', createThreadsRouter({ getDb: deps.getDb, events: deps.turn.accountEvents() })); }),
   routes('tasks', (app, deps) => { app.use('/api', createTasksRouter({ getDb: deps.getDb })); }),
@@ -234,7 +236,7 @@ export const apiModules: readonly ApiModule[] = [
   routes('calendars', (app, deps) => { app.use('/api', createCalendarsRouter({ getDb: deps.getDb, projectGoogleAgenda: deps.googleAgenda?.project })); }),
   // 014 invocations (S14-T009): the explicit "ask Bob in a thread" route; run
   // defaults to the real invocation runner.
-  routes('invocations', (app, deps) => { app.use('/api', createInvocationsRouter({ getDb: deps.getDb, agent: deps.agent, events: deps.turn.accountEvents(), appTurnTools: deps.appTurnTools })); }),
+  routes('invocations', (app, deps) => { app.use('/api', createInvocationsRouter({ getDb: deps.getDb, agent: deps.agent, events: deps.turn.accountEvents(), appTurnTools: deps.appTurnTools, ...(deps.safety ? { safety: deps.safety } : {}) })); }),
   routes('notes', (app, deps) => { app.use('/api', createNotesRouter({ getDb: deps.getDb })); }),
   // Ask Bob proposals (#1191): create, read, approve, decline. No step executors are wired yet, so
   // approving a proposal in production records a failed outcome until the actions are connected.
