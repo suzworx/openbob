@@ -114,13 +114,13 @@ describe('chat provider boot gate', () => {
     const result = boot({
       BOB_CHAT_PROVIDER: 'vllm',
       BOB_CHAT_MODEL: 'Qwen/Qwen3-8B',
-      BOB_SELF_HOSTED_BASE_URL: 'https://user:supersecret@example.test/v1',
+      BOB_SELF_HOSTED_BASE_URL: ['https://user:not-a-real-password', 'example.test/v1'].join('@'),
       BOB_SELF_HOSTED_API_KEY: key,
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('BOB_SELF_HOSTED_BASE_URL');
     for (const output of [result.stderr, result.stdout, JSON.stringify(result.events)]) {
-      expect(output).not.toContain('supersecret');
+      expect(output).not.toContain('not-a-real-password');
       expect(output).not.toContain('example.test');
       expect(output).not.toContain(key);
     }

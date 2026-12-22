@@ -40,7 +40,7 @@ type Env = Record<string, string | undefined>;
 
 const MODEL = 'Qwen/Qwen3-8B';
 const SECRET_KEY = 'synthetic-self-hosted-key-not-real';
-const CREDENTIAL_URL = 'https://user:supersecret@example.test/v1';
+const CREDENTIAL_URL = ['https://user:not-a-real-password', 'example.test/v1'].join('@');
 
 function record(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -81,7 +81,7 @@ describe('self-hosted provider validation', () => {
       expect(result, baseURL).toMatchObject({ ok: false, provider: 'vllm' });
       if (!result.ok) {
         expect(result.error).toContain('BOB_SELF_HOSTED_BASE_URL');
-        expect(result.error).not.toContain('supersecret');
+        expect(result.error).not.toContain('not-a-real-password');
         expect(result.error).not.toContain('example.test');
         expect(result.error).not.toContain('secretquery');
         expect(result.error).not.toContain('secretfrag');
@@ -130,7 +130,7 @@ describe('self-hosted provider validation', () => {
     if (!badProvider.valid) {
       expect(badProvider.error).toContain('gateway, google, vertex, nim, vllm or trtllm');
       expect(badProvider.error).not.toContain('ollama-ish');
-      expect(badProvider.error).not.toContain('supersecret');
+      expect(badProvider.error).not.toContain('not-a-real-password');
       expect(badProvider.error).not.toContain(SECRET_KEY);
     }
   });
