@@ -416,6 +416,8 @@ def build_model_card(metrics: dict[str, Any]) -> str:
     dataset = metrics["dataset"]
     tool_base = headline["base"].get("toolCases") or {"n": 0, "passed": 0, "score": 0.0, "ci95": None}
     tool_tuned = headline["tuned"].get("toolCases") or {"n": 0, "passed": 0, "score": 0.0, "ci95": None}
+    notool_base = headline["base"].get("noToolCases") or {"n": 0, "passed": 0, "score": 0.0, "ci95": None}
+    notool_tuned = headline["tuned"].get("noToolCases") or {"n": 0, "passed": 0, "score": 0.0, "ci95": None}
     baseline = headline["base"].get("alwaysNullBaseline") or {"n": 0, "passed": 0, "score": 0.0, "ci95": None}
 
     def ci_text(entry: dict[str, Any]) -> str:
@@ -441,6 +443,7 @@ def build_model_card(metrics: dict[str, Any]) -> str:
         f"| Delta | {headline['delta'] * 100:+.1f} percentage points | | |",
         "",
         f"Outcome: **{headline['outcome']}**." + (" Tuning did not help on the headline held-out set." if headline["delta"] <= 0 else ""),
+        f"Plain reading: the tuned score ({headline['tuned']['score'] * 100:.1f}%) does not clearly beat the always-null baseline ({baseline['score'] * 100:.1f}%): their 95% confidence intervals overlap and the point difference is {(headline['tuned']['score'] - baseline['score']) * 100:+.1f} percentage points.",
         "",
         "### Accuracy on tool-expected cases",
         "",
@@ -450,6 +453,15 @@ def build_model_card(metrics: dict[str, Any]) -> str:
         "| --- | --- | --- | --- |",
         f"| Base | {tool_base['score'] * 100:.1f}% | {ci_text(tool_base)} | {tool_base['passed']} / {tool_base['n']} |",
         f"| + LoRA | {tool_tuned['score'] * 100:.1f}% | {ci_text(tool_tuned)} | {tool_tuned['passed']} / {tool_tuned['n']} |",
+        "",
+        "### Accuracy on no-tool cases",
+        "",
+        f"Set: the {notool_base['n']} hand-written cases where no tool is expected (always-null baseline scores 100% here).",
+        "",
+        "| Model | Score | 95% CI | Passed / n |",
+        "| --- | --- | --- | --- |",
+        f"| Base | {notool_base['score'] * 100:.1f}% | {ci_text(notool_base)} | {notool_base['passed']} / {notool_base['n']} |",
+        f"| + LoRA | {notool_tuned['score'] * 100:.1f}% | {ci_text(notool_tuned)} | {notool_tuned['passed']} / {notool_tuned['n']} |",
         "",
         "### Hand-written held-out scores per category (all 63 cases)",
         "",
@@ -485,6 +497,26 @@ def build_model_card(metrics: dict[str, Any]) -> str:
             f"| {name} | {base_score['score'] * 100:.1f}% ({base_score['passed']}/{base_score['n']}) | "
             f"{tuned_score.get('score', 0.0) * 100:.1f}% ({tuned_score.get('passed', 0)}/{tuned_score.get('n', 0)}) | {base_score['n']} |"
         )
+    lines += [
+        "",
+        "### Paired comparison (same headline cases)",
+        "",
+    ]
+    paired = headline.get("pairedTest")
+    if paired:
+        lines.append(
+            f"McNemar exact two-sided p = {paired.get('p_exact_two_sided', 1.0):.4g}: base-only passes {paired.get('base_only', 0)}, "
+            f"tuned-only passes {paired.get('tuned_only', 0)} ({paired.get('discordant', 0)} discordant pairs)."
+        )
+        for key, label in (("toolCases", "tool-expected"), ("noToolCases", "no-tool")):
+            sub = paired.get(key)
+            if sub:
+                lines.append(
+                    f"{label}: McNemar exact two-sided p = {sub.get('p_exact_two_sided', 1.0):.4g}; base-only {sub.get('base_only', 0)}, "
+                    f"tuned-only {sub.get('tuned_only', 0)} ({sub.get('discordant', 0)} discordant)."
+                )
+    else:
+        lines.append("No paired test recorded for this run.")
     lines += [
         "",
         "The adapter weights are **not committed**. Only this card, the config, code and measured metrics JSON are in the repository; checkpoints and the downloaded base model stay outside the repo.",

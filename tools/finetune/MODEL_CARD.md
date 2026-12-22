@@ -16,6 +16,7 @@ Set: hand-written held-out tools.json fixtures (six offered tools; excludes trai
 | Delta | +25.4 percentage points | | |
 
 Outcome: **improved**.
+Plain reading: the tuned score (50.8%) does not clearly beat the always-null baseline (44.4%): their 95% confidence intervals overlap and the point difference is +6.3 percentage points.
 
 ### Accuracy on tool-expected cases
 
@@ -25,6 +26,15 @@ Set: the 35 hand-written cases where a tool is expected (always-null baseline sc
 | --- | --- | --- | --- |
 | Base | 45.7% | [30.5%, 61.8%] | 16 / 35 |
 | + LoRA | 68.6% | [52.0%, 81.5%] | 24 / 35 |
+
+### Accuracy on no-tool cases
+
+Set: the 28 hand-written cases where no tool is expected (always-null baseline scores 100% here).
+
+| Model | Score | 95% CI | Passed / n |
+| --- | --- | --- | --- |
+| Base | 0.0% | [0.0%, 12.1%] | 0 / 28 |
+| + LoRA | 28.6% | [15.2%, 47.1%] | 8 / 28 |
 
 ### Hand-written held-out scores per category (all 63 cases)
 
@@ -53,6 +63,12 @@ Set: template-disjoint synthetic held-out (whole unseen scenario templates) (n=1
 | heldout_reminder_every_hours | 0.0% (0/28) | 0.0% (0/28) | 28 |
 | heldout_task_list | 100.0% (28/28) | 100.0% (28/28) | 28 |
 | heldout_timer_seconds | 100.0% (28/28) | 28.6% (8/28) | 28 |
+
+### Paired comparison (same headline cases)
+
+McNemar exact two-sided p = 0.000145: base-only passes 1, tuned-only passes 17 (18 discordant pairs).
+tool-expected: McNemar exact two-sided p = 0.02148; base-only 1, tuned-only 9 (10 discordant).
+no-tool: McNemar exact two-sided p = 0.007812; base-only 0, tuned-only 8 (8 discordant).
 
 The adapter weights are **not committed**. Only this card, the config, code and measured metrics JSON are in the repository; checkpoints and the downloaded base model stay outside the repo.
 

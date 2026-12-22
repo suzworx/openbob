@@ -257,7 +257,26 @@
       }
     },
     "delta": 0.2539,
-    "outcome": "improved"
+    "outcome": "improved",
+    "pairedTest": {
+      "method": "McNemar exact two-sided",
+      "base_only": 1,
+      "tuned_only": 17,
+      "discordant": 18,
+      "p_exact_two_sided": 0.00014495849609375,
+      "toolCases": {
+        "base_only": 1,
+        "tuned_only": 9,
+        "discordant": 10,
+        "p_exact_two_sided": 0.021484375
+      },
+      "noToolCases": {
+        "base_only": 0,
+        "tuned_only": 8,
+        "discordant": 8,
+        "p_exact_two_sided": 0.0078125
+      }
+    }
   },
   "templateHeldout": {
     "set": "template-disjoint synthetic held-out (whole unseen scenario templates)",
