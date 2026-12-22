@@ -27,6 +27,7 @@ import { GameSettingsResponseSchema, GameSettingsSavedResponseSchema } from './v
 import { InvocationResponseSchema } from './conversations/invocations-http.ts';
 import { SCHEMAS as operatorMetricSchemas } from './platform/observability/operator-metrics-schemas.ts';
 import { BobAppConversationResponseSchema, BobAppExportSchema, BobAppResponseSchema, BobAppsResponseSchema } from './bob-apps/api-schemas.ts';
+import { SpaceSafetyRailsViewSchema } from './safety/schemas.ts';
 
 const stopped = z.object({ stopped: z.boolean() });
 const invocationId = z.object({ invocation_id: z.string().uuid() });
@@ -173,6 +174,8 @@ export const webApiResponseDocOverrides: ApiOverrides = {
   'PUT /api/spaces/:id/owner': { responseSchema: space },
   'GET /api/spaces/:id/invitations': { responseSchema: z.object({ invitations: z.array(invitation) }) },
   'POST /api/spaces/:id/invitations': { responseStatus: 201, responseSchema: z.object({ invitation, token: z.string(), email_sent: z.boolean(), account_created: z.boolean() }) },
+  'GET /api/spaces/:id/safety-rails': { responseSchema: SpaceSafetyRailsViewSchema },
+  'PUT /api/spaces/:id/safety-rails': { responseSchema: SpaceSafetyRailsViewSchema },
   'DELETE /api/invitations/:id': { responseStatus: 204 },
   'GET /api/invitations/:token': { responseSchema: z.object({ preview: invitationPreview }) },
   'POST /api/invitations/:token/accept': {

@@ -39,6 +39,23 @@ function output() {
   return { value, port };
 }
 
+/** The assistant text from a v7 UI message stream: text-delta frames joined, not the SSE JSON. */
+function streamText(chunks: readonly string[]): string {
+  let text = '';
+  for (const line of chunks.join('').split('\n')) {
+    if (!line.startsWith('data:')) continue;
+    const data = line.slice(5).trim();
+    if (data === '' || data === '[DONE]') continue;
+    try {
+      const part = JSON.parse(data) as { type?: string; delta?: unknown };
+      if (part.type === 'text-delta' && typeof part.delta === 'string') text += part.delta;
+    } catch {
+      // A non-JSON keep-alive frame is not text.
+    }
+  }
+  return text;
+}
+
 function agentPort(reply: string): AgentPort {
   const harness = createAgentHarness([words(reply)]);
   const agent = harness.agent as unknown as AgentImpl;
@@ -89,7 +106,7 @@ async function runWeb(
     out.port,
     { boundHistoryAttachments: (messages) => messages, createFirstTextDetector: () => () => true },
   );
-  return { ...out.value, text: out.value.chunks.join('') };
+  return { ...out.value, text: streamText(out.value.chunks) };
 }
 
 async function conversationText(owner: TestAccount, conversationId: string): Promise<string> {
