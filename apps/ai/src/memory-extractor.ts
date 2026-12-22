@@ -8,7 +8,8 @@
 import { MEMORY_CONTENT_STYLE } from './memory-style.ts';
 import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
-import { chatModel, gateway } from './agents.ts';
+import { chatModel } from './agents.ts';
+import { chatModelFor } from './chat-model.ts';
 import { isSecretLike } from './memory-safety.ts';
 import { agentTelemetry, traceSpan } from './telemetry.ts';
 
@@ -218,7 +219,7 @@ export function buildPrompt({ userText, assistantText, existing, now, priorTurns
 /** Default extraction model: BOB_MEMORY_EXTRACT_MODEL overrides the chat model.
  *  The memory judge (memory-judge.ts) uses the same model. */
 export function resolveExtractModel(): LanguageModel {
-  return BOB_MEMORY_EXTRACT_MODEL !== '' ? gateway(BOB_MEMORY_EXTRACT_MODEL) : chatModel;
+  return BOB_MEMORY_EXTRACT_MODEL !== '' ? chatModelFor(BOB_MEMORY_EXTRACT_MODEL) : chatModel;
 }
 
 /** Maps top-level `null` fields to `undefined` so the existing `memoryOpSchema`

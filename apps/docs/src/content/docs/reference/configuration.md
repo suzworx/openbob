@@ -68,6 +68,11 @@ Edge function secrets are listed in `.env.supabase.example`, and the firmware si
 | `BOB_STT_HEDGE_MS` | `2500` |  | if BOB_STT_MODEL has not answered after BOB_STT_HEDGE_MS, the same audio also goes to BOB_STT_BACKUP_MODEL and the first success wins; the other request is aborted. 0 turns the backup off; a backup equal to the STT model never fires. |
 | `BOB_STT_BACKUP_MODEL` | `openai/gpt-4o-mini-transcribe` |  |  |
 | `BOB_EVAL_JUDGE_MODEL` *(commented)* |  |  | empty follows BOB_CHAT_MODEL (code default). |
+| `BOB_CHAT_PROVIDER` *(commented)* |  |  | Chat model provider: unset or gateway (default) keeps the AI Gateway; ollama sends chat, eval-judge and memory-extraction calls to a local Ollama server. |
+| `BOB_OLLAMA_BASE_URL` *(commented)* |  |  |  |
+| `BOB_OLLAMA_NUM_CTX` *(commented)* | `16384` |  |  |
+| `BOB_OLLAMA_MAX_TOKENS` *(commented)* | `512` |  |  |
+| `BOB_EVAL_SPEND_CAP_USD` *(commented)* | `0` |  | Eval scorecard spend cap in USD. A Gateway model needs a positive cap; local Ollama calls cost 0. Unset: no cap (today's behaviour). |
 | `BOB_EVAL_BACKEND` *(commented)* |  |  | Evals (`npm run eval:*`). The suites in apps/ai/evals call the real agent through the AI Gateway, so they need AI_GATEWAY_API_KEY. By default eval runs stay in-process and upload nothing. BOB_EVAL_BACKEND=braintrust (with BRAINTRUST_API_KEY) uploads every suite's synthetic fixtures, replies, expected values, metadata and non-null scores to a Braintrust experiment named after the suite in the "openbob" project through the official SDK. Unknown values fail; a missing key fails before any task runs. |
 
 ## Memory

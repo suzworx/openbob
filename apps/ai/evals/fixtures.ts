@@ -243,10 +243,11 @@ export function loadFixtures<C>(name: string, schema: z.ZodType<C>): C[] {
  * Scoring stub output would fabricate a score, so the suites refuse to run.
  */
 export function assertEvalPreconditions(): void {
-  if ((process.env.AI_GATEWAY_API_KEY ?? '') === '') {
+  const localProvider = (process.env.BOB_CHAT_PROVIDER ?? '').trim().toLowerCase() === 'ollama';
+  if (!localProvider && (process.env.AI_GATEWAY_API_KEY ?? '') === '') {
     throw new Error(
-      'Eval suites need AI_GATEWAY_API_KEY to call the real agent. Refusing to run: ' +
-        'without the key the BOB_SYSTEM_TEST stub would be scored instead of a real reply.',
+      'Eval suites need AI_GATEWAY_API_KEY to call the real agent (or BOB_CHAT_PROVIDER=ollama for a local model). ' +
+        'Refusing to run: without a real model the BOB_SYSTEM_TEST stub would be scored instead of a real reply.',
     );
   }
   if (process.env.BOB_SYSTEM_TEST === '1') {

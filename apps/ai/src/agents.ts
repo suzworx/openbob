@@ -6,7 +6,9 @@ import { createHash } from 'node:crypto';
 import { ToolLoopAgent, stepCountIs } from 'ai';
 import type { GenerateTextOnFinishCallback, LanguageModel, PrepareStepFunction, StopCondition, Tool, ToolSet } from 'ai';
 import { BOB_CHAT_MODEL } from './config.ts';
-import { chatModel, chatProviderStatus } from './provider.ts';
+import { chatProviderStatus } from './provider.ts';
+import { chatModelFor } from './chat-model.ts';
+import { evalNow } from './eval-clock.ts';
 import { debugLog } from './debug.ts';
 import { cacheProviderOptions, cacheableInstructions, markHistoryBreakpoint, withThinkingBudget } from './prompt-cache.ts';
 import { BOB_AGENT_INSTRUCTIONS, offeredToolLines, turnContextText, withTurnContext, type CoreTaskContext, type ReplyStyle } from './prompts.ts';
@@ -16,7 +18,7 @@ import { toolResultObserver } from './tool-observability.ts';
 import { withSpecialists } from './specialists.ts';
 
 export { gateway, warmGateway } from './gateway.ts';
-export { chatModel };
+export const chatModel = chatModelFor(BOB_CHAT_MODEL);
 
 /** Registers Braintrust telemetry before the agent is constructed. */
 initTelemetry();
@@ -33,7 +35,7 @@ function prepareTurnContextCall<T extends { messages?: unknown; prompt?: unknown
   taskContext?: CoreTaskContext,
   toolLines: readonly string[] = [],
 ): T {
-  const context = [turnContextText(memoryContext, new Date(), timeZone, replyStyle, taskContext), ...toolLines].join('\n\n');
+  const context = [turnContextText(memoryContext, evalNow(), timeZone, replyStyle, taskContext), ...toolLines].join('\n\n');
   // `allowSystemInMessages` admits the one context message; a system message
   // from the caller is still refused, as the SDK refuses it by default.
   if (Array.isArray(settings.messages)) {
@@ -189,7 +191,7 @@ export function createBobAgent(opts: CreateBobAgentOptions = {}): ToolLoopAgent 
   const taskContext = profile.taskContext && opts.contextToolNames?.some((name) => permitted[name] !== undefined) ? opts.taskContext : undefined;
   const tools = profile.delegates === 'none'
     ? permitted
-    : withSpecialists(permitted, model, turnContextText(undefined, new Date(), timeZone, replyStyle), taskContext,
+    : withSpecialists(permitted, model, turnContextText(undefined, evalNow(), timeZone, replyStyle), taskContext,
       profile.delegates === 'all' ? undefined : profile.delegates);
   // The lines name only the tools offered when the call starts (a hidden one is not offered yet).
   const toolLines = (): string[] => {

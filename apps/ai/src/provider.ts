@@ -1,7 +1,8 @@
 /**
  * Chat-model provider seam. The AI Gateway is the default and stays the only
- * provider for speech, embeddings, judges and picture vetting
- * (`GATEWAY_ONLY_ROLES`); the chat model can instead go directly to the Gemini
+ * provider for speech, embeddings and picture vetting
+ * (`GATEWAY_ONLY_ROLES`); the eval judge follows the chat provider only for a
+ * local Ollama run (see eval-judge.ts). The chat model can instead go directly to the Gemini
  * API (API key) or Vertex AI (Application Default Credentials, project,
  * location). Validation refuses partial or mixed settings so boot fails with a
  * clear message instead of calling a different provider silently.
@@ -12,10 +13,11 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import type { LanguageModel } from 'ai';
 import { readFileSync, statSync } from 'node:fs';
 import { gateway } from './gateway.ts';
+import { createOllamaModel } from './ollama-model.ts';
 
 type V4LanguageModel = Extract<LanguageModel, { specificationVersion: 'v4' }>;
 
-const CHAT_PROVIDERS = ['gateway', 'google', 'vertex', 'nim', 'vllm', 'trtllm'] as const;
+const CHAT_PROVIDERS = ['gateway', 'google', 'vertex', 'nim', 'vllm', 'trtllm', 'ollama'] as const;
 type ChatProviderId = (typeof CHAT_PROVIDERS)[number];
 const SELF_HOSTED_IDS = ['nim', 'vllm', 'trtllm'] as const;
 type SelfHostedPresetId = (typeof SELF_HOSTED_IDS)[number];
@@ -87,6 +89,10 @@ export interface ChatProviderSetup {
   project?: string;
   location?: string;
   baseURL?: string;
+  /** Ollama only: context window passed to the server. */
+  ollamaNumCtx?: number;
+  /** Ollama only: default output-token cap when the caller sets none. */
+  ollamaMaxOutputTokens?: number;
 }
 
 export type ChatProviderValidation =
@@ -217,6 +223,44 @@ function validateSelfHosted(env: Env, provider: SelfHostedPresetId): ChatProvide
   };
 }
 
+function positiveInt(raw: string | undefined, fallback: number): number {
+  const value = Number.parseInt(raw ?? '', 10);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+const OLLAMA_BASE_URL_ERROR = 'BOB_OLLAMA_BASE_URL must be an http(s) URL such as http://127.0.0.1:11434 (no credentials, query or fragment)';
+
+function validateOllama(env: Env): ChatProviderValidation {
+  const modelId = nonEmpty(env.BOB_CHAT_MODEL);
+  if (modelId === undefined) {
+    return { ok: false, provider: 'ollama', error: 'BOB_CHAT_PROVIDER=ollama requires BOB_CHAT_MODEL to be set to the local model id (for example qwen3:8b)' };
+  }
+  const rawBase = nonEmpty(env.BOB_OLLAMA_BASE_URL) ?? 'http://127.0.0.1:11434';
+  let url: URL;
+  try {
+    url = new URL(rawBase);
+  } catch {
+    return { ok: false, provider: 'ollama', error: OLLAMA_BASE_URL_ERROR };
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return { ok: false, provider: 'ollama', error: OLLAMA_BASE_URL_ERROR };
+  if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '' || url.hostname === '') {
+    return { ok: false, provider: 'ollama', error: OLLAMA_BASE_URL_ERROR };
+  }
+  const baseURL = `${url.origin}${url.pathname.replace(/\/+$/u, '')}`;
+  return {
+    ok: true,
+    provider: 'ollama',
+    modelId,
+    setup: {
+      provider: 'ollama',
+      modelId,
+      baseURL,
+      ollamaNumCtx: positiveInt(env.BOB_OLLAMA_NUM_CTX, 16_384),
+      ollamaMaxOutputTokens: positiveInt(env.BOB_OLLAMA_MAX_TOKENS, 512),
+    },
+  };
+}
+
 /** Validates the provider environment; messages name variables only, never their values. */
 export function validateChatProvider(env: Env = process.env): ChatProviderValidation {
   const raw = env.BOB_CHAT_PROVIDER;
@@ -225,7 +269,8 @@ export function validateChatProvider(env: Env = process.env): ChatProviderValida
   if (provider === 'google') return validateGoogle(env);
   if (provider === 'vertex') return validateVertex(env);
   if (provider === 'nim' || provider === 'vllm' || provider === 'trtllm') return validateSelfHosted(env, provider);
-  return { ok: false, provider: 'invalid', error: 'BOB_CHAT_PROVIDER must be one of gateway, google, vertex, nim, vllm or trtllm' };
+  if (provider === 'ollama') return validateOllama(env);
+  return { ok: false, provider: 'invalid', error: 'BOB_CHAT_PROVIDER must be one of gateway, google, vertex, nim, vllm, trtllm or ollama' };
 }
 
 /** What boot journals and checks: the resolved provider and model, or the refusal error. Never secret values. */
@@ -252,6 +297,15 @@ export function createChatModel(setup: ChatProviderSetup, deps: ChatModelDeps = 
       ...fetchOverride,
     });
     return provider(setup.modelId);
+  }
+  if (setup.provider === 'ollama') {
+    return createOllamaModel({
+      modelId: setup.modelId,
+      baseUrl: setup.baseURL ?? 'http://127.0.0.1:11434',
+      ...(setup.ollamaNumCtx === undefined ? {} : { numCtx: setup.ollamaNumCtx }),
+      ...(setup.ollamaMaxOutputTokens === undefined ? {} : { maxOutputTokens: setup.ollamaMaxOutputTokens }),
+      ...fetchOverride,
+    });
   }
   if (isSelfHosted(setup.provider)) {
     const preset = SELF_HOSTED_PRESETS[setup.provider];
