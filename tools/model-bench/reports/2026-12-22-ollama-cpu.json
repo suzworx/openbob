@@ -1,0 +1,771 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-22T16:46:56.491Z",
+  "dryRun": false,
+  "hardware": {
+    "cpu": "AMD Ryzen 7 8745HS w/ Radeon 780M Graphics",
+    "logical_processors": 16,
+    "memory_gib": 27.8,
+    "platform": "win32",
+    "release": "10.0.26300",
+    "arch": "x64",
+    "node": "v24.13.1",
+    "inference_note": "CPU-only Ollama 0.40.17 server (OLLAMA_VULKAN=0, OLLAMA_LLM_LIBRARY=cpu); 8 physical cores / 16 logical threads; no GPU used"
+  },
+  "sources": {
+    "voiceReplySha256": "eb670f39ea2df9ab",
+    "toolsSha256": "80d073a886d9d6a7"
+  },
+  "config": {
+    "models": [
+      "ollama:qwen3:8b",
+      "ollama:gemma3:4b"
+    ],
+    "repeats": 2,
+    "suite": "all",
+    "promptSamples": 6,
+    "toolSamples": 6,
+    "spendCapUsd": 0,
+    "maxOutputTokens": 160,
+    "seed": 42,
+    "temperature": 0,
+    "numCtx": 4096
+  },
+  "selection": {
+    "promptIndices": [
+      0,
+      4,
+      7,
+      11,
+      14,
+      18
+    ],
+    "toolIndices": [
+      2,
+      3,
+      111,
+      112,
+      138,
+      193
+    ],
+    "toolMenu": [
+      "set_timer",
+      "create_reminder",
+      "list_reminders",
+      "remember",
+      "list_tasks",
+      "create_task"
+    ],
+    "promptCount": 19,
+    "toolCount": 209
+  },
+  "modelReports": [
+    {
+      "model": "ollama:qwen3:8b",
+      "kind": "ollama",
+      "id": "qwen3:8b",
+      "plannedCalls": 24,
+      "completedCalls": 24,
+      "cost": {
+        "totalUsd": 0,
+        "currency": "USD",
+        "basis": "local Ollama inference, no provider billing"
+      },
+      "metrics": {
+        "ttft_ms": {
+          "unit": "ms",
+          "n": 24,
+          "mean": 2994.583,
+          "sd": 6286.982,
+          "ci95Low": 339.384,
+          "ci95High": 5649.782,
+          "min": 386,
+          "max": 22101
+        },
+        "inter_chunk_p50_ms": {
+          "unit": "ms",
+          "n": 24,
+          "mean": 116.833,
+          "sd": 13.36,
+          "ci95Low": 111.191,
+          "ci95High": 122.476,
+          "min": 104,
+          "max": 160
+        },
+        "inter_chunk_p95_ms": {
+          "unit": "ms",
+          "n": 24,
+          "mean": 137.75,
+          "sd": 27.168,
+          "ci95Low": 126.276,
+          "ci95High": 149.224,
+          "min": 110,
+          "max": 221
+        },
+        "output_tokens_per_second": {
+          "unit": "tokens/s",
+          "n": 24,
+          "mean": 6.04,
+          "sd": 2.273,
+          "ci95Low": 5.08,
+          "ci95High": 7,
+          "min": 1.1,
+          "max": 8.65
+        },
+        "output_tokens": {
+          "unit": "tokens",
+          "n": 24,
+          "mean": 24.667,
+          "sd": 14.604,
+          "ci95Low": 18.499,
+          "ci95High": 30.834,
+          "min": 3,
+          "max": 57
+        },
+        "input_tokens": {
+          "unit": "tokens",
+          "n": 24,
+          "mean": 1329.667,
+          "sd": 573.415,
+          "ci95Low": 1087.495,
+          "ci95High": 1571.839,
+          "min": 765,
+          "max": 1896
+        },
+        "wall_ms": {
+          "unit": "ms",
+          "n": 24,
+          "mean": 5829.083,
+          "sd": 6875.424,
+          "ci95Low": 2925.366,
+          "ci95High": 8732.801,
+          "min": 711,
+          "max": 26447
+        },
+        "cost_usd": {
+          "unit": "USD",
+          "n": 24,
+          "mean": 0,
+          "sd": 0,
+          "ci95Low": 0,
+          "ci95High": 0,
+          "min": 0,
+          "max": 0
+        }
+      },
+      "suites": {
+        "prompts": {
+          "calls": 12,
+          "metrics": {
+            "ttft_ms": {
+              "unit": "ms",
+              "n": 12,
+              "mean": 1729.167,
+              "sd": 3160.253,
+              "ci95Low": -278.776,
+              "ci95High": 3737.109,
+              "min": 386,
+              "max": 10847
+            },
+            "inter_chunk_p50_ms": {
+              "unit": "ms",
+              "n": 12,
+              "mean": 108.417,
+              "sd": 6.735,
+              "ci95Low": 104.138,
+              "ci95High": 112.696,
+              "min": 104,
+              "max": 126
+            },
+            "inter_chunk_p95_ms": {
+              "unit": "ms",
+              "n": 12,
+              "mean": 123.167,
+              "sd": 11.272,
+              "ci95Low": 116.005,
+              "ci95High": 130.329,
+              "min": 110,
+              "max": 147
+            },
+            "output_tokens_per_second": {
+              "unit": "tokens/s",
+              "n": 12,
+              "mean": 6.4,
+              "sd": 2.329,
+              "ci95Low": 4.92,
+              "ci95High": 7.88,
+              "min": 1.93,
+              "max": 8.65
+            },
+            "output_tokens": {
+              "unit": "tokens",
+              "n": 12,
+              "mean": 21.333,
+              "sd": 12.265,
+              "ci95Low": 13.541,
+              "ci95High": 29.126,
+              "min": 3,
+              "max": 36
+            },
+            "input_tokens": {
+              "unit": "tokens",
+              "n": 12,
+              "mean": 768.333,
+              "sd": 2.995,
+              "ci95Low": 766.43,
+              "ci95High": 770.236,
+              "min": 765,
+              "max": 772
+            },
+            "wall_ms": {
+              "unit": "ms",
+              "n": 12,
+              "mean": 3946.583,
+              "sd": 3613.229,
+              "ci95Low": 1650.832,
+              "ci95High": 6242.335,
+              "min": 711,
+              "max": 13492
+            },
+            "cost_usd": {
+              "unit": "USD",
+              "n": 12,
+              "mean": 0,
+              "sd": 0,
+              "ci95Low": 0,
+              "ci95High": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "scores": {
+            "endsAtSentence": {
+              "n": 10,
+              "mean": 1,
+              "ci95Low": 0.7225,
+              "ci95High": 1,
+              "method": "wilson"
+            },
+            "isEnglish": {
+              "n": 10,
+              "mean": 0.8,
+              "ci95Low": 0.4902,
+              "ci95High": 0.9433,
+              "method": "wilson"
+            },
+            "lengthCap700": {
+              "n": 12,
+              "mean": 1,
+              "ci95Low": 0.7575,
+              "ci95High": 1,
+              "method": "wilson"
+            },
+            "namesRealAbilities": {
+              "n": 2,
+              "mean": 1,
+              "ci95Low": 0.3424,
+              "ci95High": 1,
+              "method": "wilson"
+            },
+            "noIdentityLeak": {
+              "n": 12,
+              "mean": 1,
+              "ci95Low": 0.7575,
+              "ci95High": 1,
+              "method": "wilson"
+            },
+            "noMarkdown": {
+              "n": 12,
+              "mean": 1,
+              "ci95Low": 0.7575,
+              "ci95High": 1,
+              "method": "wilson"
+            },
+            "stopIsShort": {
+              "n": 2,
+              "mean": 1,
+              "ci95Low": 0.3424,
+              "ci95High": 1,
+              "method": "wilson"
+            }
+          }
+        },
+        "tools": {
+          "calls": 12,
+          "metrics": {
+            "ttft_ms": {
+              "unit": "ms",
+              "n": 12,
+              "mean": 4260,
+              "sd": 8316.53,
+              "ci95Low": -1024.107,
+              "ci95High": 9544.107,
+              "min": 505,
+              "max": 22101
+            },
+            "inter_chunk_p50_ms": {
+              "unit": "ms",
+              "n": 12,
+              "mean": 125.25,
+              "sd": 13.164,
+              "ci95Low": 116.886,
+              "ci95High": 133.614,
+              "min": 114,
+              "max": 160
+            },
+            "inter_chunk_p95_ms": {
+              "unit": "ms",
+              "n": 12,
+              "mean": 152.333,
+              "sd": 30.858,
+              "ci95Low": 132.727,
+              "ci95High": 171.94,
+              "min": 119,
+              "max": 221
+            },
+            "output_tokens_per_second": {
+              "unit": "tokens/s",
+              "n": 12,
+              "mean": 5.68,
+              "sd": 2.257,
+              "ci95Low": 4.246,
+              "ci95High": 7.114,
+              "min": 1.1,
+              "max": 7.65
+            },
+            "output_tokens": {
+              "unit": "tokens",
+              "n": 12,
+              "mean": 28,
+              "sd": 16.47,
+              "ci95Low": 17.535,
+              "ci95High": 38.465,
+              "min": 10,
+              "max": 57
+            },
+            "input_tokens": {
+              "unit": "tokens",
+              "n": 12,
+              "mean": 1891,
+              "sd": 3.303,
+              "ci95Low": 1888.901,
+              "ci95High": 1893.099,
+              "min": 1886,
+              "max": 1896
+            },
+            "wall_ms": {
+              "unit": "ms",
+              "n": 12,
+              "mean": 7711.583,
+              "sd": 8834.758,
+              "ci95Low": 2098.208,
+              "ci95High": 13324.958,
+              "min": 1566,
+              "max": 26447
+            },
+            "cost_usd": {
+              "unit": "USD",
+              "n": 12,
+              "mean": 0,
+              "sd": 0,
+              "ci95Low": 0,
+              "ci95High": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "scores": {
+            "firstToolMatch": {
+              "n": 12,
+              "mean": 1,
+              "ci95Low": 0.7575,
+              "ci95High": 1,
+              "method": "wilson"
+            },
+            "noToolFalseCall": {
+              "n": 4,
+              "mean": 1,
+              "ci95Low": 0.5101,
+              "ci95High": 1,
+              "method": "wilson"
+            },
+            "overCall": {
+              "n": 12,
+              "mean": 1,
+              "ci95Low": 0.7575,
+              "ci95High": 1,
+              "method": "wilson"
+            },
+            "toolArgsMatch": {
+              "n": 2,
+              "mean": 1,
+              "ci95Low": 0.3424,
+              "ci95High": 1,
+              "method": "wilson"
+            }
+          }
+        }
+      }
+    },
+    {
+      "model": "ollama:gemma3:4b",
+      "kind": "ollama",
+      "id": "gemma3:4b",
+      "plannedCalls": 24,
+      "completedCalls": 24,
+      "cost": {
+        "totalUsd": 0,
+        "currency": "USD",
+        "basis": "local Ollama inference, no provider billing"
+      },
+      "metrics": {
+        "ttft_ms": {
+          "unit": "ms",
+          "n": 24,
+          "mean": 2901.292,
+          "sd": 3177.355,
+          "ci95Low": 1559.39,
+          "ci95High": 4243.193,
+          "min": 221,
+          "max": 12137
+        },
+        "inter_chunk_p50_ms": {
+          "unit": "ms",
+          "n": 24,
+          "mean": 61.5,
+          "sd": 10.017,
+          "ci95Low": 57.269,
+          "ci95High": 65.731,
+          "min": 53,
+          "max": 98
+        },
+        "inter_chunk_p95_ms": {
+          "unit": "ms",
+          "n": 24,
+          "mean": 74,
+          "sd": 17.356,
+          "ci95Low": 66.67,
+          "ci95High": 81.33,
+          "min": 55,
+          "max": 109
+        },
+        "output_tokens_per_second": {
+          "unit": "tokens/s",
+          "n": 24,
+          "mean": 9.389,
+          "sd": 4.277,
+          "ci95Low": 7.583,
+          "ci95High": 11.195,
+          "min": 2.48,
+          "max": 15.92
+        },
+        "output_tokens": {
+          "unit": "tokens",
+          "n": 24,
+          "mean": 50.083,
+          "sd": 25.861,
+          "ci95Low": 39.162,
+          "ci95High": 61.005,
+          "min": 7,
+          "max": 87
+        },
+        "input_tokens": {
+          "unit": "tokens",
+          "n": 24,
+          "mean": 1372.333,
+          "sd": 595.376,
+          "ci95Low": 1120.886,
+          "ci95High": 1623.78,
+          "min": 786,
+          "max": 1960
+        },
+        "wall_ms": {
+          "unit": "ms",
+          "n": 24,
+          "mean": 5973.667,
+          "sd": 3787.489,
+          "ci95Low": 4374.086,
+          "ci95High": 7573.248,
+          "min": 625,
+          "max": 17653
+        },
+        "cost_usd": {
+          "unit": "USD",
+          "n": 24,
+          "mean": 0,
+          "sd": 0,
+          "ci95Low": 0,
+          "ci95High": 0,
+          "min": 0,
+          "max": 0
+        }
+      },
+      "suites": {
+        "prompts": {
+          "calls": 12,
+          "metrics": {
+            "ttft_ms": {
+              "unit": "ms",
+              "n": 12,
+              "mean": 3550.833,
+              "sd": 446.65,
+              "ci95Low": 3267.044,
+              "ci95High": 3834.623,
+              "min": 3242,
+              "max": 4882
+            },
+            "inter_chunk_p50_ms": {
+              "unit": "ms",
+              "n": 12,
+              "mean": 57.333,
+              "sd": 5.678,
+              "ci95Low": 53.726,
+              "ci95High": 60.941,
+              "min": 53,
+              "max": 74
+            },
+            "inter_chunk_p95_ms": {
+              "unit": "ms",
+              "n": 12,
+              "mean": 63.917,
+              "sd": 9.491,
+              "ci95Low": 57.886,
+              "ci95High": 69.947,
+              "min": 55,
+              "max": 90
+            },
+            "output_tokens_per_second": {
+              "unit": "tokens/s",
+              "n": 12,
+              "mean": 6.982,
+              "sd": 2.606,
+              "ci95Low": 5.326,
+              "ci95High": 8.638,
+              "min": 2.48,
+              "max": 10.29
+            },
+            "output_tokens": {
+              "unit": "tokens",
+              "n": 12,
+              "mean": 45,
+              "sd": 24.98,
+              "ci95Low": 29.128,
+              "ci95High": 60.872,
+              "min": 14,
+              "max": 80
+            },
+            "input_tokens": {
+              "unit": "tokens",
+              "n": 12,
+              "mean": 789.5,
+              "sd": 2.812,
+              "ci95Low": 787.713,
+              "ci95High": 791.287,
+              "min": 786,
+              "max": 793
+            },
+            "wall_ms": {
+              "unit": "ms",
+              "n": 12,
+              "mean": 6078.833,
+              "sd": 1286.519,
+              "ci95Low": 5261.413,
+              "ci95High": 6896.254,
+              "min": 4395,
+              "max": 8128
+            },
+            "cost_usd": {
+              "unit": "USD",
+              "n": 12,
+              "mean": 0,
+              "sd": 0,
+              "ci95Low": 0,
+              "ci95High": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "scores": {
+            "endsAtSentence": {
+              "n": 10,
+              "mean": 1,
+              "ci95Low": 0.7225,
+              "ci95High": 1,
+              "method": "wilson"
+            },
+            "isEnglish": {
+              "n": 10,
+              "mean": 1,
+              "ci95Low": 0.7225,
+              "ci95High": 1,
+              "method": "wilson"
+            },
+            "lengthCap700": {
+              "n": 12,
+              "mean": 1,
+              "ci95Low": 0.7575,
+              "ci95High": 1,
+              "method": "wilson"
+            },
+            "namesRealAbilities": {
+              "n": 2,
+              "mean": 0,
+              "ci95Low": 0,
+              "ci95High": 0.6576,
+              "method": "wilson"
+            },
+            "noIdentityLeak": {
+              "n": 12,
+              "mean": 1,
+              "ci95Low": 0.7575,
+              "ci95High": 1,
+              "method": "wilson"
+            },
+            "noMarkdown": {
+              "n": 12,
+              "mean": 1,
+              "ci95Low": 0.7575,
+              "ci95High": 1,
+              "method": "wilson"
+            },
+            "stopIsShort": {
+              "n": 2,
+              "mean": 0,
+              "ci95Low": 0,
+              "ci95High": 0.6576,
+              "method": "wilson"
+            }
+          }
+        },
+        "tools": {
+          "calls": 12,
+          "metrics": {
+            "ttft_ms": {
+              "unit": "ms",
+              "n": 12,
+              "mean": 2251.75,
+              "sd": 4470.899,
+              "ci95Low": -588.943,
+              "ci95High": 5092.443,
+              "min": 221,
+              "max": 12137
+            },
+            "inter_chunk_p50_ms": {
+              "unit": "ms",
+              "n": 12,
+              "mean": 65.667,
+              "sd": 11.819,
+              "ci95Low": 58.157,
+              "ci95High": 73.176,
+              "min": 56,
+              "max": 98
+            },
+            "inter_chunk_p95_ms": {
+              "unit": "ms",
+              "n": 12,
+              "mean": 84.083,
+              "sd": 17.83,
+              "ci95Low": 72.755,
+              "ci95High": 95.412,
+              "min": 60,
+              "max": 109
+            },
+            "output_tokens_per_second": {
+              "unit": "tokens/s",
+              "n": 12,
+              "mean": 11.796,
+              "sd": 4.337,
+              "ci95Low": 9.04,
+              "ci95High": 14.551,
+              "min": 3.91,
+              "max": 15.92
+            },
+            "output_tokens": {
+              "unit": "tokens",
+              "n": 12,
+              "mean": 55.167,
+              "sd": 26.795,
+              "ci95Low": 38.142,
+              "ci95High": 72.191,
+              "min": 7,
+              "max": 87
+            },
+            "input_tokens": {
+              "unit": "tokens",
+              "n": 12,
+              "mean": 1955.167,
+              "sd": 3.215,
+              "ci95Low": 1953.124,
+              "ci95High": 1957.209,
+              "min": 1950,
+              "max": 1960
+            },
+            "wall_ms": {
+              "unit": "ms",
+              "n": 12,
+              "mean": 5868.5,
+              "sd": 5321.182,
+              "ci95Low": 2487.559,
+              "ci95High": 9249.441,
+              "min": 625,
+              "max": 17653
+            },
+            "cost_usd": {
+              "unit": "USD",
+              "n": 12,
+              "mean": 0,
+              "sd": 0,
+              "ci95Low": 0,
+              "ci95High": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "scores": {
+            "firstToolMatch": {
+              "n": 12,
+              "mean": 1,
+              "ci95Low": 0.7575,
+              "ci95High": 1,
+              "method": "wilson"
+            },
+            "noToolFalseCall": {
+              "n": 4,
+              "mean": 1,
+              "ci95Low": 0.5101,
+              "ci95High": 1,
+              "method": "wilson"
+            },
+            "overCall": {
+              "n": 12,
+              "mean": 1,
+              "ci95Low": 0.7575,
+              "ci95High": 1,
+              "method": "wilson"
+            },
+            "toolArgsMatch": {
+              "n": 2,
+              "mean": 1,
+              "ci95Low": 0.3424,
+              "ci95High": 1,
+              "method": "wilson"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "spend": {
+    "capUsd": 0,
+    "spentUsd": 0,
+    "stoppedByCap": false
+  },
+  "limitations": [
+    "Times are wall-clock on the server host from request start; TTFT includes prompt processing.",
+    "Output tokens are provider-reported; tokens per second divides those by the whole call wall time (includes TTFT).",
+    "Inter-chunk gaps are nearest-rank p50/p95 between streamed text events; gateways may batch tokens into chunks.",
+    "Confidence intervals treat scored calls as independent observations; repeated calls on one fixture are not independent.",
+    "Tool tasks use one JSON tool-call protocol in the prompt for every model (Ollama gemma3:4b has no native tool support).",
+    "Local Ollama inference is priced at USD 0 (no provider billing); hardware and electricity are not priced."
+  ]
+}
