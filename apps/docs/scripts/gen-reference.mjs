@@ -57,6 +57,7 @@ const AREAS = [
   ['Firmware updates (OTA)', /^BOB_FW_/],
   ['Telemetry', /^(OTEL_|BOB_OTLP_|BOB_TRACE_PAYLOAD|BOB_RUM_)/],
   ['Integrations and push', /^(BOB_GOOGLE_|APNS_)/],
+  ['MCP tool servers', /^BOB_MCP_/],
 ];
 
 function secretNames() {

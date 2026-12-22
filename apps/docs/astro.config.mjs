@@ -59,6 +59,7 @@ export default defineConfig({
             { label: 'Upload evals to Braintrust', slug: 'guides/braintrust-eval-upload' },
             { label: 'Benchmark memory search', slug: 'guides/memory-search-bench' },
             { label: 'Coding agents', slug: 'guides/coding-agents' },
+            { label: 'Connect MCP tool servers', slug: 'guides/mcp-servers' },
             {
               label: 'Troubleshooting',
               items: [

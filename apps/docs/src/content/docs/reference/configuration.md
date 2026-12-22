@@ -167,6 +167,15 @@ Edge function secrets are listed in `.env.supabase.example`, and the firmware si
 | `APNS_PRIVATE_KEY` |  | yes |  |
 | `APNS_TOPICS` | `xyz.heybob.ios` |  | Optional comma-separated bundle IDs allowed for installation registration. |
 
+## MCP tool servers
+
+| Variable | Template value | Secret | Notes |
+| --- | --- | --- | --- |
+| `BOB_MCP_ENABLED` |  |  | User-connected MCP tool servers over Streamable HTTP. Off by default: set to on to enable adding servers, approving tools and offering approved tools to turns. Empty (code default): off. |
+| `BOB_MCP_CREDENTIALS_KEY` |  | yes | Secret key for credentials stored at rest with AES-256-GCM: 32 random bytes, base64. Never commit a value. Unset disables credential-bearing servers only. |
+| `BOB_MCP_TIMEOUT_MS` | `8000` |  | Per-request MCP timeout in ms (500-30000; code default 8000). |
+| `BOB_MCP_MAX_RESPONSE_BYTES` | `262144` |  | Maximum MCP response body in bytes (1024-4194304; code default 262144). |
+
 ## Web app build
 
 | Variable | Template value | Secret | Notes |

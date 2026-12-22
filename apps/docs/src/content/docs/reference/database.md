@@ -70,6 +70,8 @@ conclusion.
 | `bob.marketing_review_installation_versions` | `20261031221232_marketing_plan_review.sql` | enable + force |
 | `bob.marketing_review_notes` | `20261031221232_marketing_plan_review.sql` | not detected * |
 | `bob.marketing_review_operations` | `20261031221232_marketing_plan_review.sql` | not detected * |
+| `bob.mcp_connections` | `20261222120000_mcp_connections.sql` | enable + force |
+| `bob.mcp_tools` | `20261222120000_mcp_connections.sql` | enable + force |
 | `bob.memories` | `20260915200000_memory_init.sql` | enable + force |
 | `bob.message_versions` | `20260911233109_bob_init.sql` | enable + force |
 | `bob.messages` | `20260911233109_bob_init.sql` | enable + force |
