@@ -46,15 +46,29 @@ Synthetic export (no server or database needed):
 
 ```bash
 npm run training:synthetic -- --out tools/training-export/synthetic
-# 320 train + 112 held-out cases (split by template)
+# 320 train + 112 template held-out + 63 hand-written held-out cases (split by template)
 ```
 
 The committed copy lives under `tools/training-export/synthetic/`; its manifest
-lists the train and held-out templates (disjoint), counts, SHA-256 hashes, each
-template's source fixture in `apps/ai/evals/data/tools.json`, and the per-line
-expected tool / argument rule used for scoring. Each case's system message
-offers six Bob tools (`set_timer`, `create_reminder`, `list_reminders`,
+lists the train and template held-out templates (disjoint), counts, SHA-256
+hashes, each template's source fixture in `apps/ai/evals/data/tools.json`, and
+the per-line expected tool / argument rule used for scoring. Each case's system
+message offers six Bob tools (`set_timer`, `create_reminder`, `list_reminders`,
 `remember`, `list_tasks`, `create_task`) and asks for one JSON tool call.
+
+There are two held-out sets:
+
+- `heldout.jsonl` — 112 cases from 4 scenario templates (all templates held out
+  from training), so its score should be read per template, not as 112
+  independent questions.
+- `handwritten.jsonl` — 63 hand-written cases from `tools.json` for these six
+  tools that are neither a template anchor nor a generated input; this is the
+  headline evaluation set for the LoRA experiment, scored per fixture category.
+
+No real user data is exported, read or used by the synthetic export or by the
+LoRA experiment; every case is synthetic and generated from the eval fixtures.
+The `list_reminders` tool appears only in the held-out set, never in the
+training templates.
 
 ## What the private export includes, and what it never includes
 
