@@ -175,4 +175,5 @@ Edge function secrets are listed in `.env.supabase.example`, and the firmware si
 | `GITHUB_RELEASES_TOKEN` *(commented)* |  | yes |  |
 | `BOB_PUBLIC_API_URL` *(commented)* |  |  |  |
 | `BRAINTRUST_API_KEY` *(commented)* |  | yes |  |
+| `BOB_TRAINING_EXPORT` *(commented)* | `1` |  | Consent-gated training-data export (docs/guides/training-export.md). Default off: unset leaves /api/account/training-export routes at 404. Set 1 to enable them; each account still needs recorded explicit consent to export. |
 

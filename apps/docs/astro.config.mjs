@@ -58,6 +58,7 @@ export default defineConfig({
             { label: 'Upload evals to Braintrust', slug: 'guides/braintrust-eval-upload' },
             { label: 'Benchmark memory search', slug: 'guides/memory-search-bench' },
             { label: 'Coding agents', slug: 'guides/coding-agents' },
+            { label: 'Export training data with consent', slug: 'guides/training-export' },
             {
               label: 'Troubleshooting',
               items: [
