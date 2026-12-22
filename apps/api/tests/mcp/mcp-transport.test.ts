@@ -1,10 +1,41 @@
+import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createMcpClient } from '../../src/mcp/client.ts';
 import { McpError } from '../../src/mcp/errors.ts';
-import { createSafeFetch, isBlockedAddress, resolvePublicAddress, validateMcpUrl, type Dial } from '../../src/mcp/ssrf.ts';
+import { createSafeFetch, defaultDial, isBlockedAddress, resolvePublicAddress, validateMcpUrl, type Dial } from '../../src/mcp/ssrf.ts';
 import { startTestMcpServer, type TestMcpServer } from './test-mcp-server.ts';
+
+function findOpenssl(): string {
+  const candidates = [
+    process.env.OPENSSL_BIN,
+    'openssl',
+    ...(process.env.ProgramFiles ? [join(process.env.ProgramFiles, 'Git', 'usr', 'bin', 'openssl.exe')] : []),
+  ].filter((candidate): candidate is string => Boolean(candidate));
+  for (const candidate of candidates) {
+    if (spawnSync(candidate, ['version'], { stdio: 'ignore' }).status === 0) return candidate;
+  }
+  throw new Error('openssl is required for the TLS dial test');
+}
+
+function selfSignedCert(): { key: string; cert: string; dir: string } {
+  const dir = mkdtempSync(join(tmpdir(), 'bob-mcp-tls-'));
+  const keyPath = join(dir, 'key.pem');
+  const certPath = join(dir, 'cert.pem');
+  const result = spawnSync(findOpenssl(), [
+    'req', '-x509', '-newkey', 'rsa:2048', '-keyout', keyPath, '-out', certPath,
+    '-days', '1', '-nodes', '-subj', '/CN=mcp.test',
+    '-addext', 'subjectAltName=DNS:mcp.test', '-addext', 'basicConstraints=critical,CA:TRUE',
+  ], { stdio: 'ignore' });
+  if (result.status !== 0) throw new Error('openssl certificate generation failed');
+  return { key: readFileSync(keyPath, 'utf8'), cert: readFileSync(certPath, 'utf8'), dir };
+}
 
 const PUBLIC_ADDRESS = '93.184.216.34';
 const resolve = async (): Promise<Array<{ address: string; family: number }>> => [{ address: PUBLIC_ADDRESS, family: 4 }];
@@ -175,6 +206,37 @@ describe('MCP safe fetch and official SDK client', () => {
     const response = await fetchSafe('https://mcp.test/mcp');
     await expect(response.text()).rejects.toMatchObject({ code: 'mcp_response_too_large' });
     expect(aborted).toBe(true);
+  });
+
+  it('runs the real TLS dial pinned to the validated address with autoSelectFamily, URL SNI and Host', async () => {
+    const tls = selfSignedCert();
+    let seen: { servername?: string; host?: string } = {};
+    const server = createHttpsServer({ key: tls.key, cert: tls.cert }, (req, res) => {
+      seen = { servername: (req.socket as { servername?: string }).servername, host: req.headers.host };
+      res.writeHead(200, { 'content-type': 'application/json', connection: 'close' });
+      res.end('{"ok":true}');
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('missing TLS server port');
+    try {
+      const url = new URL(`https://mcp.test:${address.port}/mcp`);
+      const response = await defaultDial(
+        url,
+        { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+        { address: '127.0.0.1', family: 4 },
+        { ca: tls.cert },
+      );
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ ok: true });
+      expect(seen.servername).toBe('mcp.test');
+      expect(seen.host).toBe(`mcp.test:${address.port}`);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      rmSync(tls.dir, { recursive: true, force: true });
+    }
   });
 
   it('rejects an unsupported protocol version and exhausted pagination', async () => {

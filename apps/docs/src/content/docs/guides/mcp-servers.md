@@ -38,11 +38,11 @@ Bob can be an **MCP client** over Streamable HTTP. You add an HTTPS MCP server, 
 
 - With the feature off, `GET /api/mcp/connections` answers 404 `mcp_disabled` and turns offer no MCP tools.
 - Add a test server, discover it, approve its read-only tool and call it from a private web or device turn. Try approving after changing the tool's schema on the server: the tool shows `approved: false` and `mcp_tool_not_approved` until approved again. Revoke the server and confirm the tool is no longer offered or callable.
-- Run the test suites: `npm run test:unit` (needs the local Supabase stack) and `npm run validate -- --skip-firmware`. The MCP tests run an official MCP SDK server in-process and cover approval, a changed description or schema, a changed read-only annotation, a revoked server, a slow server, an oversized reply, a redirect to a private address, injected instructions in output and cross-account isolation.
+- Run the test suites: `npm run test:unit` (needs the local Supabase stack) and `npm run validate -- --skip-firmware`. The MCP tests have been tested against the official MCP SDK server in-process, not against a live remote server, and cover approval, a changed description or schema, a changed read-only annotation, a revoked server, a slow server, an oversized reply, a redirect to a private address, injected instructions in output and cross-account isolation.
 
 ## Limits
 
-- Only remote **Streamable HTTP** servers with an optional static header credential are supported. Local stdio servers, OAuth sign-in, MCP resources, MCP prompts and exposing Bob as an MCP server are out of scope.
+- Only remote **Streamable HTTP** servers with an optional static header credential are supported. Local stdio servers, OAuth sign-in, MCP resources, MCP prompts and exposing Bob as an MCP server are out of scope. This has been tested against the official MCP SDK server in-process, not a live remote MCP server.
 - In this version the HTTP API is the interface for managing servers and approvals; there is no web settings screen yet.
 - A server that returns no `readOnlyHint` is treated as write-like and asks before every call.
 - These checks reduce risk; they do not make an untrusted MCP server trustworthy. Approve only servers and tools you understand.

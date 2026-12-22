@@ -23,6 +23,8 @@ export interface SafeFetchOptions {
   timeoutMs?: number;
   maxResponseBytes?: number;
   maxRedirects?: number;
+  /** Test-only CA override for a throwaway self-signed certificate; production never sets it. */
+  ca?: string | Buffer | Array<string | Buffer>;
 }
 
 export type SafeFetch = (input: string | URL, init?: RequestInit) => Promise<Response>;
@@ -155,8 +157,25 @@ function abortOutgoing(req: ReturnType<typeof httpsRequest>, signal?: AbortSigna
   else signal.addEventListener('abort', () => req.destroy(new Error('aborted')), { once: true });
 }
 
-/** Production dial: connects to the exact validated address (pinned lookup), preserving TLS SNI for the URL host. */
-function defaultDial(url: URL, init: RequestInit, target: ResolvedAddress): Promise<Response> {
+function pinnedLookup(target: ResolvedAddress): (
+  hostname: string,
+  options: { all?: boolean } | undefined,
+  callback: (error: Error | null, address: string | Array<{ address: string; family: number }>, family?: number) => void,
+) => void {
+  return (_hostname, options, callback): void => {
+    const family = target.family === 6 ? 6 : 4;
+    if (options?.all === true) callback(null, [{ address: target.address, family }]);
+    else callback(null, target.address, family);
+  };
+}
+
+/** Production dial: connects to the exact validated address (pinned lookup in both forms), preserving TLS SNI for the URL host. */
+export function defaultDial(
+  url: URL,
+  init: RequestInit,
+  target: ResolvedAddress,
+  options: { ca?: string | Buffer | Array<string | Buffer> } = {},
+): Promise<Response> {
   return new Promise((resolve, reject) => {
     const headers = Object.fromEntries(new Headers(init.headers).entries());
     const body = bodyBuffer(init.body);
@@ -166,9 +185,8 @@ function defaultDial(url: URL, init: RequestInit, target: ResolvedAddress): Prom
       method: init.method ?? 'GET',
       headers,
       servername: isIP(host) === 0 ? host : undefined,
-      lookup: (_hostname, _options, callback) => {
-        callback(null, target.address, target.family === 6 ? 6 : 4);
-      },
+      lookup: pinnedLookup(target) as never,
+      ...(options.ca !== undefined ? { ca: options.ca } : {}),
     }, (res) => {
       const status = res.statusCode ?? 502;
       const noBody = (init.method ?? 'GET').toUpperCase() === 'HEAD' || [204, 205, 304].includes(status);
@@ -372,7 +390,7 @@ async function fetchFollowing(context: FetchContext, startUrl: URL, init: Reques
 export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
   const context: FetchContext = {
     resolve: options.resolve ?? defaultResolve,
-    dial: options.dial ?? defaultDial,
+    dial: options.dial ?? ((url, init, target) => defaultDial(url, init, target, options.ca === undefined ? {} : { ca: options.ca })),
     timeoutMs: options.timeoutMs ?? MCP_DEFAULT_TIMEOUT_MS,
     maxBytes: options.maxResponseBytes ?? MCP_DEFAULT_MAX_RESPONSE_BYTES,
     maxRedirects: options.maxRedirects ?? DEFAULT_MAX_REDIRECTS,

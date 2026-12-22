@@ -68,6 +68,21 @@ function modelSchema(tool: ApprovedMcpTool): JSONSchema7 {
   } as unknown as JSONSchema7;
 }
 
+const PREVIEW_MAX_CHARS = 200;
+const PREVIEW_VALUE_MAX_CHARS = 60;
+
+function argumentPreview(args: Record<string, unknown>): string {
+  const entries = Object.entries(args).sort(([left], [right]) => left.localeCompare(right));
+  if (entries.length === 0) return 'no arguments';
+  const parts = entries.map(([key, value]) => {
+    const raw = JSON.stringify(value) ?? String(value);
+    const clean = raw.replace(/\s+/gu, ' ').slice(0, PREVIEW_VALUE_MAX_CHARS);
+    return `${key}=${clean}`;
+  });
+  const joined = parts.join(', ');
+  return joined.length > PREVIEW_MAX_CHARS ? `${joined.slice(0, PREVIEW_MAX_CHARS - 1)}…` : joined;
+}
+
 function modelDescription(tool: ApprovedMcpTool): string {
   const ask = tool.requiresConfirmation ? ' It changes data and asks the person to confirm before each call.' : '';
   const base = `${tool.serverName}: ${tool.description}`.slice(0, 900);
@@ -163,7 +178,7 @@ function modelTool(
         untrusted: true,
         data: {
           needs_confirmation: true,
-          question: `May I run "${entry.toolName}" on ${entry.serverName}? It can change data.`,
+          question: `May I run "${entry.toolName}" on ${entry.serverName} with ${argumentPreview(args)}? It can change data.`,
           expires_in_s: Math.max(0, Math.round(ttlMs / 1000)),
         },
       };
