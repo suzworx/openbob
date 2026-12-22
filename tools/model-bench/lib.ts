@@ -347,7 +347,20 @@ function medianOf(ascending: readonly number[]): number {
   return ascending.length % 2 === 1 ? high : (low + high) / 2;
 }
 
-/** Mean, median, range and 95% CI over fixture units: Student t (df = n-1) for n <= 31, normal 1.96 beyond; n < 2 gives a null CI. */
+function studentTCritical95(df: number): number {
+  const exact = T95[df];
+  if (exact !== undefined) return exact;
+  // Cornish-Fisher expansion for the two-sided 95% Student t quantile (accurate to <0.001 for df > 30).
+  const z = 1.959963984540054;
+  const z2 = z * z;
+  const df2 = df * df;
+  return z
+    + (z2 * z + z) / (4 * df)
+    + (5 * z2 * z2 * z + 16 * z2 * z + 3 * z) / (96 * df2)
+    + (3 * z2 * z2 * z2 * z + 19 * z2 * z2 * z + 17 * z2 * z - 15 * z) / (384 * df2 * df);
+}
+
+/** Mean, median, range and 95% CI over fixture units: Student t (df = n-1) at every n >= 2; n < 2 gives a null CI. */
 export function summaryMetric(values: readonly number[], unit: string): MetricSummary | null {
   const clean = values.filter((value) => Number.isFinite(value)).sort((a, b) => a - b);
   const n = clean.length;
@@ -362,7 +375,7 @@ export function summaryMetric(values: readonly number[], unit: string): MetricSu
   }
   const variance = clean.reduce((total, value) => total + (value - mean) ** 2, 0) / (n - 1);
   const sd = Math.sqrt(variance);
-  const critical = T95[n - 1] ?? 1.96;
+  const critical = studentTCritical95(n - 1);
   const half = critical * sd / Math.sqrt(n);
   return {
     unit, n, mean: round(mean, 3), median: round(median, 3), sd: round(sd, 3),
@@ -514,7 +527,7 @@ export interface BenchReport {
 }
 
 const METRIC_UNITS: Record<string, string> = {
-  ttft_ms: 'ms', ttft_first_ms: 'ms', ttft_repeated_ms: 'ms', inter_chunk_p50_ms: 'ms',
+  ttft_ms: 'ms', ttft_first_pass_ms: 'ms', ttft_second_pass_ms: 'ms', inter_chunk_p50_ms: 'ms',
   inter_chunk_p95_ms: 'ms', output_tokens_per_second: 'tokens/s', output_tokens: 'tokens',
   input_tokens: 'tokens', wall_ms: 'ms', cost_usd: 'USD',
 };
@@ -557,7 +570,7 @@ function rawMetricValues(observations: readonly Observation[]): Record<string, n
 /** One value per fixture: repeats are averaged first so repeated calls on one fixture are not counted as independent samples. */
 function metricValues(observations: readonly Observation[]): Record<string, number[]> {
   const values: Record<string, number[]> = {
-    ttft_ms: [], ttft_first_ms: [], ttft_repeated_ms: [], inter_chunk_p50_ms: [], inter_chunk_p95_ms: [],
+    ttft_ms: [], ttft_first_pass_ms: [], ttft_second_pass_ms: [], inter_chunk_p50_ms: [], inter_chunk_p95_ms: [],
     output_tokens_per_second: [], output_tokens: [], input_tokens: [], wall_ms: [], cost_usd: [],
   };
   for (const group of fixtureGroups(observations)) {
@@ -566,18 +579,18 @@ function metricValues(observations: readonly Observation[]): Record<string, numb
       const mean = meanOf(list);
       if (mean !== undefined) values[name]?.push(mean);
     }
-    const firstValues: number[] = [];
-    const repeatedValues: number[] = [];
+    const firstPassValues: number[] = [];
+    const secondPassValues: number[] = [];
     for (const observation of group) {
       const value = observation.result.ttftMs;
       if (value === null) continue;
-      if (observation.repeat === 0) firstValues.push(value);
-      else repeatedValues.push(value);
+      if (observation.repeat === 0) firstPassValues.push(value);
+      else secondPassValues.push(value);
     }
-    const first = meanOf(firstValues);
-    if (first !== undefined) values.ttft_first_ms?.push(first);
-    const repeated = meanOf(repeatedValues);
-    if (repeated !== undefined) values.ttft_repeated_ms?.push(repeated);
+    const firstPass = meanOf(firstPassValues);
+    if (firstPass !== undefined) values.ttft_first_pass_ms?.push(firstPass);
+    const secondPass = meanOf(secondPassValues);
+    if (secondPass !== undefined) values.ttft_second_pass_ms?.push(secondPass);
   }
   return values;
 }
@@ -599,6 +612,20 @@ function summarizeSuite(
     metrics: summarizeMetrics(observations),
     scores: summarizeFixtureScores(groups.map((group) => group.flatMap((observation) => observation.scores))),
   };
+}
+
+/** Limits shared by fresh runs and reports rebuilt from saved per-call rows. */
+export function benchLimitations(): string[] {
+  return [
+    'Times are wall-clock on the server host from request start; TTFT includes prompt processing.',
+    'Output tokens are provider-reported; tokens per second divides those by the whole call wall time (includes TTFT).',
+    'Inter-chunk gaps are nearest-rank p50/p95 between streamed text events; gateways may batch tokens into chunks.',
+    'The fixture is the sample unit: repeats of one fixture are averaged first, then means and intervals are computed over fixtures, so repeated calls are not treated as independent samples.',
+    'TTFT is split into the first pass (repeat 1) and second pass (repeat 2+) because the bench runs every task once before starting the next pass; a second-pass difference is a pass-order effect, not an isolated prompt-cache measurement.',
+    'With a small fixture set these intervals describe only the fixed synthetic tasks; score differences are not enough to rank models (speed differences may be visible).',
+    'Tool tasks use one JSON tool-call protocol in the prompt for every model (Ollama gemma3:4b has no native tool support).',
+    'Local Ollama inference is priced at USD 0 (no provider billing); hardware and electricity are not priced.',
+  ];
 }
 
 export interface RunBenchHooks {
@@ -670,16 +697,7 @@ export async function runBench(
     },
     modelReports: reports,
     spend: { capUsd: options.spendCapUsd, spentUsd, stoppedByCap },
-    limitations: [
-      'Times are wall-clock on the server host from request start; TTFT includes prompt processing.',
-      'Output tokens are provider-reported; tokens per second divides those by the whole call wall time (includes TTFT).',
-      'Inter-chunk gaps are nearest-rank p50/p95 between streamed text events; gateways may batch tokens into chunks.',
-      'The fixture is the sample unit: repeats of one fixture are averaged first, then means and intervals are computed over fixtures, so repeated calls are not treated as independent samples.',
-      'TTFT depends on Ollama prompt caching; first attempts and repeated attempts per fixture are reported separately.',
-      'With a small fixture set these intervals describe only the fixed synthetic tasks; score differences are not enough to rank models (speed differences may be visible).',
-      'Tool tasks use one JSON tool-call protocol in the prompt for every model (Ollama gemma3:4b has no native tool support).',
-      'Local Ollama inference is priced at USD 0 (no provider billing); hardware and electricity are not priced.',
-    ],
+    limitations: benchLimitations(),
   };
 }
 
@@ -724,8 +742,8 @@ export function renderMarkdown(report: BenchReport, jsonName: string): string {
     if (metrics.ttft_ms !== undefined && metrics.ttft_ms !== null) {
       lines.push('| Measure | Result |', '| --- | --- |');
       lines.push(`| TTFT (first streamed event, fixture mean) | ${fmtMetric(metrics.ttft_ms, 1)} ms |`);
-      lines.push(`| TTFT, first attempt per fixture (cold prompt) | ${fmtMetric(metrics.ttft_first_ms, 1)} ms |`);
-      lines.push(`| TTFT, repeated attempts per fixture (warm prompt) | ${fmtMetric(metrics.ttft_repeated_ms, 1)} ms |`);
+      lines.push(`| TTFT, first pass per fixture | ${fmtMetric(metrics.ttft_first_pass_ms, 1)} ms |`);
+      lines.push(`| TTFT, second pass per fixture | ${fmtMetric(metrics.ttft_second_pass_ms, 1)} ms |`);
       lines.push(`| Inter-chunk gap, per-call p50 | ${fmtMetric(metrics.inter_chunk_p50_ms, 1)} ms |`);
       lines.push(`| Inter-chunk gap, per-call p95 | ${fmtMetric(metrics.inter_chunk_p95_ms, 1)} ms |`);
       lines.push(`| Output tokens per second (wall) | ${fmtMetric(metrics.output_tokens_per_second, 2)} |`);
@@ -789,5 +807,47 @@ function buildModelReport(
     sample: { fixtures: fixtureGroups(observations).length, repeats },
     cost: { totalUsd, currency: 'USD', basis: pricing.kind === 'free' ? pricing.reason : `gateway rates ${pricing.ratesVersion}` },
     metrics: summarizeMetrics(observations), suites, calls,
+  };
+}
+
+/** Recomputes the statistics from saved per-call rows without running the models again. */
+export function resummarizeReport(report: BenchReport): BenchReport {
+  return {
+    ...report,
+    modelReports: report.modelReports.map((model) => {
+      const observations: Observation[] = model.calls.map((call) => ({
+        suite: call.suite,
+        index: call.index,
+        repeat: call.repeat,
+        result: {
+          text: '',
+          ttftMs: call.ttftMs,
+          chunkGaps: {
+            chunks: 0,
+            ...(call.p50Ms === null ? {} : { p50Ms: call.p50Ms }),
+            ...(call.p95Ms === null ? {} : { p95Ms: call.p95Ms }),
+          },
+          wallMs: call.wallMs,
+          inputTokens: call.inputTokens,
+          outputTokens: call.outputTokens,
+          outputTokensPerSecond: call.outputTokensPerSecond,
+        },
+        costUsd: call.costUsd,
+        scores: Object.entries(call.scores).map(([name, score]) => ({ name, score })),
+      }));
+      const repeats = model.sample?.repeats ?? report.config.repeats;
+      const suites: ModelReport['suites'] = {};
+      for (const suite of ['prompts', 'tools'] as const) {
+        const subset = observations.filter((observation) => observation.suite === suite);
+        if (subset.length > 0) suites[suite] = summarizeSuite(subset, repeats);
+      }
+      return {
+        ...model,
+        sample: { fixtures: fixtureGroups(observations).length, repeats },
+        metrics: summarizeMetrics(observations),
+        suites,
+      };
+    }),
+    limitations: benchLimitations(),
   };
 }

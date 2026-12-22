@@ -30,15 +30,15 @@ Completed 78 of 78 calls; 39 fixtures x 2 repeats; cost $0 (local Ollama inferen
 
 | Measure | Result |
 | --- | --- |
-| TTFT (first streamed event, fixture mean) | 1414.9 [282.3, 2547.6] (n=39 fixtures, median 645.5, range 422.0..22033.5) ms |
-| TTFT, first attempt per fixture (cold prompt) | 1564.7 [330.4, 2799.0] (n=39 fixtures, median 689.0, range 469.0..23024.0) ms |
-| TTFT, repeated attempts per fixture (warm prompt) | 1265.2 [218.2, 2312.1] (n=39 fixtures, median 602.0, range 373.0..21043.0) ms |
-| Inter-chunk gap, per-call p50 | 119.4 [116.8, 122.1] (n=39 fixtures, median 121.0, range 106.5..140.0) ms |
-| Inter-chunk gap, per-call p95 | 130.5 [126.0, 135.0] (n=39 fixtures, median 128.0, range 108.5..178.0) ms |
-| Output tokens per second (wall) | 6.29 [5.82, 6.76] (n=39 fixtures, median 6.67, range 1.11..8.18) |
-| Output tokens | 25.3 [18.9, 31.8] (n=39 fixtures, median 20.0, range 3.0..92.0) |
-| Input tokens | 1344.0 [1165.3, 1522.7] (n=39 fixtures, median 1886.0, range 764.0..1903.0) |
-| Wall time | 4399 [2950, 5848] (n=39 fixtures, median 2990, range 656..26055) ms |
+| TTFT (first streamed event, fixture mean) | 1414.9 [245.1, 2584.8] (n=39 fixtures, median 645.5, range 422.0..22033.5) ms |
+| TTFT, first pass per fixture | 1564.7 [289.8, 2839.6] (n=39 fixtures, median 689.0, range 469.0..23024.0) ms |
+| TTFT, second pass per fixture | 1265.2 [183.9, 2346.5] (n=39 fixtures, median 602.0, range 373.0..21043.0) ms |
+| Inter-chunk gap, per-call p50 | 119.4 [116.7, 122.2] (n=39 fixtures, median 121.0, range 106.5..140.0) ms |
+| Inter-chunk gap, per-call p95 | 130.5 [125.8, 135.2] (n=39 fixtures, median 128.0, range 108.5..178.0) ms |
+| Output tokens per second (wall) | 6.29 [5.81, 6.78] (n=39 fixtures, median 6.67, range 1.11..8.18) |
+| Output tokens | 25.3 [18.7, 32.0] (n=39 fixtures, median 20.0, range 3.0..92.0) |
+| Input tokens | 1344.0 [1159.4, 1528.5] (n=39 fixtures, median 1886.0, range 764.0..1903.0) |
+| Wall time | 4399 [2903, 5896] (n=39 fixtures, median 2990, range 656..26055) ms |
 | Cost per call | 0.000000 [0.000000, 0.000000] (n=39 fixtures, median 0.000000, range 0.000000..0.000000) USD |
 
 ### prompts (19 fixtures x 2 repeats)
@@ -68,15 +68,15 @@ Completed 78 of 78 calls; 39 fixtures x 2 repeats; cost $0 (local Ollama inferen
 
 | Measure | Result |
 | --- | --- |
-| TTFT (first streamed event, fixture mean) | 2184.0 [1505.3, 2862.7] (n=39 fixtures, median 3236.5, range 284.5..11008.5) ms |
-| TTFT, first attempt per fixture (cold prompt) | 2052.5 [1403.2, 2701.8] (n=39 fixtures, median 3076.0, range 291.0..10734.0) ms |
-| TTFT, repeated attempts per fixture (warm prompt) | 2315.5 [1603.9, 3027.1] (n=39 fixtures, median 3305.0, range 240.0..11283.0) ms |
-| Inter-chunk gap, per-call p50 | 62.7 [60.4, 65.0] (n=39 fixtures, median 60.5, range 54.0..81.5) ms |
-| Inter-chunk gap, per-call p95 | 77.8 [69.8, 85.7] (n=39 fixtures, median 72.5, range 55.5..190.5) ms |
-| Output tokens per second (wall) | 9.65 [8.37, 10.92] (n=39 fixtures, median 9.30, range 1.51..16.26) |
-| Output tokens | 44.0 [36.7, 51.3] (n=39 fixtures, median 42.0, range 6.0..94.0) |
-| Input tokens | 1387.2 [1201.6, 1572.7] (n=39 fixtures, median 1950.0, range 785.0..1968.0) |
-| Wall time | 4938 [4161, 5715] (n=39 fixtures, median 4973, range 829..15269) ms |
+| TTFT (first streamed event, fixture mean) | 2184.0 [1483.0, 2884.9] (n=39 fixtures, median 3236.5, range 284.5..11008.5) ms |
+| TTFT, first pass per fixture | 2052.5 [1381.8, 2723.1] (n=39 fixtures, median 3076.0, range 291.0..10734.0) ms |
+| TTFT, second pass per fixture | 2315.5 [1580.5, 3050.4] (n=39 fixtures, median 3305.0, range 240.0..11283.0) ms |
+| Inter-chunk gap, per-call p50 | 62.7 [60.3, 65.1] (n=39 fixtures, median 60.5, range 54.0..81.5) ms |
+| Inter-chunk gap, per-call p95 | 77.8 [69.5, 86.0] (n=39 fixtures, median 72.5, range 55.5..190.5) ms |
+| Output tokens per second (wall) | 9.65 [8.33, 10.96] (n=39 fixtures, median 9.30, range 1.51..16.26) |
+| Output tokens | 44.0 [36.5, 51.5] (n=39 fixtures, median 42.0, range 6.0..94.0) |
+| Input tokens | 1387.2 [1195.5, 1578.8] (n=39 fixtures, median 1950.0, range 785.0..1968.0) |
+| Wall time | 4938 [4136, 5740] (n=39 fixtures, median 4973, range 829..15269) ms |
 | Cost per call | 0.000000 [0.000000, 0.000000] (n=39 fixtures, median 0.000000, range 0.000000..0.000000) USD |
 
 ### prompts (19 fixtures x 2 repeats)
@@ -106,7 +106,7 @@ Completed 78 of 78 calls; 39 fixtures x 2 repeats; cost $0 (local Ollama inferen
 - Output tokens are provider-reported; tokens per second divides those by the whole call wall time (includes TTFT).
 - Inter-chunk gaps are nearest-rank p50/p95 between streamed text events; gateways may batch tokens into chunks.
 - The fixture is the sample unit: repeats of one fixture are averaged first, then means and intervals are computed over fixtures, so repeated calls are not treated as independent samples.
-- TTFT depends on Ollama prompt caching; first attempts and repeated attempts per fixture are reported separately.
+- TTFT is split into the first pass (repeat 1) and second pass (repeat 2+) because the bench runs every task once before starting the next pass; a second-pass difference is a pass-order effect, not an isolated prompt-cache measurement.
 - With a small fixture set these intervals describe only the fixed synthetic tasks; score differences are not enough to rank models (speed differences may be visible).
 - Tool tasks use one JSON tool-call protocol in the prompt for every model (Ollama gemma3:4b has no native tool support).
 - Local Ollama inference is priced at USD 0 (no provider billing); hardware and electricity are not priced.

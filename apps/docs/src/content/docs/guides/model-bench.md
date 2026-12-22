@@ -18,9 +18,10 @@ model for Bob.
 The fixture is the sample unit. Repeats of one fixture are averaged first
 because at temperature 0 with a fixed seed they are near-copies; means, medians,
 ranges and 95% confidence intervals are then computed over fixtures (Student t
-for latency and rate means, Wilson for score pass rates). Reports show both
-counts, for example `19 fixtures x 2 repeats`, and the JSON keeps one numeric
-row per call (no prompt or output text) so the aggregates can be recomputed.
+with df = n - 1 for latency and rate means at every sample size, Wilson for
+score pass rates). Reports show both counts, for example `19 fixtures x 2
+repeats`, and the JSON keeps one numeric row per call (no prompt or output
+text) so the aggregates can be recomputed without calling the models again.
 
 ## Run it
 
@@ -52,10 +53,12 @@ with its JSON alongside: qwen3:8b and gemma3:4b on CPU (AMD Ryzen 7 8745HS,
 8 physical cores / 16 logical threads, 27.8 GiB visible RAM), all 19 voice
 prompts and 20 tool tasks, 2 repeats (39 fixtures x 2 = 78 calls per model).
 That run reports TTFT both as the per-fixture mean with median and range and
-split into first attempts (cold prompt) versus repeated attempts (warm prompt
-cache); use the splits rather than the overall mean when judging TTFT. With
-this many fixtures, only the speed difference is supported; the score columns
-are descriptive and do not rank the models.
+split into the first pass (repeat 1) and second pass (repeat 2). Because the
+bench runs every task once before starting the second pass, the split is a
+pass-order measurement, not an isolated prompt-cache measurement; read both
+passes and the overall median/range when judging TTFT. With this many fixtures,
+only the speed difference is supported; the score columns are descriptive and
+do not rank the models.
 
 ## Task protocol and models
 
@@ -97,9 +100,11 @@ are descriptive and do not rank the models.
   does not add independent samples, and increasing fixture counts is the way to
   narrow intervals. `voice-reply.json` has 19 fixtures in total, so 19 is the
   maximum prompt fixture count.
-- TTFT depends on Ollama prompt caching: the report gives the overall fixture
-  mean with median and range plus separate first-attempt (cold prompt) and
-  repeated-attempt (warm prompt) results. Read those splits before comparing TTFT.
+- TTFT is split into the first pass (repeat 1) and second pass (repeat 2) and
+  also reported as a per-fixture mean with median and range. Because the bench
+  runs all tasks once before the second pass, the split is a pass-order
+  measurement, not an isolated prompt-cache measurement; read both passes and
+  the overall statistics before comparing TTFT.
 - With 19 prompts and 20 tool tasks, latency/throughput differences may be
   visible but score differences are not enough to say one model is better at the
   tasks; treat score tables as descriptive only.

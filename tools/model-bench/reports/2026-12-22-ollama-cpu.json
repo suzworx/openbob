@@ -111,30 +111,30 @@
           "mean": 1414.923,
           "median": 645.5,
           "sd": 3608.885,
-          "ci95Low": 282.27,
-          "ci95High": 2547.576,
+          "ci95Low": 245.058,
+          "ci95High": 2584.788,
           "min": 422,
           "max": 22033.5
         },
-        "ttft_first_ms": {
+        "ttft_first_pass_ms": {
           "unit": "ms",
           "n": 39,
           "mean": 1564.692,
           "median": 689,
           "sd": 3932.78,
-          "ci95Low": 330.385,
-          "ci95High": 2799,
+          "ci95Low": 289.833,
+          "ci95High": 2839.552,
           "min": 469,
           "max": 23024
         },
-        "ttft_repeated_ms": {
+        "ttft_second_pass_ms": {
           "unit": "ms",
           "n": 39,
           "mean": 1265.154,
           "median": 602,
           "sd": 3335.68,
-          "ci95Low": 218.247,
-          "ci95High": 2312.061,
+          "ci95Low": 183.852,
+          "ci95High": 2346.456,
           "min": 373,
           "max": 21043
         },
@@ -144,8 +144,8 @@
           "mean": 119.41,
           "median": 121,
           "sd": 8.467,
-          "ci95Low": 116.753,
-          "ci95High": 122.067,
+          "ci95Low": 116.666,
+          "ci95High": 122.155,
           "min": 106.5,
           "max": 140
         },
@@ -155,8 +155,8 @@
           "mean": 130.487,
           "median": 128,
           "sd": 14.415,
-          "ci95Low": 125.963,
-          "ci95High": 135.011,
+          "ci95Low": 125.814,
+          "ci95High": 135.16,
           "min": 108.5,
           "max": 178
         },
@@ -166,8 +166,8 @@
           "mean": 6.292,
           "median": 6.67,
           "sd": 1.497,
-          "ci95Low": 5.822,
-          "ci95High": 6.762,
+          "ci95Low": 5.807,
+          "ci95High": 6.778,
           "min": 1.115,
           "max": 8.18
         },
@@ -177,8 +177,8 @@
           "mean": 25.333,
           "median": 20,
           "sd": 20.508,
-          "ci95Low": 18.897,
-          "ci95High": 31.77,
+          "ci95Low": 18.685,
+          "ci95High": 31.981,
           "min": 3,
           "max": 92
         },
@@ -188,8 +188,8 @@
           "mean": 1343.974,
           "median": 1886,
           "sd": 569.312,
-          "ci95Low": 1165.295,
-          "ci95High": 1522.654,
+          "ci95Low": 1159.425,
+          "ci95High": 1528.524,
           "min": 764,
           "max": 1903
         },
@@ -199,8 +199,8 @@
           "mean": 4399.269,
           "median": 2989.5,
           "sd": 4616.321,
-          "ci95Low": 2950.431,
-          "ci95High": 5848.107,
+          "ci95Low": 2902.832,
+          "ci95High": 5895.707,
           "min": 655.5,
           "max": 26055
         },
@@ -233,7 +233,7 @@
               "min": 422,
               "max": 8346.5
             },
-            "ttft_first_ms": {
+            "ttft_first_pass_ms": {
               "unit": "ms",
               "n": 19,
               "mean": 1146.579,
@@ -244,7 +244,7 @@
               "min": 469,
               "max": 11528
             },
-            "ttft_repeated_ms": {
+            "ttft_second_pass_ms": {
               "unit": "ms",
               "n": 19,
               "mean": 721.053,
@@ -401,7 +401,7 @@
               "min": 610.5,
               "max": 22033.5
             },
-            "ttft_first_ms": {
+            "ttft_first_pass_ms": {
               "unit": "ms",
               "n": 20,
               "mean": 1961.9,
@@ -412,7 +412,7 @@
               "min": 677,
               "max": 23024
             },
-            "ttft_repeated_ms": {
+            "ttft_second_pass_ms": {
               "unit": "ms",
               "n": 20,
               "mean": 1782.05,
@@ -2010,30 +2010,30 @@
           "mean": 2183.974,
           "median": 3236.5,
           "sd": 2162.418,
-          "ci95Low": 1505.297,
-          "ci95High": 2862.652,
+          "ci95Low": 1483,
+          "ci95High": 2884.949,
           "min": 284.5,
           "max": 11008.5
         },
-        "ttft_first_ms": {
+        "ttft_first_pass_ms": {
           "unit": "ms",
           "n": 39,
           "mean": 2052.462,
           "median": 3076,
           "sd": 2068.822,
-          "ci95Low": 1403.159,
-          "ci95High": 2701.764,
+          "ci95Low": 1381.827,
+          "ci95High": 2723.096,
           "min": 291,
           "max": 10734
         },
-        "ttft_repeated_ms": {
+        "ttft_second_pass_ms": {
           "unit": "ms",
           "n": 39,
           "mean": 2315.487,
           "median": 3305,
           "sd": 2267.206,
-          "ci95Low": 1603.922,
-          "ci95High": 3027.053,
+          "ci95Low": 1580.544,
+          "ci95High": 3050.43,
           "min": 240,
           "max": 11283
         },
@@ -2043,8 +2043,8 @@
           "mean": 62.705,
           "median": 60.5,
           "sd": 7.4,
-          "ci95Low": 60.383,
-          "ci95High": 65.028,
+          "ci95Low": 60.306,
+          "ci95High": 65.104,
           "min": 54,
           "max": 81.5
         },
@@ -2054,8 +2054,8 @@
           "mean": 77.756,
           "median": 72.5,
           "sd": 25.444,
-          "ci95Low": 69.771,
-          "ci95High": 85.742,
+          "ci95Low": 69.508,
+          "ci95High": 86.004,
           "min": 55.5,
           "max": 190.5
         },
@@ -2065,8 +2065,8 @@
           "mean": 9.646,
           "median": 9.3,
           "sd": 4.056,
-          "ci95Low": 8.373,
-          "ci95High": 10.919,
+          "ci95Low": 8.332,
+          "ci95High": 10.961,
           "min": 1.515,
           "max": 16.26
         },
@@ -2076,8 +2076,8 @@
           "mean": 44,
           "median": 42,
           "sd": 23.147,
-          "ci95Low": 36.735,
-          "ci95High": 51.265,
+          "ci95Low": 36.497,
+          "ci95High": 51.503,
           "min": 6,
           "max": 94
         },
@@ -2087,8 +2087,8 @@
           "mean": 1387.154,
           "median": 1950,
           "sd": 591.16,
-          "ci95Low": 1201.617,
-          "ci95High": 1572.69,
+          "ci95Low": 1195.522,
+          "ci95High": 1578.786,
           "min": 785,
           "max": 1968
         },
@@ -2098,8 +2098,8 @@
           "mean": 4938.026,
           "median": 4972.5,
           "sd": 2474.962,
-          "ci95Low": 4161.256,
-          "ci95High": 5714.795,
+          "ci95Low": 4135.736,
+          "ci95High": 5740.315,
           "min": 828.5,
           "max": 15269
         },
@@ -2132,7 +2132,7 @@
               "min": 3236.5,
               "max": 4526.5
             },
-            "ttft_first_ms": {
+            "ttft_first_pass_ms": {
               "unit": "ms",
               "n": 19,
               "mean": 3297.684,
@@ -2143,7 +2143,7 @@
               "min": 3076,
               "max": 4863
             },
-            "ttft_repeated_ms": {
+            "ttft_second_pass_ms": {
               "unit": "ms",
               "n": 19,
               "mean": 3790.947,
@@ -2300,7 +2300,7 @@
               "min": 284.5,
               "max": 11008.5
             },
-            "ttft_first_ms": {
+            "ttft_first_pass_ms": {
               "unit": "ms",
               "n": 20,
               "mean": 869.5,
@@ -2311,7 +2311,7 @@
               "min": 291,
               "max": 10734
             },
-            "ttft_repeated_ms": {
+            "ttft_second_pass_ms": {
               "unit": "ms",
               "n": 20,
               "mean": 913.8,
@@ -3898,7 +3898,7 @@
     "Output tokens are provider-reported; tokens per second divides those by the whole call wall time (includes TTFT).",
     "Inter-chunk gaps are nearest-rank p50/p95 between streamed text events; gateways may batch tokens into chunks.",
     "The fixture is the sample unit: repeats of one fixture are averaged first, then means and intervals are computed over fixtures, so repeated calls are not treated as independent samples.",
-    "TTFT depends on Ollama prompt caching; first attempts and repeated attempts per fixture are reported separately.",
+    "TTFT is split into the first pass (repeat 1) and second pass (repeat 2+) because the bench runs every task once before starting the next pass; a second-pass difference is a pass-order effect, not an isolated prompt-cache measurement.",
     "With a small fixture set these intervals describe only the fixed synthetic tasks; score differences are not enough to rank models (speed differences may be visible).",
     "Tool tasks use one JSON tool-call protocol in the prompt for every model (Ollama gemma3:4b has no native tool support).",
     "Local Ollama inference is priced at USD 0 (no provider billing); hardware and electricity are not priced."

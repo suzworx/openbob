@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   buildTasks, callCostUsd, chunkGapSummary, extractJsonObject, parseArgs, parseCostRates, parseModels, parseToolResponse,
-  pickEvenly, pricingFor, renderMarkdown, runBench, scoreToolSelection, scoreVoiceReply, selectToolFixtures, summaryMetric,
-  wilson, type BenchData, type BenchOptions, type ModelCallResult,
+  pickEvenly, pricingFor, renderMarkdown, resummarizeReport, runBench, scoreToolSelection, scoreVoiceReply, selectToolFixtures,
+  summaryMetric, wilson, type BenchData, type BenchOptions, type BenchReport, type ModelCallResult,
 } from './lib.ts';
 
 const FIXED: ModelCallResult = {
@@ -100,6 +100,20 @@ describe('stream timing stats', () => {
     // sd = sqrt(166.6667) = 12.9099; t(3) = 3.182; half = 3.182 * 12.9099 / 2 = 20.54.
     expect(stats?.ci95Low).toBeCloseTo(4.46, 1);
     expect(stats?.ci95High).toBeCloseTo(45.54, 1);
+  });
+
+  it('uses the df = n-1 Student t value at every n (t(38) = 2.024, not normal 1.96)', () => {
+    const values = Array.from({ length: 39 }, (_, index) => index + 1);
+    const stats = summaryMetric(values, 'ms');
+    expect(stats).not.toBeNull();
+    const sd = Math.sqrt(130);
+    expect(stats?.sd).toBeCloseTo(sd, 2);
+    expect(stats?.ci95Low).toBeCloseTo(20 - 2.024394 * sd / Math.sqrt(39), 2);
+    expect(stats?.ci95High).toBeCloseTo(20 + 2.024394 * sd / Math.sqrt(39), 2);
+    expect(stats?.ci95High ?? 0).toBeGreaterThan(20 + 1.96 * sd / Math.sqrt(39));
+    const fifty = summaryMetric(Array.from({ length: 51 }, (_, index) => index), 'ms');
+    expect(fifty).not.toBeNull();
+    expect(fifty?.ci95High ?? 0).toBeGreaterThan(25 + 1.96 * Math.sqrt(221) / Math.sqrt(51));
   });
 
   it('computes a Wilson interval for binary scores', () => {
@@ -232,12 +246,12 @@ describe('cost rates and spend cap', () => {
     expect(markdown).toContain('## ollama:qwen3:8b');
     expect(markdown).toContain('3 fixtures x 2 repeats');
     expect(markdown).toContain('TTFT (first streamed event, fixture mean)');
-    expect(markdown).toContain('TTFT, first attempt per fixture (cold prompt)');
+    expect(markdown).toContain('TTFT, first pass per fixture');
     expect(markdown).toContain('median 120.0');
     expect(markdown).toContain('firstToolMatch');
   });
 
-  it('averages repeats per fixture first, reports median/range and splits first-time from repeated TTFT', async () => {
+  it('averages repeats per fixture first, reports median/range and splits first pass from second pass TTFT', async () => {
     const repeatOptions = options({ suite: 'tools', toolSamples: 3, repeats: 2, promptSamples: 3 });
     const texts = [
       '{"tool":"set_timer","arguments":{"duration":600}}',
@@ -259,17 +273,23 @@ describe('cost rates and spend cap', () => {
     expect(model.completedCalls).toBe(6);
     expect(model.sample).toEqual({ fixtures: 3, repeats: 2 });
     expect(model.metrics.ttft_ms).toMatchObject({ n: 3, mean: 300, median: 300, min: 200, max: 400 });
-    expect(model.metrics.ttft_first_ms).toMatchObject({ n: 3, mean: 200, median: 200, min: 100, max: 300 });
-    expect(model.metrics.ttft_repeated_ms).toMatchObject({ n: 3, mean: 400, median: 400, min: 300, max: 500 });
+    expect(model.metrics.ttft_first_pass_ms).toMatchObject({ n: 3, mean: 200, median: 200, min: 100, max: 300 });
+    expect(model.metrics.ttft_second_pass_ms).toMatchObject({ n: 3, mean: 400, median: 400, min: 300, max: 500 });
     expect(model.suites.tools?.scores.firstToolMatch).toMatchObject({ n: 3, mean: 0.3333 });
     expect(model.calls.map((row) => row.repeat)).toEqual([0, 0, 0, 1, 1, 1]);
     expect(JSON.stringify(model.calls)).not.toContain('set_timer');
     const markdown = renderMarkdown(report, 'repeat.json');
     expect(markdown).toContain('3 fixtures x 2 repeats');
-    expect(markdown).toContain('TTFT, first attempt per fixture (cold prompt) | 200.0');
-    expect(markdown).toContain('TTFT, repeated attempts per fixture (warm prompt) | 400.0');
+    expect(markdown).toContain('TTFT, first pass per fixture | 200.0');
+    expect(markdown).toContain('TTFT, second pass per fixture | 400.0');
     expect(markdown).toContain('median 300.0, range 200.0..400.0');
     expect(report.limitations.join(' ')).not.toContain('treat scored calls as independent');
+    expect(report.limitations.join(' ')).not.toContain('prompt caching');
+    expect(report.limitations.join(' ')).toContain('pass-order effect');
+    const rebuilt = resummarizeReport(JSON.parse(JSON.stringify(report)) as BenchReport);
+    expect(rebuilt.modelReports[0]?.metrics).toEqual(report.modelReports[0]?.metrics);
+    expect(rebuilt.modelReports[0]?.suites).toEqual(report.modelReports[0]?.suites);
+    expect(rebuilt.limitations).toEqual(report.limitations);
   });
 
   it('refuses a gateway model without rates before calling it', async () => {
