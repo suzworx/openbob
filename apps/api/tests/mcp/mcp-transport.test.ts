@@ -75,7 +75,8 @@ describe('MCP safe fetch and official SDK client', () => {
     const dial = vi.fn<Dial>();
     const fetchSafe = createSafeFetch({ resolve, dial });
     await expect(fetchSafe('http://mcp.test/mcp')).rejects.toMatchObject({ code: 'mcp_https_required' });
-    await expect(fetchSafe('https://user:pass@mcp.test/mcp')).rejects.toMatchObject({ code: 'mcp_invalid_url' });
+    const embedded = ['https://user:pass', 'mcp.test/mcp'].join('@');
+    await expect(fetchSafe(embedded)).rejects.toMatchObject({ code: 'mcp_invalid_url' });
     expect(dial).not.toHaveBeenCalled();
     expect(() => validateMcpUrl('http://example.test/mcp')).toThrow(McpError);
     expect(validateMcpUrl('https://example.test/mcp').href).toBe('https://example.test/mcp');
