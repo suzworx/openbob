@@ -55,3 +55,6 @@ upload is not part of CI and has not been verified with a real key here.
   do not go through `apps/ai/evals/eval-runner.ts` and do not upload.
 - The production-key guard (`BOB_PROD_KEY_FINGERPRINT`) still applies before
   any eval runs or uploads.
+- Git metadata is capped to the commit hash, branch and dirty flag (plus the
+  backend's ancestor commit hashes); author name, author email and commit
+  message are never sent, even when the organisation allows all git metadata.

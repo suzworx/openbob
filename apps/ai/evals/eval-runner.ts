@@ -63,6 +63,9 @@ interface EvalRow {
 }
 
 const BRAINTRUST_PROJECT = 'openbob';
+// Commit and branch only: never author name/email or commit message. The org's
+// login reply may ask for git_metadata collect:"all"; this cap wins over it.
+const BRAINTRUST_GIT_METADATA = { collect: 'some', fields: ['commit', 'branch', 'dirty'] } as const;
 
 function resolveEvalBackend(env: NodeJS.ProcessEnv = process.env): EvalBackend {
   const raw = (env.BOB_EVAL_BACKEND ?? '').trim().toLowerCase();
@@ -136,7 +139,17 @@ async function runBraintrustSuite<I, O, E>(suite: EvalSuite<I, O, E>): Promise<v
   }
   // Loaded only for an opted-in upload, so local runs need no SDK and no network.
   const { init } = await import('braintrust');
-  const experiment = init({ project: BRAINTRUST_PROJECT, experiment: suite.experimentName, apiKey });
+  // flush() resolves even when /logs3 rejects; only onFlushError reports a failed upload.
+  const flushErrors: unknown[] = [];
+  const experiment = init({
+    project: BRAINTRUST_PROJECT,
+    experiment: suite.experimentName,
+    apiKey,
+    gitMetadataSettings: BRAINTRUST_GIT_METADATA,
+    onFlushError: (error: unknown) => {
+      flushErrors.push(error);
+    },
+  });
   // Register the experiment (and fail on a bad key/URL) before spending model calls.
   await experiment.id;
   const totals = await runSuiteRows(suite, (row) => {
@@ -148,8 +161,15 @@ async function runBraintrustSuite<I, O, E>(suite: EvalSuite<I, O, E>): Promise<v
       scores: row.scores,
     });
   });
+  // Print the paid run's scores before flushing so a failed upload never loses them.
+  printSummary(suite.experimentName, suite.data.length, totals, 'local results, Braintrust upload not confirmed');
   await experiment.flush();
-  printSummary(suite.experimentName, suite.data.length, totals, 'Braintrust, uploaded');
+  if (flushErrors.length > 0) {
+    throw new Error(
+      `Braintrust upload failed: ${flushErrors.length} log flush error(s); the experiment rows were not confirmed stored`,
+    );
+  }
+  console.log(`experiment ${suite.experimentName} (Braintrust, uploaded): ${suite.data.length} items`);
 }
 
 /** Runs every row and scorer; uploads only when BOB_EVAL_BACKEND=braintrust is opted in. */
