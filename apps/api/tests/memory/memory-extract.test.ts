@@ -460,6 +460,27 @@ describe('memory extraction worker (default suite)', () => {
       });
     });
 
+    it('shadow: stores four decimals so 0.196 is a would-skip at threshold 0.2 (existing gate_score stays two decimals)', async () => {
+      const made = makeDeps();
+      made.listUnextracted.mockResolvedValue([turn({ messageId: 'msg_gate_round', userText: 'I prefer tea.' })]);
+      made.extractor.mockResolvedValue({
+        ops: [{ op: 'add', kind: 'preference', content: 'Prefers tea.', confidence: 0.9 }],
+        dropped: { secret: 0, sensitive: 0 },
+      });
+      const worker = createMemoryExtractionWorker({ ...made.deps, memoryGate: { score: async () => 0.196, enforce: false } });
+      worker.enqueue('user-a');
+      await settle();
+      await worker.idle();
+      expect(made.journal.mock.calls.find((call) => call[0] === 'v2.memory_gate_shadow')![1]).toEqual({
+        gate_score: 0.196,
+        threshold: 0.2,
+        would_skip: true,
+        extracted_stored: true,
+        stored_ops: 1,
+      });
+      expect(made.journal.mock.calls.find((call) => call[0] === 'v2.memory_extracted')![1]).toMatchObject({ gate_score: 0.2 });
+    });
+
     it('fails open: a gate error extracts and journals only the error class', async () => {
       const boom = new Error('quota for hey Bob, thanks a lot!');
       boom.name = 'AI_APICallError';

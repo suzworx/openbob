@@ -38,11 +38,15 @@ export interface ThresholdRow {
   extractionCallsSaved: number;
   missedMemories: number;
   missedMemoryRate: number;
+  /** Upper bound of the 95% Wilson score interval for the missed-memory rate (0..1). */
+  missedMemoryUpper95: number;
 }
 
 export interface GateReport {
   sampleCount: number;
   ignoredLines: number;
+  recordedThresholds: number[];
+  mixedThresholds: boolean;
   thresholds: ThresholdRow[];
   candidateThreshold: number;
   candidate: ThresholdRow;
@@ -123,9 +127,22 @@ function recordFromObject(entry: Record<string, unknown>): ShadowRecord | null {
   return { gateScore: score, stored: storedValue };
 }
 
+/** Wilson score interval upper bound at 95% confidence (z = 1.959964); 1 when there are no trials. */
+export function wilsonUpper95(successes: number, total: number): number {
+  if (total <= 0) return 1;
+  const z = 1.959963984540054;
+  const z2 = z * z;
+  const p = successes / total;
+  const denominator = 1 + z2 / total;
+  const centre = p + z2 / (2 * total);
+  const margin = z * Math.sqrt((p * (1 - p) + z2 / (4 * total)) / total);
+  return Math.min(1, (centre + margin) / denominator);
+}
+
 /** Parses journal JSON lines; non-shadow events are ignored, malformed shadow records are counted. */
-export function recordsFromJournalText(text: string): { records: ShadowRecord[]; ignoredLines: number } {
+export function recordsFromJournalText(text: string): { records: ShadowRecord[]; ignoredLines: number; recordedThresholds: number[] } {
   const records: ShadowRecord[] = [];
+  const thresholds = new Set<number>();
   let ignoredLines = 0;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
@@ -141,10 +158,14 @@ export function recordsFromJournalText(text: string): { records: ShadowRecord[];
     const entry = parsed as Record<string, unknown>;
     if (entry.event !== SHADOW_EVENT) continue;
     const record = recordFromObject(entry);
-    if (record === null) ignoredLines += 1;
-    else records.push(record);
+    if (record === null) {
+      ignoredLines += 1;
+      continue;
+    }
+    records.push(record);
+    if (typeof entry.threshold === 'number' && Number.isFinite(entry.threshold)) thresholds.add(entry.threshold);
   }
-  return { records, ignoredLines };
+  return { records, ignoredLines, recordedThresholds: [...thresholds].sort((a, b) => a - b) };
 }
 
 function thresholdRow(records: readonly ShadowRecord[], threshold: number): ThresholdRow {
@@ -159,6 +180,7 @@ function thresholdRow(records: readonly ShadowRecord[], threshold: number): Thre
     extractionCallsSaved: skipped,
     missedMemories: missed,
     missedMemoryRate: skipped === 0 ? 0 : missed / skipped,
+    missedMemoryUpper95: wilsonUpper95(missed, skipped),
   };
 }
 
@@ -168,11 +190,19 @@ function percent(rate: number): string {
 
 export function buildGateReport(
   records: readonly ShadowRecord[],
-  options: { thresholds?: readonly number[]; candidateThreshold?: number; bounds?: ReportBounds; ignoredLines?: number } = {},
+  options: {
+    thresholds?: readonly number[];
+    candidateThreshold?: number;
+    bounds?: ReportBounds;
+    ignoredLines?: number;
+    recordedThresholds?: readonly number[];
+  } = {},
 ): GateReport {
   const thresholds = options.thresholds ?? DEFAULT_THRESHOLDS;
   const candidateThreshold = options.candidateThreshold ?? DEFAULT_CANDIDATE_THRESHOLD;
   const bounds = options.bounds ?? REPORT_BOUNDS;
+  const recordedThresholds = [...new Set(options.recordedThresholds ?? [])].sort((a, b) => a - b);
+  const mixedThresholds = recordedThresholds.length > 1;
   const rows = thresholds.map((threshold) => thresholdRow(records, threshold));
   const candidate = rows.find((row) => row.threshold === candidateThreshold) ?? thresholdRow(records, candidateThreshold);
   const reasons: string[] = [];
@@ -180,12 +210,15 @@ export function buildGateReport(
   if (candidate.wouldSkipRate < bounds.minWouldSkipRate) {
     reasons.push(`would-skip rate ${percent(candidate.wouldSkipRate)} < ${percent(bounds.minWouldSkipRate)}`);
   }
-  if (candidate.missedMemoryRate > bounds.maxMissedMemoryRate) {
-    reasons.push(`missed-memory rate ${percent(candidate.missedMemoryRate)} > ${percent(bounds.maxMissedMemoryRate)}`);
+  if (candidate.missedMemoryUpper95 > bounds.maxMissedMemoryRate) {
+    reasons.push(`missed-memory 95% Wilson upper bound ${percent(candidate.missedMemoryUpper95)} > ${percent(bounds.maxMissedMemoryRate)}`);
   }
+  if (mixedThresholds) reasons.push(`mixed recorded thresholds: ${recordedThresholds.map((value) => value.toFixed(2)).join(', ')}`);
   return {
     sampleCount: records.length,
     ignoredLines: options.ignoredLines ?? 0,
+    recordedThresholds,
+    mixedThresholds,
     thresholds: rows,
     candidateThreshold,
     candidate,
@@ -196,38 +229,42 @@ export function buildGateReport(
 }
 
 export function formatGateReport(report: GateReport, source: string): string[] {
+  const thresholdText = report.recordedThresholds.length === 0
+    ? 'unstated'
+    : `${report.recordedThresholds.map((value) => value.toFixed(2)).join(', ')}${report.mixedThresholds ? ' (MIXED)' : ''}`;
   const lines = [
     `memory gate shadow report — source: ${source}`,
-    `shadow records: ${report.sampleCount} (ignored malformed/invalid lines: ${report.ignoredLines})`,
+    `shadow records: ${report.sampleCount} (ignored malformed/invalid lines: ${report.ignoredLines}); recorded threshold values: ${thresholdText}`,
     '',
-    '| threshold | would-skip | would-skip rate | extraction calls saved | missed memory | missed-memory rate |',
-    '| --- | --- | --- | --- | --- | --- |',
+    '| threshold | would-skip | would-skip rate | extraction calls saved | missed memory | missed-memory rate | missed upper 95% (Wilson) |',
+    '| --- | --- | --- | --- | --- | --- | --- |',
     ...report.thresholds.map((row) =>
-      `| ${row.threshold.toFixed(2)} | ${row.wouldSkip} | ${percent(row.wouldSkipRate)} | ${row.extractionCallsSaved} | ${row.missedMemories} | ${percent(row.missedMemoryRate)} |`),
+      `| ${row.threshold.toFixed(2)} | ${row.wouldSkip} | ${percent(row.wouldSkipRate)} | ${row.extractionCallsSaved} | ${row.missedMemories} | ${percent(row.missedMemoryRate)} | ${percent(row.missedMemoryUpper95)} |`),
     '',
-    'definitions: would-skip = gate score < threshold; extraction calls saved = turns with score < threshold (what "on" would skip); "missed memory" = a would-skip turn where extraction stored something (add/update/supersede); missed-memory rate = missed / would-skip turns',
-    `bounds at threshold ${report.candidateThreshold.toFixed(2)}: samples >= ${report.bounds.minSamples}; would-skip rate >= ${percent(report.bounds.minWouldSkipRate)}; missed-memory rate <= ${percent(report.bounds.maxMissedMemoryRate)}`,
+    'definitions: would-skip = gate score < threshold; extraction calls saved = turns with score < threshold (what "on" would skip); "missed memory" = a would-skip turn where extraction stored something (add/update/supersede); missed-memory rate = missed / would-skip turns; upper 95% = Wilson score interval upper bound (z=1.959964, 95% two-sided confidence)',
+    `bounds at threshold ${report.candidateThreshold.toFixed(2)}: samples >= ${report.bounds.minSamples}; would-skip rate >= ${percent(report.bounds.minWouldSkipRate)}; missed-memory upper 95% Wilson bound <= ${percent(report.bounds.maxMissedMemoryRate)}`,
   ];
   const verdict = report.go
-    ? `GO — samples ${report.sampleCount}, would-skip ${report.candidate.wouldSkip} (${percent(report.candidate.wouldSkipRate)}), missed memory ${report.candidate.missedMemories} (${percent(report.candidate.missedMemoryRate)})`
+    ? `GO — samples ${report.sampleCount}, would-skip ${report.candidate.wouldSkip} (${percent(report.candidate.wouldSkipRate)}), missed memory ${report.candidate.missedMemories} (${percent(report.candidate.missedMemoryRate)}, upper 95% ${percent(report.candidate.missedMemoryUpper95)})`
     : `NO-GO — ${report.reasons.join('; ')}`;
   lines.push(`go/no-go (threshold ${report.candidateThreshold.toFixed(2)}): ${verdict}`);
   return lines;
 }
 
 /** Reads a journal file and returns its shadow records (throws a clear error if unreadable). */
-export function readShadowJournal(journalPath: string): { records: ShadowRecord[]; ignoredLines: number } {
+export function readShadowJournal(journalPath: string): { records: ShadowRecord[]; ignoredLines: number; recordedThresholds: number[] } {
   return recordsFromJournalText(readFileSync(journalPath, 'utf8'));
 }
 
 function main(): void {
   const args = parseArgs(process.argv.slice(2));
-  const { records, ignoredLines } = readShadowJournal(args.journalPath);
+  const { records, ignoredLines, recordedThresholds } = readShadowJournal(args.journalPath);
   const report = buildGateReport(records, {
     thresholds: args.thresholds,
     candidateThreshold: args.candidateThreshold,
     bounds: args.bounds,
     ignoredLines,
+    recordedThresholds: recordedThresholds,
   });
   for (const line of formatGateReport(report, args.journalPath)) console.log(line);
   process.exitCode = report.go ? 0 : 1;

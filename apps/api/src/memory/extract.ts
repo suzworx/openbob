@@ -113,6 +113,10 @@ function noteGateScore(score: number): void {
   recordObservationMetrics([{ name: 'memory.gate.score', value: Math.round(Math.min(1, Math.max(0, score)) * 100) }]);
 }
 
+function roundShadowScore(score: number): number {
+  return Math.round(score * 10_000) / 10_000;
+}
+
 /** Shadow comparison record: score, would-skip and whether extraction stored something (counts/scores only). */
 function noteShadowGate(
   gateScore: number,
@@ -122,7 +126,7 @@ function noteShadowGate(
   const wouldSkip = gateScore < MEMORY_GATE_THRESHOLD;
   const stored = storedOps > 0;
   journal('v2.memory_gate_shadow', {
-    gate_score: roundScore(gateScore),
+    gate_score: roundShadowScore(gateScore),
     threshold: MEMORY_GATE_THRESHOLD,
     would_skip: wouldSkip,
     extracted_stored: stored,

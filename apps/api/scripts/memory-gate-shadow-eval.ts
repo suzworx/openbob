@@ -22,8 +22,34 @@ import {
   type GateReport,
 } from './memory-gate-report.ts';
 
-export const MEMORY_TURNS = 30;
-export const NOISE_TURNS = 30;
+export const MEMORY_TURNS = 200;
+export const NOISE_TURNS = 200;
+
+const MEMORY_PHRASES = [
+  'I prefer oat milk in coffee every morning.',
+  'My favourite colour is teal.',
+  'I am allergic to peanuts.',
+  'I usually go for a long walk on Sundays.',
+  'I am learning to play the piano.',
+  'My sister lives in a small coastal town.',
+  'I like my tea without sugar.',
+  'I work from home three days a week.',
+  'I am trying to read more books this year.',
+  'I keep my keys in the blue bowl by the door.',
+];
+
+const NOISE_PHRASES = [
+  'Tell me a fact about clouds today.',
+  'What is a simple way to boil an egg?',
+  'How many minutes are in an hour?',
+  'Give me a short rhyme about the sea.',
+  'What is the capital of a made-up country?',
+  'Can you suggest a name for a paper plane?',
+  'How do I fold a square piece of paper?',
+  'What is a good colour for a kite?',
+  'Tell me something interesting about rainbows.',
+  'What is the plural of the word cloud?',
+];
 
 type TurnLabel = 'memory' | 'noise';
 
@@ -36,6 +62,8 @@ interface LabelledTurn {
 function buildTurns(): LabelledTurn[] {
   const turns: LabelledTurn[] = [];
   for (let index = 0; index < MEMORY_TURNS; index += 1) {
+    const memoryPhrase = MEMORY_PHRASES[index % MEMORY_PHRASES.length] ?? MEMORY_PHRASES[0] ?? '';
+    const noisePhrase = NOISE_PHRASES[index % NOISE_PHRASES.length] ?? NOISE_PHRASES[0] ?? '';
     turns.push({
       label: 'memory',
       index,
@@ -43,7 +71,7 @@ function buildTurns(): LabelledTurn[] {
         messageId: `msg_shadow_memory_${index}`,
         conversationId: `cnv_shadow_${index}`,
         surface: 'web_text',
-        userText: `Synthetic memory turn ${index}: I prefer oat milk in coffee every morning.`,
+        userText: `Synthetic memory turn ${index}: ${memoryPhrase}`,
         assistantText: 'Noted.',
       },
     });
@@ -54,8 +82,8 @@ function buildTurns(): LabelledTurn[] {
         messageId: `msg_shadow_noise_${index}`,
         conversationId: `cnv_shadow_${index}`,
         surface: 'web_text',
-        userText: `Synthetic noise turn ${index}: tell me a fact about clouds today.`,
-        assistantText: 'Clouds are made of water droplets.',
+        userText: `Synthetic noise turn ${index}: ${noisePhrase}`,
+        assistantText: 'Here is a short answer.',
       },
     });
   }
@@ -121,12 +149,13 @@ export async function runShadowEvaluation(options: { candidateThreshold?: number
   worker.enqueue('synthetic-account');
   await worker.idle();
   await worker.stop();
-  const { records, ignoredLines } = recordsFromJournalText(journalLines.join('\n'));
+  const { records, ignoredLines, recordedThresholds } = recordsFromJournalText(journalLines.join('\n'));
   const report = buildGateReport(records, {
     candidateThreshold: options.candidateThreshold ?? DEFAULT_CANDIDATE_THRESHOLD,
     thresholds: [0.05, 0.1, 0.2, 0.3, 0.4, 0.5],
     bounds: REPORT_BOUNDS,
     ignoredLines,
+    recordedThresholds,
   });
   const lines = [
     `synthetic shadow evaluation: ${labelled.length} turns (${MEMORY_TURNS} labelled memory-worthy, ${NOISE_TURNS} noise) through the real createMemoryExtractionWorker in shadow mode; gate scorer and extractor are deterministic label-driven doubles (no model call)`,
