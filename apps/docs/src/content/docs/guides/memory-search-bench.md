@@ -37,12 +37,25 @@ when the hedged p95 is not at least 10% lower than the unhedged p95
 2%, when replay recall is below 0.95, or when an other-account row leaks into a
 result.
 
-The hedge has a cost: with the default replay plan (seed 1, 500 measured
-queries) it starts a second embedding request for 190 of 500 queries (38.0%),
-measured with the replay schedule simulation on 2026-12-22 on the Windows dev
-PC, sample 500; the benchmark prints the measured extra-request count of its
-own run. The second request is only sent when the first is still pending at the
-delay.
+The hedge has a cost. In the `memory-bench` CI replay run on 2026-12-22
+(Ubuntu runner, 4 vCPU Intel Xeon 6973P-C, 15.6 GB RAM, Node v24.24.0,
+PostgreSQL 17.6, 500 measured queries, seed 1) the hedged pass made 689
+embedding calls versus 500 unhedged, i.e. **189 extra requests (37.8% of
+measured queries)**; the benchmark prints the measured extra-request count of
+its own run. The second request is only sent when the first is still pending at
+the delay.
+
+Latest CI replay result from that run (simulated embedding delays, **not live
+latency proof**; `npm run memory:bench -- --embedder=replay --queries=500` in
+the `memory-bench` job, sample 500 measured queries after 25 warm-up, 10,000
+target memories + 2 x 2,000 other-account rows, topK 8):
+
+| pass | p50 | p95 | p99 | fallback | recall@8 | leaks |
+| --- | --- | --- | --- | --- | --- | --- |
+| unhedged (hedge 0 ms) | 467.7 ms | 1226.5 ms | 1818.4 ms | 0.20% (1/500) | 0.998 | 0 |
+| hedged (500 ms) | 468.2 ms | 982.9 ms | 1276.0 ms | 0.00% (0/500) | 1.000 | 0 |
+
+p95 was 243.5 ms (19.9%) lower than unhedged; `GO: all bounds passed`.
 
 The two modes:
 
@@ -90,8 +103,9 @@ hedge count are covered by
 - The benchmark runs queries one at a time against local Postgres on one
   machine; it does not measure concurrent turns, network latency to a hosted
   database, or provider load during an incident.
-- Extra cost: the second request fires for 190 of 500 measured queries (38.0%)
-  under the default seed-1 replay distribution. Set `BOB_MEMORY_EMBED_HEDGE_MS=0`
-  to disable it, or raise it to trade tail latency for fewer extra requests.
-  The existing repeat-query embedding cache (`BOB_EMBED_CACHE=on`) is opt-in and
-  stays off by default.
+- Extra cost: the second request fired for 189 of 500 measured queries (37.8%)
+  in the 2026-12-22 CI `memory-bench` replay run (Ubuntu runner, 4 vCPU, Node
+  v24.24.0, sample 500). Set `BOB_MEMORY_EMBED_HEDGE_MS=0` to disable it, or
+  raise it to trade tail latency for fewer extra requests. The existing
+  repeat-query embedding cache (`BOB_EMBED_CACHE=on`) is opt-in and stays off by
+  default.
