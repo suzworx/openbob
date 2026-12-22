@@ -10,7 +10,10 @@
  *  - google/*    implicit caching only: nothing to send, but it hits only on one
  *                backend, so BOB_GATEWAY_ORDER (e.g. "vertex") pins the order.
  *
- * Every function reads its env on each call so a test can flip it.
+ * With a direct chat provider (BOB_CHAT_PROVIDER=google or vertex) the model
+ * family is always google, the Gateway order is not sent, and the Gemini
+ * thinking budget still applies. Every function reads its env on each call so
+ * a test can flip it.
  */
 import type { ToolLoopAgent } from 'ai';
 import { BOB_CHAT_MODEL } from './config.ts';
@@ -20,7 +23,13 @@ type AgentProviderOptions = NonNullable<NonNullable<ConstructorParameters<typeof
 
 export type ProviderFamily = 'openai' | 'anthropic' | 'google' | 'other';
 
+function directChatProvider(): boolean {
+  const provider = (process.env.BOB_CHAT_PROVIDER ?? '').trim();
+  return provider === 'google' || provider === 'vertex';
+}
+
 export function providerFamily(modelId: string = BOB_CHAT_MODEL): ProviderFamily {
+  if (directChatProvider()) return 'google';
   const prefix = modelId.split('/')[0];
   return prefix === 'openai' || prefix === 'anthropic' || prefix === 'google' ? prefix : 'other';
 }
@@ -52,7 +61,7 @@ export function cacheProviderOptions(
 ): AgentProviderOptions | undefined {
   const options: AgentProviderOptions = {};
   if (cacheKey && providerFamily(modelId) === 'openai') options.openai = { promptCacheKey: digest(cacheKey) };
-  const order = (process.env.BOB_GATEWAY_ORDER ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const order = directChatProvider() ? [] : (process.env.BOB_GATEWAY_ORDER ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   if (order.length > 0) options.gateway = { order };
   return Object.keys(options).length > 0 ? options : undefined;
 }

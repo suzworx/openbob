@@ -81,7 +81,7 @@ const py = (process.env.BOB_PY ?? (process.platform === 'win32' ? 'py -3.11' : '
 // The single list of env names whose literal values are secrets. Add a name
 // here, never a second named-env regex.
 export const SECRET_ENV_NAMES = [
-  'OPENROUTER_API_KEY', 'AI_GATEWAY_API_KEY', 'BOB_V2_HOST', 'BOB_WEB_TOKEN',
+  'OPENROUTER_API_KEY', 'AI_GATEWAY_API_KEY', 'GEMINI_API_KEY', 'BOB_V2_HOST', 'BOB_WEB_TOKEN',
   'BOB_DATABASE_URL', 'SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_ACCESS_TOKEN',
   'SUPABASE_DB_PASSWORD', 'DEVICE_SHARED_SECRET', 'SMTP_PASS', 'SMTP_PASSWORD', 'BOB_SMTP_PASSWORD',
   'NOTIFY_EMAIL_SECRET', 'BOB_NOTIFY_EMAIL_SECRET',
