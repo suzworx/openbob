@@ -8,6 +8,7 @@ import { QuerySchema } from './platform/observability/operator-metrics.ts';
 import { BobAppActionSchema, BobAppCreateSchema, BobAppDeleteSchema, BobAppMutationSchema, BobAppsQuerySchema } from './bob-apps/api-schemas.ts';
 import { DiagnosticsBundleSchema } from './devices/control/protocol.ts';
 import { TimerCancelResponseSchema } from './timers/http.ts';
+import { TrainingConsentRequestSchema, TrainingConsentResponseSchema } from './account/training-export-schemas.ts';
 
 const id = z.object({ id: z.string().uuid() });
 const notOwnedDevice = { description: 'The device is missing or belongs to another account.' };
@@ -450,6 +451,12 @@ const explicitWebApiDocOverrides: ApiOverrides = {
   'POST /api/admin/accounts/manage': { description: 'For accounts.admin, enables or disables an account or grants or revokes administrator status.' },
   'DELETE /api/events/:id/attendees': { query: z.object({ user_id: z.string().uuid() }) },
   'GET /api/admin/access': { responseStatus: 204, description: 'Checks account administration scope and active account session.' },
+  'GET /api/account/training-export/consent': { responseSchema: TrainingConsentResponseSchema,
+    description: 'Returns the signed-in account\'s recorded training-data export consent (off by default) when the training export feature is enabled.' },
+  'PUT /api/account/training-export/consent': { body: TrainingConsentRequestSchema, responseSchema: TrainingConsentResponseSchema,
+    description: 'Records explicit consent to export this account\'s own private conversations for model training, or revokes it. Consent is checked at export time.' },
+  'GET /api/account/training-export': { responseType: 'application/x-ndjson',
+    description: 'Streams the signed-in account\'s own private conversations as TRL chat JSONL only while explicit consent is currently granted; otherwise 403.' },
   'GET /health': { security: 'public', responseSchema: z.object({
     ok: z.boolean(), protocol: z.string(), path: z.string(),
     schema_version: z.string().nullable(), schema_expected: z.string().nullable(),

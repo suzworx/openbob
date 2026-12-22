@@ -857,6 +857,18 @@
   },
   {
     "method": "GET",
+    "path": "/api/account/training-export/consent"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/account/training-export/consent"
+  },
+  {
+    "method": "GET",
+    "path": "/api/account/training-export"
+  },
+  {
+    "method": "GET",
     "path": "/api/search"
   },
   {

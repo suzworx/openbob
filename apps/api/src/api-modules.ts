@@ -41,6 +41,7 @@ import { createSearchRouter } from './conversations/search-http.ts';
 import { deleteMessagesFromRoute, markReplyInterruptedRoute } from './conversations/messages-http.ts';
 import { webChat, webChatStop } from './conversations/chat-http.ts';
 import { createExportRouter } from './account/export-http.ts';
+import { createTrainingExportRouter } from './account/training-export-http.ts';
 import { createMemoriesRouter } from './memory/http.ts';
 import { createNotificationsRouter } from './notifications/http.ts';
 import { createPushRouter } from './notifications/push-http.ts';
@@ -256,6 +257,7 @@ export const apiModules: readonly ApiModule[] = [
       deviceSessions: deps.deviceSessions,
     }));
     app.use('/api/account', createExportRouter({ getDb: deps.getDb, requireActiveSession: requireActiveSession(deps.getDb) }));
+    app.use('/api/account', createTrainingExportRouter({ getDb: deps.getDb, requireActiveSession: requireActiveSession(deps.getDb) }));
   }),
   // 014 search (CU-SEARCH-1): scoped search across tasks, notes, events and
   // threads; authorization lives in the query (RLS), so an inaccessible space

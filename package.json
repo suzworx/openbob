@@ -41,6 +41,7 @@
     "check:migration-order": "node scripts/migration-order.mjs",
     "check:ios-design": "node scripts/check-ios-design.mjs",
     "check:unit-gates": "node scripts/check-unit-gates.mjs",
+    "training:synthetic": "tsx tools/training-export/generate.ts",
     "check:marketing-pack": "node --import tsx scripts/check-marketing-pack.mjs",
     "memory:backfill": "tsx apps/api/scripts/backfill-memory-embeddings.ts",
     "memory:bench": "tsx apps/api/scripts/memory-search-bench.ts",

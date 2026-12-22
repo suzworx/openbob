@@ -112,6 +112,9 @@ const HANDLED: Record<string, Handler> = {
   // User-connected MCP servers (20261222120000_mcp_connections.sql); discovered tools cascade.
   'mcp_connections.user_id': PURGE,
   'approval_proposals.user_id': PURGE,
+  // Consent-gated training-data export (20261222140000_training_export_consent.sql):
+  // purgeAccountContent deletes it (account/store.ts) and the user_id FK cascades on auth.users deletion.
+  'training_export_consents.user_id': PURGE,
   'approval_audit.user_id': { cascadeFrom: 'approval_proposals' },
   'notifications.recipient_user_id': { definer: 'purge_account_notifications(uuid)' },
   'push_devices.user_id': { definer: 'purge_account_push(uuid)' },

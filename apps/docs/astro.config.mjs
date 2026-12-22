@@ -57,6 +57,7 @@ export default defineConfig({
             { label: 'Connect Google Workspace', slug: 'guides/google-workspace' },
             { label: 'Connect MCP tool servers', slug: 'guides/mcp-servers' },
             { label: 'Monitor and debug', slug: 'guides/observability' },
+            { label: 'Export training data with consent', slug: 'guides/training-export' },
             { label: 'Measure token latency', slug: 'guides/token-latency-metrics' },
             { label: 'Run the evals', slug: 'guides/evals' },
             { label: 'Upload evals to Braintrust', slug: 'guides/braintrust-eval-upload' },

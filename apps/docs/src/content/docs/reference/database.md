@@ -98,6 +98,7 @@ conclusion.
 | `bob.task_subscribers` | `20260916052000_tasks_init.sql` | enable + force |
 | `bob.tasks` | `20260916052000_tasks_init.sql` | enable + force |
 | `bob.tool_preferences` | `20261023080000_tool_preferences.sql` | enable + force |
+| `bob.training_export_consents` | `20261222140000_training_export_consent.sql` | enable + force |
 | `bob.turn_metrics` | `20261004100000_turn_metrics.sql` | enable + force |
 | `bob.user_scopes` | `20261004130000_user_scopes.sql` | enable + force |
 | `bob.user_state` | `20261003120000_user_state_expand.sql` | enable + force |
