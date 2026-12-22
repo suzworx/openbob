@@ -21,7 +21,9 @@ npm run eval:advice
 npm run eval:helpfulness
 ```
 
-Nothing is uploaded. The judge model is `BOB_EVAL_JUDGE_MODEL`, which follows `BOB_CHAT_MODEL` when empty.
+Nothing is uploaded by default. Set `BOB_EVAL_BACKEND=braintrust` with `BRAINTRUST_API_KEY` to upload
+each suite as an experiment; see [Upload evals to Braintrust](/guides/braintrust-eval-upload/).
+The judge model is `BOB_EVAL_JUDGE_MODEL`, which follows `BOB_CHAT_MODEL` when empty.
 
 ## What the main suites score
 
