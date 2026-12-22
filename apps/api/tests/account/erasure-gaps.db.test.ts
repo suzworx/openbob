@@ -110,7 +110,8 @@ const HANDLED: Record<string, Handler> = {
   // Cached pictures (20261202130000_pictures.sql); the 24 h purge is not erasure.
   'pictures.user_id': PURGE,
   'approval_proposals.user_id': PURGE,
-  // Consent-gated training-data export (20261222130000_training_export_consent.sql); purgeAccountContent deletes it.
+  // Consent-gated training-data export (20261222130000_training_export_consent.sql):
+  // purgeAccountContent deletes it (account/store.ts) and the user_id FK cascades on auth.users deletion.
   'training_export_consents.user_id': PURGE,
   'approval_audit.user_id': { cascadeFrom: 'approval_proposals' },
   'notifications.recipient_user_id': { definer: 'purge_account_notifications(uuid)' },

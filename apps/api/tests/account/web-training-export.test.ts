@@ -13,6 +13,7 @@ import { webErrorHandler } from '../../src/platform/http/errors.ts';
 import { createTrainingExportRouter } from '../../src/account/training-export-http.ts';
 import { getTrainingConsent, readTrainingExport, setTrainingConsent } from '../../src/account/training-export-store.ts';
 import { purgeAccountContent } from '../../src/account/store.ts';
+import { deleteAccount } from '../../src/workflows/workflow-account-deletion.ts';
 import { appendMessage, createConversation, deleteConversation, deleteMessagesFrom } from '../../src/conversations/store.ts';
 import { createThread, postMessage } from '../../src/conversations/thread-store.ts';
 import { addMember, createSpace } from '../../src/spaces/store.ts';
@@ -322,5 +323,30 @@ describe('consent-gated training-data export', () => {
     expect(await getTrainingConsent(db, account.userId)).toEqual({ granted: false, version: null, granted_at: null, revoked_at: null, updated_at: null });
     const rows = await withUserRaw(pg, account.userId, (tx) => tx.query('select 1 from bob.training_export_consents'));
     expect(rows.rows).toEqual([]);
+  });
+
+  it('removes the consent row on account deletion and when auth.users cascades', async () => {
+    const account = await addAccount(pg);
+    const token = await tokenFor(account);
+    await call('PUT', '/api/account/training-export/consent', token, { granted: true });
+    const before = await withUserRaw(pg, account.userId, (tx) => tx.query('select 1 from bob.training_export_consents'));
+    expect(before.rows).toHaveLength(1);
+    const result = await deleteAccount(
+      { db, deviceSessions: { closeDevice: vi.fn() }, now: () => FIXED_NOW },
+      { userId: account.userId },
+    );
+    expect(result).toEqual({ outcome: 'deleted' });
+    expect(await getTrainingConsent(db, account.userId)).toEqual({ granted: false, version: null, granted_at: null, revoked_at: null, updated_at: null });
+    const after = await withUserRaw(pg, account.userId, (tx) => tx.query('select 1 from bob.training_export_consents'));
+    expect(after.rows).toEqual([]);
+
+    const cascade = await addAccount(pg);
+    const cascadeToken = await tokenFor(cascade);
+    await call('PUT', '/api/account/training-export/consent', cascadeToken, { granted: true });
+    const cascadeBefore = await withUserRaw(pg, cascade.userId, (tx) => tx.query('select 1 from bob.training_export_consents'));
+    expect(cascadeBefore.rows).toHaveLength(1);
+    await withAdmin(adminUrl, (admin) => admin.unsafe('delete from auth.users where id = $1::uuid', [cascade.userId]));
+    const cascadeAfter = await withUserRaw(pg, cascade.userId, (tx) => tx.query('select 1 from bob.training_export_consents'));
+    expect(cascadeAfter.rows).toEqual([]);
   });
 });

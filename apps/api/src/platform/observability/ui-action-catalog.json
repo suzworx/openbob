@@ -2555,7 +2555,6 @@
     "category": "action"
   },
   {
-
     "id": "devices.devices-page.device-menu.more-menu.set-open.open-change",
     "trigger": "onOpenChange",
     "category": "action"
