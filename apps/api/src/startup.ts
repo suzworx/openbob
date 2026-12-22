@@ -5,6 +5,9 @@
  */
 import {
   AI_STUB_MODE,
+  FOLLOW_CHAT_ROLES,
+  GATEWAY_ONLY_ROLES,
+  chatProviderStatus,
   debugLog,
   isDebugEnabled,
   liveKeyRefusal,
@@ -30,13 +33,15 @@ const journal = moduleJournal('server');
 
 /** The effective configuration, resolved. Model/voice/format choices are invisible in the journal but decide how every reply sounds. */
 function logEffectiveConfig(port: number, journalPath: string, debugPath: string): void {
+  const chatProvider = chatProviderStatus();
   debugLog('server.config', {
     port,
     path: V2_PATH,
     protocol: V2_PROTOCOL,
     journal_path: journalPath,
     debug_path: debugPath,
-    chat_model: process.env.BOB_CHAT_MODEL ?? '(default)',
+    chat_provider: chatProvider.valid ? chatProvider.provider : 'invalid',
+    chat_model: chatProvider.valid ? chatProvider.model : '(invalid)',
     gateway_base_url: process.env.BOB_GATEWAY_BASE_URL ?? '(default)',
     stt_model: BOB_STT_MODEL,
     stt_language: process.env.BOB_STT_LANGUAGE ?? '(unset - provider auto-detects)',
@@ -114,6 +119,19 @@ function refusePayloadFlagsInProduction(): void {
 }
 
 /**
+ * Bad or partial chat-provider configuration (BOB_CHAT_PROVIDER=google without
+ * GEMINI_API_KEY or a Gemini model, vertex without project/location/ADC, or an
+ * unknown provider) refuses to boot, naming only variables, never values.
+ */
+function refuseBadChatProvider(): void {
+  const status = chatProviderStatus();
+  if (status.valid) return;
+  journal('v2.chat_provider_error', { provider: status.provider });
+  console.error(`\n${status.error}.\n`);
+  process.exit(1);
+}
+
+/**
  * #1041: test traffic once spent the production key's budget. A production
  * server refuses the dev/test key, and every other server refuses the
  * production key unless BOB_ALLOW_PROD_KEY=1: a local server is what live
@@ -147,6 +165,18 @@ export function journalSpeechConfig(): void {
   });
 }
 
+/** Journals which chat provider serves the chat model and which roles stay on the AI Gateway. */
+export function journalChatProvider(): void {
+  const status = chatProviderStatus();
+  if (!status.valid) return;
+  journal('v2.chat_provider', {
+    provider: status.provider,
+    model: status.model,
+    gateway_roles: GATEWAY_ONLY_ROLES.join(','),
+    follow_chat_roles: FOLLOW_CHAT_ROLES.join(','),
+  });
+}
+
 /** #550: BOB_AI_STUB=1 and =scripted are both BOB_AI_STUB; `variant` says whether the web chat answers canned or from the scripted stub agent. */
 function journalAiStubMode(): void {
   const viaAiStub = process.env.BOB_AI_STUB === '1' || process.env.BOB_AI_STUB === 'scripted';
@@ -167,6 +197,7 @@ export function bootChecks(port: number, journalPath: string, debugPath: string)
   // A privacy refusal comes before every other, the debug sink and config log included: the
   // effective config carries the system instructions, which must not reach any output of a refused boot.
   refusePayloadFlagsInProduction();
+  refuseBadChatProvider();
   refuseWrongAiKey();
   if (isDebugEnabled()) {
     setDebugSink(openJournalFile(debugPath));
@@ -178,6 +209,7 @@ export function bootChecks(port: number, journalPath: string, debugPath: string)
   refuseDirectDatabaseHostInProduction();
   refuseBadAuthConfig();
   journalSpeechConfig();
+  journalChatProvider();
   if (isProduction()) journal('v2.production_mode', {});
   if (AI_STUB_MODE) journalAiStubMode();
 }
