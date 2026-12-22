@@ -64,6 +64,19 @@ describe.each(['google', 'vertex'] as const)('direct chat provider %s', (provide
   });
 });
 
+describe('self-hosted providers', () => {
+  it('send no Gateway cache key, provider order or Gemini thinking options', () => {
+    for (const provider of ['nim', 'vllm', 'trtllm'] as const) {
+      vi.stubEnv('BOB_CHAT_PROVIDER', provider);
+      vi.stubEnv('BOB_GATEWAY_ORDER', 'vertex');
+      expect(providerFamily('openai/gpt-4o')).toBe('other');
+      expect(providerFamily('Qwen/Qwen3-8B')).toBe('other');
+      expect(cacheProviderOptions('conv-1', digest, 'openai/gpt-4o')).toBeUndefined();
+      expect(withThinkingBudget(undefined, 'google/gemini-3.5-flash-lite')).toBeUndefined();
+    }
+  });
+});
+
 describe('explicit gateway keeps its cache behaviour', () => {
   it('keeps the Gateway order and the provider prefix family', () => {
     vi.stubEnv('BOB_CHAT_PROVIDER', 'gateway');

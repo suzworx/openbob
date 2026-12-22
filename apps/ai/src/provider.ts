@@ -8,14 +8,64 @@
  */
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createVertex } from '@ai-sdk/google-vertex';
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import type { LanguageModel } from 'ai';
 import { readFileSync, statSync } from 'node:fs';
 import { gateway } from './gateway.ts';
 
 type V4LanguageModel = Extract<LanguageModel, { specificationVersion: 'v4' }>;
 
-const CHAT_PROVIDERS = ['gateway', 'google', 'vertex'] as const;
+const CHAT_PROVIDERS = ['gateway', 'google', 'vertex', 'nim', 'vllm', 'trtllm'] as const;
 type ChatProviderId = (typeof CHAT_PROVIDERS)[number];
+const SELF_HOSTED_IDS = ['nim', 'vllm', 'trtllm'] as const;
+type SelfHostedPresetId = (typeof SELF_HOSTED_IDS)[number];
+
+interface SelfHostedPreset {
+  readonly name: string;
+  /** Health/readiness path from the server origin. */
+  readonly healthPath: string;
+  /** Send stream_options.include_usage for streaming usage. */
+  readonly includeUsage: boolean;
+  /** response_format json_schema (true) or json_object (false). */
+  readonly supportsStructuredOutputs: boolean;
+  /** Tool-call flags for the serve command (documented in the self-hosted guide). */
+  readonly toolCallSetup: string;
+}
+
+/** Real per-server differences the presets apply; commands are from each project's official docs. */
+export const SELF_HOSTED_PRESETS: Readonly<Record<SelfHostedPresetId, SelfHostedPreset>> = Object.freeze({
+  nim: Object.freeze({
+    name: 'NVIDIA NIM',
+    healthPath: '/v1/health/ready',
+    // NIM stream_options.include_usage defaults to true and its JSON mode uses response_format json_object.
+    includeUsage: false,
+    supportsStructuredOutputs: false,
+    toolCallSetup: 'nim-serve --enable-auto-tool-choice --tool-call-parser qwen3_coder (vLLM backend; NIM_PASSTHROUGH_ARGS in orchestrated deployments; SGLang also accepts --tool-call-parser <parser>)',
+  }),
+  vllm: Object.freeze({
+    name: 'vLLM',
+    healthPath: '/health',
+    includeUsage: true,
+    supportsStructuredOutputs: true,
+    toolCallSetup: '--enable-auto-tool-choice --tool-call-parser hermes',
+  }),
+  trtllm: Object.freeze({
+    name: 'TensorRT-LLM trtllm-serve',
+    healthPath: '/health',
+    includeUsage: true,
+    supportsStructuredOutputs: true,
+    toolCallSetup: '--tool_parser qwen3 (or --tool_parser auto)',
+  }),
+});
+
+function isSelfHosted(provider: ChatProviderId): provider is SelfHostedPresetId {
+  return (SELF_HOSTED_IDS as readonly string[]).includes(provider);
+}
+
+/** Health/readiness URL for a self-hosted server, from the server origin (not under /v1). */
+export function selfHostedHealthUrl(baseURL: string, preset: SelfHostedPresetId): string {
+  return new URL(SELF_HOSTED_PRESETS[preset].healthPath, new URL(baseURL).origin).href;
+}
 
 /** Roles that always use the AI Gateway, whichever chat provider is selected. */
 export const GATEWAY_ONLY_ROLES = ['speech', 'embeddings', 'eval_judge', 'memory_gate', 'picture_vet'] as const;
@@ -24,8 +74,10 @@ export const FOLLOW_CHAT_ROLES = ['memory_extract', 'memory_judge', 'routine_sum
 
 const DEFAULT_CHAT_MODEL = 'openai/gpt-4o';
 const GOOGLE_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const SELF_HOSTED_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/;
 const PROJECT_ID = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
 const LOCATION = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const BASE_URL_ERROR = 'BOB_SELF_HOSTED_BASE_URL must be an http(s) URL ending in /v1 such as http://localhost:8000/v1 (no credentials, query or fragment)';
 
 export interface ChatProviderSetup {
   provider: ChatProviderId;
@@ -131,6 +183,40 @@ function validateVertex(env: Env): ChatProviderValidation {
   };
 }
 
+function validateSelfHostedBaseUrl(raw: string | undefined, provider: SelfHostedPresetId): { ok: true; baseURL: string } | { ok: false; error: string } {
+  const value = raw?.trim() ?? '';
+  if (value === '') return { ok: false, error: `BOB_CHAT_PROVIDER=${provider} requires ${BASE_URL_ERROR}` };
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return { ok: false, error: BASE_URL_ERROR };
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return { ok: false, error: BASE_URL_ERROR };
+  if (url.username !== '' || url.password !== '') return { ok: false, error: BASE_URL_ERROR };
+  if (url.search !== '' || url.hash !== '' || url.hostname === '') return { ok: false, error: BASE_URL_ERROR };
+  const path = url.pathname.replace(/\/+$/u, '');
+  if (!path.endsWith('/v1')) return { ok: false, error: BASE_URL_ERROR };
+  return { ok: true, baseURL: `${url.origin}${path}` };
+}
+
+function validateSelfHosted(env: Env, provider: SelfHostedPresetId): ChatProviderValidation {
+  const base = validateSelfHostedBaseUrl(env.BOB_SELF_HOSTED_BASE_URL, provider);
+  if (!base.ok) return { ok: false, provider, error: base.error };
+  const modelId = nonEmpty(env.BOB_CHAT_MODEL);
+  if (modelId === undefined) {
+    return { ok: false, provider, error: `BOB_CHAT_PROVIDER=${provider} requires BOB_CHAT_MODEL to be set to the model id served by the endpoint (for example Qwen/Qwen3-8B)` };
+  }
+  if (!SELF_HOSTED_MODEL_ID.test(modelId)) return { ok: false, provider, error: 'BOB_CHAT_MODEL must be a model id (letters, digits, ., _, :, - and /)' };
+  const apiKey = nonEmpty(env.BOB_SELF_HOSTED_API_KEY);
+  return {
+    ok: true,
+    provider,
+    modelId,
+    setup: { provider, modelId, baseURL: base.baseURL, ...(apiKey === undefined ? {} : { apiKey }) },
+  };
+}
+
 /** Validates the provider environment; messages name variables only, never their values. */
 export function validateChatProvider(env: Env = process.env): ChatProviderValidation {
   const raw = env.BOB_CHAT_PROVIDER;
@@ -138,7 +224,8 @@ export function validateChatProvider(env: Env = process.env): ChatProviderValida
   if (provider === 'gateway') return validateGateway(env);
   if (provider === 'google') return validateGoogle(env);
   if (provider === 'vertex') return validateVertex(env);
-  return { ok: false, provider: 'invalid', error: 'BOB_CHAT_PROVIDER must be one of gateway, google or vertex' };
+  if (provider === 'nim' || provider === 'vllm' || provider === 'trtllm') return validateSelfHosted(env, provider);
+  return { ok: false, provider: 'invalid', error: 'BOB_CHAT_PROVIDER must be one of gateway, google, vertex, nim, vllm or trtllm' };
 }
 
 /** What boot journals and checks: the resolved provider and model, or the refusal error. Never secret values. */
@@ -162,6 +249,18 @@ export function createChatModel(setup: ChatProviderSetup, deps: ChatModelDeps = 
     const provider = createGoogleGenerativeAI({
       apiKey: setup.apiKey ?? '',
       ...(setup.baseURL === undefined ? {} : { baseURL: setup.baseURL }),
+      ...fetchOverride,
+    });
+    return provider(setup.modelId);
+  }
+  if (isSelfHosted(setup.provider)) {
+    const preset = SELF_HOSTED_PRESETS[setup.provider];
+    const provider = createOpenAICompatible({
+      name: setup.provider,
+      baseURL: setup.baseURL ?? '',
+      ...(setup.apiKey === undefined ? {} : { apiKey: setup.apiKey }),
+      includeUsage: preset.includeUsage,
+      supportsStructuredOutputs: preset.supportsStructuredOutputs,
       ...fetchOverride,
     });
     return provider(setup.modelId);

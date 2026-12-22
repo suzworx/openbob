@@ -49,6 +49,8 @@ function boot(env: Record<string, string>): BootResult {
         GOOGLE_VERTEX_LOCATION: '',
         GOOGLE_VERTEX_API_KEY: '',
         GOOGLE_APPLICATION_CREDENTIALS: '',
+        BOB_SELF_HOSTED_BASE_URL: '',
+        BOB_SELF_HOSTED_API_KEY: '',
         BOB_V2_PORT: '0',
         BOB_V2_JOURNAL: journalPath,
         BOB_DEBUG_LOG: join(dir, 'debug.log'),
@@ -106,6 +108,54 @@ describe('chat provider boot gate', () => {
     expect(result.events.map((entry) => entry.event)).not.toContain('v2.chat_provider_error');
     for (const output of [result.stderr, result.stdout, JSON.stringify(result.events)]) expect(output).not.toContain(key);
   }, 90_000);
+
+  it('refuses a self-hosted provider whose base URL has credentials, never echoing URL or key', () => {
+    const key = 'synthetic-self-hosted-key-not-real';
+    const result = boot({
+      BOB_CHAT_PROVIDER: 'vllm',
+      BOB_CHAT_MODEL: 'Qwen/Qwen3-8B',
+      BOB_SELF_HOSTED_BASE_URL: 'https://user:supersecret@example.test/v1',
+      BOB_SELF_HOSTED_API_KEY: key,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('BOB_SELF_HOSTED_BASE_URL');
+    for (const output of [result.stderr, result.stdout, JSON.stringify(result.events)]) {
+      expect(output).not.toContain('supersecret');
+      expect(output).not.toContain('example.test');
+      expect(output).not.toContain(key);
+    }
+    const refused = result.events.filter((entry) => entry.event === 'v2.chat_provider_error');
+    expect(refused).toHaveLength(1);
+    expect(refused[0]).toMatchObject({ provider: 'vllm' });
+    expect(Object.keys(refused[0] ?? {}).filter((name) => !ENVELOPE.has(name))).toEqual(['provider']);
+  }, 90_000);
+
+  it('refuses a self-hosted provider without BOB_CHAT_MODEL', () => {
+    const result = boot({
+      BOB_CHAT_PROVIDER: 'trtllm',
+      BOB_SELF_HOSTED_BASE_URL: 'http://localhost:8000/v1',
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('BOB_CHAT_MODEL');
+    expect(result.events.find((entry) => entry.event === 'v2.chat_provider_error')).toMatchObject({ provider: 'trtllm' });
+  }, 90_000);
+
+  it('accepts a complete self-hosted config, reaches the missing-database refusal and leaks nothing', () => {
+    const key = 'synthetic-self-hosted-key-real-not';
+    const result = boot({
+      BOB_CHAT_PROVIDER: 'nim',
+      BOB_CHAT_MODEL: 'Qwen/Qwen3-8B',
+      BOB_SELF_HOSTED_BASE_URL: 'http://192.0.2.10:8000/v1',
+      BOB_SELF_HOSTED_API_KEY: key,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(DATABASE_URL_REQUIRED);
+    expect(result.events.map((entry) => entry.event)).not.toContain('v2.chat_provider_error');
+    for (const output of [result.stderr, result.stdout, JSON.stringify(result.events)]) {
+      expect(output).not.toContain('192.0.2.10');
+      expect(output).not.toContain(key);
+    }
+  }, 90_000);
 });
 
 describe('journalChatProvider', () => {
@@ -131,5 +181,32 @@ describe('journalChatProvider', () => {
       gateway_roles: 'speech,embeddings,eval_judge,memory_gate,picture_vet',
       follow_chat_roles: 'memory_extract,memory_judge,routine_summary',
     })]);
+  });
+
+  it('journals a self-hosted provider and model without its URL or key', async () => {
+    const key = 'synthetic-self-hosted-key-not-real';
+    vi.stubEnv('BOB_CHAT_PROVIDER', 'vllm');
+    vi.stubEnv('BOB_CHAT_MODEL', 'Qwen/Qwen3-8B');
+    vi.stubEnv('BOB_SELF_HOSTED_BASE_URL', 'http://192.0.2.10:8000/v1');
+    vi.stubEnv('BOB_SELF_HOSTED_API_KEY', key);
+    vi.resetModules();
+    const { setJournalSink } = await import('../src/platform/logger.ts');
+    const { journalChatProvider } = await import('../src/startup.ts');
+    const lines: Array<Record<string, unknown>> = [];
+    setJournalSink((line) => lines.push(JSON.parse(line)));
+    try {
+      journalChatProvider();
+    } finally {
+      setJournalSink(null);
+    }
+    expect(lines).toEqual([expect.objectContaining({
+      event: 'v2.chat_provider',
+      provider: 'vllm',
+      model: 'Qwen/Qwen3-8B',
+      gateway_roles: 'speech,embeddings,eval_judge,memory_gate,picture_vet',
+      follow_chat_roles: 'memory_extract,memory_judge,routine_summary',
+    })]);
+    expect(JSON.stringify(lines)).not.toContain('192.0.2.10');
+    expect(JSON.stringify(lines)).not.toContain(key);
   });
 });
