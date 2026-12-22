@@ -1,20 +1,36 @@
 ---
 title: Eval scorecard
-description: "Run every eval-runner suite on one named model and get a dated scorecard with confidence intervals, failures and judge errors; compare two scorecards before merging a prompt or model change."
+description: "Run selected eval-runner suites on one named model and get a dated scorecard with fixture-level confidence intervals, failures and judge errors; resume an interrupted run and compare two scorecards before merging a prompt or model change."
 ---
 
-`npm run eval:scorecard` runs every eval suite that uses `apps/ai/evals/eval-runner.ts`
+`npm run eval:scorecard` runs eval suites that use `apps/ai/evals/eval-runner.ts`
 on one named model, repeats each suite as asked, and writes a dated Markdown and JSON
 scorecard. It uses only the synthetic fixtures under `apps/ai/evals/data/`, keeps the
 production-key guard, and enforces a spend cap for Gateway models.
 
+The judge is the same model as the one under test. That is stated at the top of every
+scorecard, and the results are split into two tables — **rule-scored** rows and
+**model-judged** rows — which are never merged into one overall score.
+
 ## What it measures
 
-Each row is a suite and scorer: cases where the scorer applied, repeats, the mean
-score, a 95% Wilson confidence interval over case scores, the failing cases and the
-number of judge errors. Judge errors are counted separately and never treated as a
-pass. A task error (the model call itself failed) counts as a failed case for every
-scorer and is also reported separately.
+Each row is a suite and scorer with:
+
+- **Fixtures**: the distinct fixtures behind the score. Repeats and duplicated
+  executions of one fixture (for example `helpfulness` runs its 10 fixtures 4 times
+  per reply style, and `planning` runs each fixture in text and voice) are averaged
+  into one fixture mean first.
+- **Observations**: the raw scored rows, duplicates and repeats included.
+- **Score**: the mean of the per-fixture means.
+- **95% CI and CI method**: Wilson intervals over fixtures, used only when every
+  fixture mean is 0 or 1. Fractional fixture means (graded judge scores, or repeats
+  averaged into fractions) use a seeded bootstrap over fixtures (2,000 resamples,
+  seed 20261222); the method is named in the table. Intervals are never computed over
+  raw observations, so repeats cannot make an interval look narrower than the
+  fixture count supports.
+- **Failures** and **judge errors**: judge errors are counted separately and never
+  treated as a pass. A task error (the model call itself failed) counts as a failed
+  fixture for every scorer and is also reported separately.
 
 The suites that go through `eval-runner.ts` are `advice`, `continuity`,
 `helpfulness`, `memory`, `planning`, `quality`, `tools` and `voice-reply`.
@@ -25,23 +41,38 @@ Standalone profiles that do not use `eval-runner.ts` (`documents`, `pictionary` 
 
 ```bash
 # Local Ollama model (no API key needed)
-BOB_CHAT_PROVIDER=ollama BOB_OLLAMA_BASE_URL=http://127.0.0.1:11434 \
-  npm run eval:scorecard -- --model ollama:qwen3:8b --repeats 1 --spend-cap 0
+npm run eval:scorecard -- --model ollama:qwen3:8b --repeats 1 --spend-cap 0
+
+# Only some suites (comma-separated; unknown names are rejected, suites left
+# out are listed as "not run: not selected")
+npm run eval:scorecard -- --model ollama:qwen3:8b --repeats 1 --spend-cap 0 \
+  --suites advice,continuity,planning,quality,voice-reply
 
 # AI Gateway model (requires AI_GATEWAY_API_KEY and a positive spend cap)
 npm run eval:scorecard -- --model gateway:anthropic/claude-haiku-5.5 --spend-cap 2
 
 # Print the plan without calling a model
-npm run eval:scorecard -- --model ollama:qwen3:8b --dry-run
+npm run eval:scorecard -- --model ollama:qwen3:8b --dry-run --suites advice,planning
 ```
 
 The command writes `apps/ai/evals/reports/<date>-<model>.json` and `.md` (use
-`--out-dir` to change the folder). For a local model it uses the Ollama native
-`/api/chat` endpoint with `think: false`, one request at a time
-(`BOB_EVAL_MAX_CONCURRENCY=1`), and keeps the model loaded between calls. The
-judge model is the same model as the model under test. The run pins the agent's
-date/time context to the run start (`BOB_EVAL_NOW`) so repeated prompts stay
-cacheable on a local model; without that variable the real clock is used.
+`--out-dir` to change the folder). After every suite finishes, the scorecard is
+rewritten and marked **partial** until the last selected suite is done, and the raw
+per-suite reports are kept in a run directory next to it
+(`<date>-<model>.run/`, with a `manifest.json`). If a run stops early, finish it with:
+
+```bash
+npm run eval:scorecard -- --model ollama:qwen3:8b --repeats 1 --spend-cap 0 \
+  --resume apps/ai/evals/reports/<date>-<model>.run
+```
+
+`--resume` reuses suites marked complete only when the model digest, commit and
+run settings (repeats, spend cap, selected suites, judge model) all match the
+recorded manifest; otherwise it refuses and says what differs.
+
+For a local model the scorecard uses the Ollama native `/api/chat` endpoint with
+`think: false`, one request at a time (`BOB_EVAL_MAX_CONCURRENCY=1`), and keeps the
+model loaded between calls. The judge model is the same model as the model under test.
 
 The Gateway spend cap (`--spend-cap`, passed to eval processes as
 `BOB_EVAL_SPEND_CAP_USD`) meters every call from the Gateway's reported cost and
@@ -59,16 +90,21 @@ npm run eval:scorecard -- --compare apps/ai/evals/reports/old.json apps/ai/evals
 
 The comparison prints old and new score with its 95% interval, the change in
 percentage points, newly failing and resolved cases, judge-error counts and suite
-status changes. Add `--out diff.md` to write the Markdown to a file.
+status changes, with rule-scored and model-judged rows in separate tables. Add
+`--out diff.md` to write the Markdown to a file.
 
 ## Check it works
 
-- `npm run eval:scorecard -- --model ollama:qwen3:8b --dry-run` lists the suites,
-  case counts and not-run reasons without calling a model.
+- `npm run eval:scorecard -- --model ollama:qwen3:8b --dry-run --suites advice,planning`
+  lists the selected suites, fixture and row counts, and the not-selected suites
+  without calling a model.
+- `npm run eval:scorecard -- --model ollama:qwen3:8b --suites advice,nope` is refused
+  with the unknown suite name.
 - `npm run eval:scorecard -- --compare a.json b.json` on two scorecards shows the
   changes.
-- Unit tests cover Wilson intervals, aggregation across repeats, judge and task
-  error handling, the Ollama adapter, the spend cap and the comparison:
+- Unit tests cover fixture grouping (a duplicated-fixture interval matches the
+  distinct fixture count), Wilson vs bootstrap intervals, suite selection, resume
+  refusal, partial rendering, the Ollama adapter, the spend cap and the comparison:
   `apps/ai/tests/eval-scorecard.test.ts`.
 
 ## Recorded scorecard
@@ -79,9 +115,12 @@ status changes. Add `--out diff.md` to write the Markdown to a file.
 
 - The numbers describe the fixed synthetic fixtures in `apps/ai/evals/data`, not
   real users or production traffic.
-- Confidence intervals are Wilson 95% intervals over case scores; with `--repeats`
-  greater than 1, each case is averaged across repeats before the interval is
-  computed. Wide intervals mean few cases.
+- Intervals describe uncertainty over the fixture set only. Repeats and duplicated
+  executions are averaged per fixture first, so they improve the fixture mean but
+  never count as extra fixtures. Fewer than 2 fixtures give no interval.
+- The judge is the same model as the one under test, so model-judged rows are not
+  independent evidence; they are reported separately and never merged with
+  rule-scored rows.
 - Standalone profiles (`documents`, `pictionary`, `picture-callers`) are not run by
   the scorecard; they need the AI Gateway and have their own output formats.
 - A local model's result depends on its hardware, quantisation and Ollama version;
