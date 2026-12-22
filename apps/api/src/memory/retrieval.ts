@@ -245,21 +245,35 @@ function embedWithHedge(
     let active = 0;
     let lastError: unknown;
     let hedgeTimer: ReturnType<typeof setTimeout> | undefined;
+    let deadlineListener: (() => void) | undefined;
 
-    const stopHedge = (): void => {
-      if (hedgeTimer === undefined) return;
-      clearTimeout(hedgeTimer);
-      hedgeTimer = undefined;
+    const cleanup = (): void => {
+      if (hedgeTimer !== undefined) {
+        clearTimeout(hedgeTimer);
+        hedgeTimer = undefined;
+      }
+      if (deadlineListener !== undefined) {
+        deadline.removeEventListener('abort', deadlineListener);
+        deadlineListener = undefined;
+      }
     };
 
     const abortAll = (): void => {
       for (const controller of controllers) controller.abort();
     };
 
+    const settleFailure = (error: unknown): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      abortAll();
+      reject(error instanceof Error ? error : new Error('query embedding failed'));
+    };
+
     const succeed = (vector: number[], winner: AbortController): void => {
       if (settled) return;
       settled = true;
-      stopHedge();
+      cleanup();
       for (const other of controllers) if (other !== winner) other.abort();
       resolve(vector);
     };
@@ -270,10 +284,7 @@ function embedWithHedge(
       if (settled) return;
       // Fail at once only when no hedge has started (or the last attempt is gone).
       if (active > 0 && !(primary && !hedgeStarted)) return;
-      settled = true;
-      stopHedge();
-      abortAll();
-      reject(lastError instanceof Error ? lastError : new Error('query embedding failed'));
+      settleFailure(lastError);
     };
 
     const launch = (primary: boolean): void => {
@@ -291,6 +302,17 @@ function embedWithHedge(
         fail(error, primary);
       }
     };
+
+    if (deadline.aborted) {
+      settled = true;
+      reject(deadline.reason instanceof Error ? deadline.reason : new Error('query embedding deadline'));
+      return;
+    }
+    // Enforce the deadline ourselves: an embedder that ignores its abort signal must not outlive it.
+    deadlineListener = (): void => {
+      settleFailure(deadline.reason instanceof Error ? deadline.reason : new Error('query embedding deadline'));
+    };
+    deadline.addEventListener('abort', deadlineListener, { once: true });
 
     launch(true);
     if (!settled && hedgeDelayMs > 0) {

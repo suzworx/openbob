@@ -298,8 +298,7 @@ describe('startMemoryRetrieval', () => {
       timeoutMs: 5000,
     });
     const { result } = startMemoryRetrieval(fakeDb, 'user', 'peanuts', deps);
-    // The primary rejects at 5000 ms after the 500 ms hedge started; the hedge finishes at 5500 ms.
-    await vi.advanceTimersByTimeAsync(5500);
+    await vi.advanceTimersByTimeAsync(5000);
     const res = await result;
     expect(res.degraded).toBe(true);
     expect(res.memories.map((m) => m.content)).toEqual(['allergic to peanuts']);
@@ -628,6 +627,52 @@ describe('query embedding hedge', () => {
     await vi.advanceTimersByTimeAsync(200);
     const res = await result;
     expect(res.degraded).toBe(true);
+    expect(calls).toBe(2);
+    expect(lines.find((line) => line.event === 'v2.memory_retrieved')?.fields.degraded).toBe(true);
+  });
+
+  it('enforces the deadline even when an embedder ignores the abort signal (both attempts hanging)', async () => {
+    let calls = 0;
+    const fullTextHit = memoryMatch({ matchSource: 'full_text', content: 'allergic to peanuts' });
+    const { deps, lines } = makeDeps({
+      timeoutMs: 60,
+      hedgeDelayMs: 10,
+      matchMemoriesFullText: async () => [fullTextHit],
+      embedder: fakeEmbedder(() => {
+        calls += 1;
+        return new Promise<number[]>(() => {
+          // Deliberately ignore the abort signal and never settle.
+        });
+      }),
+    });
+    const result = startMemoryRetrieval(fakeDb, 'user', 'peanuts', deps).result;
+    const res = await result;
+    expect(res.degraded).toBe(true);
+    expect(res.memories.map((m) => m.content)).toEqual(['allergic to peanuts']);
+    expect(calls).toBe(2);
+    expect(lines.find((line) => line.event === 'v2.memory_retrieved')?.fields.degraded).toBe(true);
+  });
+
+  it('enforces the deadline when the primary fails after the hedge started and the hedge ignores the abort signal', async () => {
+    let calls = 0;
+    const fullTextHit = memoryMatch({ matchSource: 'full_text', content: 'allergic to peanuts' });
+    const { deps, lines } = makeDeps({
+      timeoutMs: 70,
+      hedgeDelayMs: 10,
+      matchMemoriesFullText: async () => [fullTextHit],
+      embedder: fakeEmbedder(() => {
+        calls += 1;
+        const attempt = calls;
+        if (attempt === 1) return new Promise<number[]>((_resolve, reject) => setTimeout(() => reject(new Error('primary failed')), 20));
+        return new Promise<number[]>(() => {
+          // The hedge ignores the abort signal and never settles.
+        });
+      }),
+    });
+    const result = startMemoryRetrieval(fakeDb, 'user', 'peanuts', deps).result;
+    const res = await result;
+    expect(res.degraded).toBe(true);
+    expect(res.memories.map((m) => m.content)).toEqual(['allergic to peanuts']);
     expect(calls).toBe(2);
     expect(lines.find((line) => line.event === 'v2.memory_retrieved')?.fields.degraded).toBe(true);
   });

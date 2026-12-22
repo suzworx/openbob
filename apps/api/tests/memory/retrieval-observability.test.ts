@@ -70,6 +70,31 @@ describe('memory retrieval diagnostics', () => {
     has('memory-retrieval', 'rag.fallback', 1);
     expect(samples).toContainEqual(expect.objectContaining({ stage: 'memory-fulltext-search', name: 'rag.result_count' }));
   });
+  it('settles at the deadline and records rag.timeout even when the embedder ignores its abort signal', async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+    const injected = deps();
+    injected.timeoutMs = 100;
+    injected.hedgeDelayMs = 20;
+    let calls = 0;
+    injected.embedder.embed = () => {
+      calls += 1;
+      return new Promise<number[]>(() => {
+        // Ignores the signal and never settles.
+      });
+    };
+    const result = startMemoryRetrieval(db, 'private-account', 'private-query', injected).result;
+    await vi.advanceTimersByTimeAsync(20);
+    expect(calls).toBe(2);
+    controller.abort(new DOMException('deadline', 'TimeoutError'));
+    const res = await result;
+    expect(res.degraded).toBe(true);
+    has('memory-embedding', 'rag.timeout', 1);
+    has('memory-embedding', 'rag.failed', 1);
+    has('memory-retrieval', 'rag.fallback', 1);
+    expect(samples).toContainEqual(expect.objectContaining({ stage: 'memory-fulltext-search', name: 'rag.result_count' }));
+  });
   it('exposes tolerated store and auxiliary failures without pretending they were empty successes', async () => {
     const injected = deps();
     injected.matchMemories = async () => { throw new Error('private-store-error'); };
