@@ -171,6 +171,36 @@ jobs:
       - run: npx supabase migration up --local
       - run: npm run test:db
 
+  # Memory search p95 benchmark (replay embedder, no gateway key): seeds 10,000
+  # synthetic memories plus other accounts' rows on local Postgres + pgvector
+  # under bob_server/RLS, runs 500 queries through the real retrieval function
+  # after warm-up, and fails if p95 >= 1200 ms, fallback rate > 2% or recall@8
+  # against exact hybrid < 0.95. REPLAY IS NOT LIVE LATENCY PROOF; the live
+  # mode needs AI_GATEWAY_API_KEY and is run by hand (guide: memory-search-bench).
+  memory-bench:
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Start local Postgres (Supabase db + kong only)
+        env:
+          SUPABASE_REALTIME_ENABLED: 'false'
+          SUPABASE_STORAGE_ENABLED: 'false'
+        run: >-
+          npx supabase start -x
+          gotrue,realtime,storage-api,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: Memory search benchmark (replay embedder, not live latency proof)
+        run: npm run memory:bench -- --embedder=replay --queries=500
+
   # The integration suite (#551, docs/testing/integration.md): the real server
   # on a loopback port, driven over web chat HTTP and the device WebSocket, with
   # the AI answered by the scripted stub (tool calls, no provider). No secrets

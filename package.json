@@ -43,6 +43,7 @@
     "check:unit-gates": "node scripts/check-unit-gates.mjs",
     "check:marketing-pack": "node --import tsx scripts/check-marketing-pack.mjs",
     "memory:backfill": "tsx apps/api/scripts/backfill-memory-embeddings.ts",
+    "memory:bench": "tsx apps/api/scripts/memory-search-bench.ts",
     "release:check": "node scripts/release-check.mjs",
     "validate": "node scripts/validate.mjs",
     "seed:demo": "node scripts/seed-demo.mjs",
