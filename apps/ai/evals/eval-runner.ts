@@ -23,6 +23,12 @@
  * counts (judge/scorer/task) to that file, and a failing row or scorer is
  * recorded instead of aborting the suite. Judge errors are never counted as a
  * pass. BOB_EVAL_MAX_CONCURRENCY optionally caps a suite's concurrency.
+ *
+ * Every reported row carries a stable `fixtureId` (metadata.fixtureId, else
+ * metadata.id, else `<experiment>:<index>`) so the scorecard can average
+ * repeats and duplicated rows of one fixture before computing intervals, and
+ * a per-scorer kind (`rule` or `judge`) so rule-scored and model-judged
+ * results are never merged.
  */
 import { appendFileSync } from 'node:fs';
 import { refuseProductionKey } from '../src/key-guard.ts';
@@ -35,10 +41,15 @@ export interface SuiteCase<I, E> {
   metadata?: Record<string, string>;
 }
 
+/** How a scorer produced its score: deterministic rule or model judge. */
+export type EvalScorerKind = 'rule' | 'judge';
+
 /** One scorer verdict; `score: null` means "does not apply", dropped downstream. */
 export interface SuiteScorerResult {
   name: string;
   score: number | null;
+  /** Scoring kind; omitted means a deterministic rule. The judge sets `judge`. */
+  kind?: EvalScorerKind;
   metadata?: Record<string, unknown>;
 }
 
@@ -70,8 +81,12 @@ export interface EvalRowError {
 /** One row's scores and errors, written to the scorecard report. */
 export interface EvalRowResult {
   index: number;
+  /** Stable fixture identity across repeats and duplicated rows of one fixture. */
+  fixtureId?: string;
   metadata?: Record<string, string>;
   scores: Record<string, number>;
+  /** Scoring kind per scorer name (older reports may omit this). */
+  scorerKinds?: Record<string, EvalScorerKind>;
   errors: EvalRowError[];
   taskError?: true;
 }
@@ -143,14 +158,19 @@ function errorKind(error: unknown): 'judge' | 'scorer' {
   return error instanceof Error && error.name === 'JudgeError' ? 'judge' : 'scorer';
 }
 
+function fixtureIdFor<I, E>(experimentName: string, row: SuiteCase<I, E>, index: number): string {
+  return row.metadata?.fixtureId ?? row.metadata?.id ?? `${experimentName}:${index}`;
+}
+
 async function scoreRow<I, O, E>(
   suite: EvalSuite<I, O, E>,
   row: SuiteCase<I, E>,
   output: O,
   totals: Map<string, { sum: number; count: number }>,
   captureErrors: boolean,
-): Promise<{ scores: Record<string, number>; errors: EvalRowError[] }> {
+): Promise<{ scores: Record<string, number>; scorerKinds: Record<string, EvalScorerKind>; errors: EvalRowError[] }> {
   const scores: Record<string, number> = {};
+  const scorerKinds: Record<string, EvalScorerKind> = {};
   const errors: EvalRowError[] = [];
   for (const [scorerIndex, scorer] of suite.scores.entries()) {
     let scored: SuiteScorerResult | SuiteScorerResult[] | null;
@@ -164,7 +184,9 @@ async function scoreRow<I, O, E>(
     } catch (error) {
       if (!captureErrors) throw error;
       const kind = errorKind(error);
-      errors.push({ scorer: judgeErrorName(error, scorerIndex), kind });
+      const scorerName = judgeErrorName(error, scorerIndex);
+      errors.push({ scorer: scorerName, kind });
+      scorerKinds[scorerName] = kind === 'judge' ? 'judge' : 'rule';
       continue;
     }
     for (const result of scored === null ? [] : Array.isArray(scored) ? scored : [scored]) {
@@ -172,9 +194,11 @@ async function scoreRow<I, O, E>(
       const total = totals.get(result.name) ?? { sum: 0, count: 0 };
       totals.set(result.name, { sum: total.sum + result.score, count: total.count + 1 });
       scores[result.name] = result.score;
+      // A judge error recorded for this name on this row wins over a rule result of the same name.
+      scorerKinds[result.name] = result.kind === 'judge' || scorerKinds[result.name] === 'judge' ? 'judge' : 'rule';
     }
   }
-  return { scores, errors };
+  return { scores, scorerKinds, errors };
 }
 
 /** Runs every row and scorer in-process, optionally handing each row to a backend. */
@@ -201,8 +225,10 @@ async function runSuiteRows<I, O, E>(
         errors.task += 1;
         rows[index] = {
           index,
+          fixtureId: fixtureIdFor(suite.experimentName, row, index),
           ...(row.metadata !== undefined ? { metadata: row.metadata } : {}),
           scores: {},
+          scorerKinds: {},
           errors: [],
           taskError: true,
         };
@@ -212,8 +238,10 @@ async function runSuiteRows<I, O, E>(
       for (const failure of scored.errors) errors[failure.kind] += 1;
       rows[index] = {
         index,
+        fixtureId: fixtureIdFor(suite.experimentName, row, index),
         ...(row.metadata !== undefined ? { metadata: row.metadata } : {}),
         scores: scored.scores,
+        scorerKinds: scored.scorerKinds,
         errors: scored.errors,
       };
       onRow?.({

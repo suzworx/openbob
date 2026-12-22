@@ -1,38 +1,52 @@
 /**
- * Eval scorecard command: runs every eval suite that uses eval-runner.ts on
+ * Eval scorecard command: runs selected eval suites that use eval-runner.ts on
  * one named model (local Ollama or an AI Gateway model), repeats as asked, and
- * writes a dated Markdown + JSON scorecard. Also renders a comparison between
- * two scorecards and supports a dry run that prints the plan without calling a
- * model.
+ * writes a dated Markdown + JSON scorecard. The scorecard is rewritten after
+ * every suite (marked `partial` until the last selected suite finishes) and
+ * raw per-suite reports are kept in a run directory next to it, so an
+ * interrupted run can be finished with `--resume <run-dir>` when the model
+ * digest, commit and settings still match. Also renders a comparison between
+ * two scorecards and supports a dry run that prints the plan without calling
+ * a model.
  *
  * Usage:
  *   npm run eval:scorecard -- --model ollama:qwen3:8b --repeats 1 --spend-cap 0
+ *   npm run eval:scorecard -- --model ollama:qwen3:8b --suites advice,planning --spend-cap 0
  *   npm run eval:scorecard -- --model ollama:qwen3:8b --dry-run
+ *   npm run eval:scorecard -- --model ollama:qwen3:8b --resume apps/ai/evals/reports/<date>-<model>.run
  *   npm run eval:scorecard -- --compare old.json new.json [--out diff.md]
  */
 import '../src/config.ts';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { refuseProductionKey } from '../src/key-guard.ts';
 import type { EvalSuiteReport } from './eval-runner.ts';
 import {
+  ALL_SUITE_NAMES,
   buildErrorSuite,
-  buildNotRunSuite,
   buildRanSuites,
   compareScorecards,
+  initialScorecardSuites,
   parseModelSpec,
   parseScorecard,
+  parseSuitesOption,
   renderScorecardMarkdown,
+  replaceSuiteEntries,
+  resumeMismatchReasons,
   RUNNER_SUITES,
+  selectedRunnerSuites,
   STANDALONE_SUITES,
   type ModelDetails,
   type ModelSpec,
+  type RunnerSuiteDefinition,
   type Scorecard,
   type ScorecardCommit,
   type ScorecardHardware,
+  type ScorecardRunManifest,
+  type ScorecardRunSettings,
   type ScorecardSuite,
 } from './scorecard-lib.ts';
 
@@ -47,6 +61,8 @@ interface CliOptions {
   hardwareNote?: string;
   compare?: [string, string];
   out?: string;
+  suites?: string[];
+  resume?: string;
 }
 
 function parseCli(argv: readonly string[]): CliOptions {
@@ -68,7 +84,7 @@ function parseCli(argv: readonly string[]): CliOptions {
       index += 2;
       continue;
     }
-    if (!['--model', '--repeats', '--spend-cap', '--out-dir', '--hardware-note', '--out'].includes(arg)) {
+    if (!['--model', '--repeats', '--spend-cap', '--out-dir', '--hardware-note', '--out', '--suites', '--resume'].includes(arg)) {
       throw new Error(`unknown option "${arg}"`);
     }
     const value = argv[index + 1];
@@ -84,6 +100,12 @@ function parseCli(argv: readonly string[]): CliOptions {
   if (!Number.isFinite(spendCapUsd) || spendCapUsd < 0) throw new Error('--spend-cap must be a non-negative USD amount');
   const compareRaw = values.get('--compare');
   const compare = compareRaw === undefined ? undefined : (compareRaw.split('\u0000') as [string, string]);
+  const suites = parseSuitesOption(values.get('--suites'));
+  const resume = values.get('--resume');
+  if (compare !== undefined && (suites !== undefined || resume !== undefined)) {
+    throw new Error('--compare cannot be combined with --suites or --resume');
+  }
+  if (dryRun && resume !== undefined) throw new Error('--resume cannot be used with --dry-run');
   return {
     ...(values.has('--model') ? { model: values.get('--model') } : {}),
     repeats,
@@ -93,6 +115,8 @@ function parseCli(argv: readonly string[]): CliOptions {
     ...(values.has('--hardware-note') ? { hardwareNote: values.get('--hardware-note') } : {}),
     ...(compare !== undefined ? { compare } : {}),
     ...(values.has('--out') ? { out: values.get('--out') } : {}),
+    ...(suites !== undefined ? { suites } : {}),
+    ...(resume !== undefined ? { resume } : {}),
   };
 }
 
@@ -209,20 +233,297 @@ function lastLine(text: string): string {
 }
 
 function printPlan(spec: ModelSpec, options: CliOptions): void {
-  const totalCases = RUNNER_SUITES.reduce((sum, suite) => sum + suite.expectedCases, 0);
+  const selected = selectedRunnerSuites(options.suites);
+  const selectedNames = new Set(selected.map((suite) => suite.name));
+  const notSelected = RUNNER_SUITES.filter((suite) => !selectedNames.has(suite.name));
+  const totalFixtures = selected.reduce((sum, suite) => sum + suite.expectedFixtures, 0);
+  const totalObservations = selected.reduce((sum, suite) => sum + suite.expectedObservationsPerRepeat, 0);
   console.log('Eval scorecard dry run');
   console.log(`model: ${spec.label} (provider ${spec.provider})`);
   console.log(`judge model: ${spec.id}`);
   console.log(`repeats: ${options.repeats}`);
   console.log(`spend cap: $${options.spendCapUsd}`);
-  console.log(`Suites to run (${RUNNER_SUITES.length}):`);
-  for (const suite of RUNNER_SUITES) {
-    console.log(`  - ${suite.name}: ${suite.expectedCases} cases (${suite.file})`);
+  console.log(`Suites to run (${selected.length}):`);
+  for (const suite of selected) {
+    console.log(`  - ${suite.name}: ${suite.expectedFixtures} fixtures, ${suite.expectedObservationsPerRepeat} rows per repeat (${suite.file})`);
   }
-  console.log(`  total: ${totalCases} cases per repeat, ${totalCases * options.repeats} planned rows across ${options.repeats} repeat(s)`);
-  console.log(`Not run (${STANDALONE_SUITES.length}):`);
+  console.log(`  total: ${totalFixtures} distinct fixtures, ${totalObservations} rows per repeat, ${totalObservations * options.repeats} planned rows across ${options.repeats} repeat(s)`);
+  console.log(`Not selected (${notSelected.length}):`);
+  for (const suite of notSelected) console.log(`  - ${suite.name}: not run: not selected`);
+  console.log(`Standalone profiles not run by the scorecard (${STANDALONE_SUITES.length}):`);
   for (const suite of STANDALONE_SUITES) console.log(`  - ${suite.name}: ${suite.reason(spec)}`);
+  console.log(`Known suites for --suites: ${ALL_SUITE_NAMES.join(', ')}`);
   console.log('No model calls were made.');
+}
+
+interface PreparedRun {
+  baseName: string;
+  date: string;
+  startedAt: string;
+  pinnedNow: string;
+  outDir: string;
+  runDir: string;
+  manifest: ScorecardRunManifest;
+  selected: RunnerSuiteDefinition[];
+  initialSuites: ScorecardSuite[];
+  resumed: boolean;
+}
+
+function modelSlug(spec: ModelSpec): string {
+  return spec.id.replace(/[^A-Za-z0-9._-]+/gu, '-');
+}
+
+function buildSettings(
+  spec: ModelSpec,
+  modelDetails: ModelDetails | undefined,
+  options: CliOptions,
+  selectedRaw: readonly string[] | null,
+  maxConcurrency: number | undefined,
+): ScorecardRunSettings {
+  return {
+    provider: spec.provider,
+    modelId: spec.id,
+    ...(modelDetails?.digest === undefined ? {} : { digest: modelDetails.digest }),
+    judgeModel: spec.id,
+    repeats: options.repeats,
+    spendCapUsd: options.spendCapUsd,
+    selectedSuites: selectedRaw === null ? null : [...selectedRaw],
+    ...(maxConcurrency === undefined ? {} : { maxConcurrency }),
+  };
+}
+
+function loadManifest(runDir: string): ScorecardRunManifest {
+  const path = join(runDir, 'manifest.json');
+  if (!existsSync(path)) {
+    throw new Error(`--resume ${runDir} has no manifest.json; pass the run directory of an earlier partial scorecard run (it holds manifest.json and the raw per-suite reports)`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    throw new Error(`--resume manifest in ${runDir} is not valid JSON: ${error instanceof Error ? error.message : 'parse failed'}`);
+  }
+  if (typeof parsed !== 'object' || parsed === null || (parsed as { schemaVersion?: unknown }).schemaVersion !== 1) {
+    throw new Error(`--resume manifest in ${runDir} is not a scorecard run manifest`);
+  }
+  return parsed as ScorecardRunManifest;
+}
+
+function writeManifest(runDir: string, manifest: ScorecardRunManifest): void {
+  writeFileSync(join(runDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+}
+
+function freshManifest(
+  baseName: string,
+  date: string,
+  startedAt: string,
+  commit: ScorecardCommit,
+  settings: ScorecardRunSettings,
+  selected: readonly RunnerSuiteDefinition[],
+): ScorecardRunManifest {
+  const suites: ScorecardRunManifest['suites'] = {};
+  for (const definition of selected) suites[definition.name] = { status: 'pending', reportFiles: [] };
+  return { schemaVersion: 1, baseName, date, startedAt, commit, settings, suites };
+}
+
+function prepareRun(
+  spec: ModelSpec,
+  options: CliOptions,
+  modelDetails: ModelDetails | undefined,
+  commit: ScorecardCommit,
+  maxConcurrency: number | undefined,
+): PreparedRun {
+  const outDir = resolve(REPO_ROOT, options.outDir);
+  if (options.resume !== undefined) {
+    const runDir = resolve(REPO_ROOT, options.resume);
+    const manifest = loadManifest(runDir);
+    const selectedRaw = options.suites ?? (manifest.settings.selectedSuites === null ? undefined : manifest.settings.selectedSuites);
+    const settings = buildSettings(spec, modelDetails, options, selectedRaw ?? null, maxConcurrency);
+    const mismatches = resumeMismatchReasons(manifest, commit, settings);
+    if (mismatches.length > 0) {
+      throw new Error(`refusing to --resume ${runDir}: ${mismatches.join('; ')}`);
+    }
+    const selected = selectedRunnerSuites(selectedRaw);
+    return {
+      baseName: manifest.baseName,
+      date: manifest.date,
+      startedAt: manifest.startedAt,
+      pinnedNow: manifest.startedAt,
+      outDir,
+      runDir,
+      manifest,
+      selected,
+      initialSuites: initialScorecardSuites(spec, selectedRaw),
+      resumed: true,
+    };
+  }
+  const startedAt = new Date().toISOString();
+  const date = startedAt.slice(0, 10);
+  const baseName = `${date}-${modelSlug(spec)}`;
+  const selected = selectedRunnerSuites(options.suites);
+  const settings = buildSettings(spec, modelDetails, options, options.suites ?? null, maxConcurrency);
+  return {
+    baseName,
+    date,
+    startedAt,
+    pinnedNow: startedAt,
+    outDir,
+    runDir: join(outDir, `${baseName}.run`),
+    manifest: freshManifest(baseName, date, startedAt, commit, settings, selected),
+    selected,
+    initialSuites: initialScorecardSuites(spec, options.suites),
+    resumed: false,
+  };
+}
+
+interface SnapshotArgs {
+  spec: ModelSpec;
+  modelDetails?: ModelDetails;
+  hardware: ScorecardHardware;
+  commit: ScorecardCommit;
+  repeats: number;
+  spendCapUsd: number;
+  spentUsd: number;
+  maxConcurrency?: number;
+  date: string;
+  status: 'partial' | 'complete';
+  suites: readonly ScorecardSuite[];
+  selectedNames: readonly string[];
+  resumed: boolean;
+}
+
+function buildSnapshot(args: SnapshotArgs): Scorecard {
+  return {
+    schemaVersion: 1,
+    status: args.status,
+    generatedAt: new Date().toISOString(),
+    date: args.date,
+    model: {
+      provider: args.spec.provider,
+      id: args.spec.id,
+      label: args.spec.label,
+      ...(args.modelDetails === undefined ? {} : { details: args.modelDetails }),
+    },
+    judgeModel: args.spec.id,
+    hardware: args.hardware,
+    commit: args.commit,
+    config: {
+      repeats: args.repeats,
+      spendCapUsd: args.spendCapUsd,
+      spentUsd: args.spec.provider === 'ollama' ? 0 : Math.round(args.spentUsd * 1e6) / 1e6,
+      ...(args.maxConcurrency === undefined ? {} : { maxConcurrency: args.maxConcurrency }),
+      selectedSuites: [...args.selectedNames],
+      ...(args.resumed ? { resumed: true } : {}),
+    },
+    suites: [...args.suites],
+  };
+}
+
+function writeSnapshot(prepared: PreparedRun, args: SnapshotArgs): void {
+  const card = buildSnapshot(args);
+  writeFileSync(join(prepared.outDir, `${prepared.baseName}.json`), `${JSON.stringify(card, null, 2)}\n`, 'utf8');
+  writeFileSync(join(prepared.outDir, `${prepared.baseName}.md`), renderScorecardMarkdown(card, `${prepared.baseName}.json`), 'utf8');
+}
+
+interface SuiteExecution {
+  entries: ScorecardSuite[];
+  errorReason?: string;
+  reportFiles: string[];
+  spentUsd: number;
+}
+
+interface ExecuteArgs {
+  spec: ModelSpec;
+  definition: RunnerSuiteDefinition;
+  repeats: number;
+  spendCapUsd: number;
+  remainingSpendUsd: number;
+  runDir: string;
+  ollamaBaseUrl: string;
+  pinnedNow: string;
+}
+
+async function executeSuite(args: ExecuteArgs): Promise<SuiteExecution> {
+  const { spec, definition } = args;
+  const reportsByRepeat: EvalSuiteReport[][] = [];
+  const reportFiles: string[] = [];
+  let spentUsd = 0;
+  for (let repeat = 0; repeat < args.repeats; repeat += 1) {
+    if (spec.provider === 'gateway' && args.remainingSpendUsd - spentUsd <= 0) {
+      return {
+        entries: [buildErrorSuite(definition.name, `spend cap of $${args.spendCapUsd} reached before this suite ran`)],
+        errorReason: `spend cap of $${args.spendCapUsd} reached before this suite ran`,
+        reportFiles,
+        spentUsd,
+      };
+    }
+    const fileName = `${definition.name}-${repeat}.jsonl`;
+    const reportPath = join(args.runDir, fileName);
+    rmSync(reportPath, { force: true });
+    console.log(`[${definition.name}] repeat ${repeat + 1}/${args.repeats} starting`);
+    const childEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      BOB_EVAL_BACKEND: 'local',
+      BOB_EVAL_REPORT_FILE: reportPath,
+      BOB_CHAT_PROVIDER: spec.provider,
+      BOB_CHAT_MODEL: spec.id,
+      BOB_EVAL_JUDGE_MODEL: spec.id,
+      BOB_EVAL_NOW: args.pinnedNow,
+      BOB_EVAL_SPEND_CAP_USD: String(Math.max(0, args.remainingSpendUsd - spentUsd)),
+      ...(spec.provider === 'ollama'
+        ? { BOB_OLLAMA_BASE_URL: args.ollamaBaseUrl, BOB_EVAL_MAX_CONCURRENCY: '1' }
+        : {}),
+    };
+    const result = await runSuiteProcess(definition.file, childEnv);
+    const reports = readReports(reportPath);
+    if (existsSync(reportPath)) reportFiles.push(fileName);
+    spentUsd += reports.reduce((sum, report) => sum + (report.spendUsd ?? 0), 0);
+    if (result.code !== 0 || reports.length === 0) {
+      const detail = lastLine(result.stderrTail);
+      const errorReason = `suite exited with code ${result.code ?? 'null'}${detail === '' ? '' : `: ${detail}`}`;
+      if (result.stderrTail.trim() !== '') console.error(`[${definition.name}] ${result.stderrTail.trim()}`);
+      return { entries: [buildErrorSuite(definition.name, errorReason)], errorReason, reportFiles, spentUsd };
+    }
+    reportsByRepeat.push(reports);
+  }
+  const built = buildRanSuites(definition.name, reportsByRepeat);
+  for (const entry of built) {
+    console.log(`[${definition.name}] ${entry.name}: ${entry.cases ?? 0} fixtures x ${entry.repeats} repeat(s), ${entry.scores.length} scorer(s)`);
+  }
+  return { entries: built, reportFiles, spentUsd };
+}
+
+/** Rebuilds finished suites from their raw reports; refuses when a recorded report is missing. */
+function loadReusableSuites(
+  prepared: PreparedRun,
+): { suites: ScorecardSuite[]; spentUsd: number } {
+  let suites = prepared.initialSuites;
+  let spentUsd = 0;
+  for (const definition of prepared.selected) {
+    const state = prepared.manifest.suites[definition.name];
+    if (state?.status !== 'complete') continue;
+    const reportsByRepeat: EvalSuiteReport[][] = [];
+    for (let repeat = 0; repeat < prepared.manifest.settings.repeats; repeat += 1) {
+      const fileName = `${definition.name}-${repeat}.jsonl`;
+      if (!state.reportFiles.includes(fileName) || basename(fileName) !== fileName) {
+        throw new Error(`refusing to --resume: suite "${definition.name}" is marked complete but ${fileName} is not recorded in ${prepared.runDir}`);
+      }
+      const path = join(prepared.runDir, fileName);
+      if (!existsSync(path)) {
+        throw new Error(`refusing to --resume: raw report ${fileName} for suite "${definition.name}" is missing in ${prepared.runDir}`);
+      }
+      const reports = readReports(path);
+      spentUsd += reports.reduce((sum, report) => sum + (report.spendUsd ?? 0), 0);
+      reportsByRepeat.push(reports);
+    }
+    suites = replaceSuiteEntries(suites, definition.name, buildRanSuites(definition.name, reportsByRepeat));
+    console.log(`[${definition.name}] reused finished suite from ${prepared.runDir}`);
+  }
+  return { suites, spentUsd };
+}
+
+function hasPending(suites: readonly ScorecardSuite[]): boolean {
+  return suites.some((suite) => suite.status === 'pending');
 }
 
 async function runScorecard(spec: ModelSpec, options: CliOptions): Promise<number> {
@@ -232,92 +533,83 @@ async function runScorecard(spec: ModelSpec, options: CliOptions): Promise<numbe
   }
   const ollamaBaseUrl = (process.env.BOB_OLLAMA_BASE_URL ?? 'http://127.0.0.1:11434').replace(/\/+$/u, '');
   const modelDetails = spec.provider === 'ollama' ? await ollamaDetails(spec, ollamaBaseUrl) : undefined;
-  const generatedAt = new Date().toISOString();
-  const date = generatedAt.slice(0, 10);
   const maxConcurrency = spec.provider === 'ollama' ? 1 : undefined;
-  const tempDir = mkdtempSync(join(os.tmpdir(), 'bob-scorecard-'));
-  const suites: ScorecardSuite[] = [];
-  let hadError = false;
-  let remainingSpendUsd = options.spendCapUsd;
+  const hardware = hardwareInfo(options.hardwareNote);
+  const commit = gitInfo();
+  const prepared = prepareRun(spec, options, modelDetails, commit, maxConcurrency);
+  if (!prepared.resumed && existsSync(prepared.runDir)) rmSync(prepared.runDir, { recursive: true, force: true });
+  mkdirSync(prepared.outDir, { recursive: true });
+  mkdirSync(prepared.runDir, { recursive: true });
+  const selectedNames = prepared.selected.map((definition) => definition.name);
+  let suites: ScorecardSuite[] = prepared.initialSuites;
+  let spentUsd = 0;
+  if (prepared.resumed) {
+    const reused = loadReusableSuites(prepared);
+    suites = reused.suites;
+    spentUsd = reused.spentUsd;
+  }
+  const snapshot = (status: 'partial' | 'complete'): void => {
+    writeSnapshot(prepared, {
+      spec,
+      ...(modelDetails === undefined ? {} : { modelDetails }),
+      hardware,
+      commit,
+      repeats: options.repeats,
+      spendCapUsd: options.spendCapUsd,
+      spentUsd,
+      ...(maxConcurrency === undefined ? {} : { maxConcurrency }),
+      date: prepared.date,
+      status,
+      suites,
+      selectedNames,
+      resumed: prepared.resumed,
+    });
+  };
+  writeManifest(prepared.runDir, prepared.manifest);
+  snapshot(hasPending(suites) ? 'partial' : 'complete');
+  let currentSuite = '';
   try {
-    for (const suite of RUNNER_SUITES) {
-      const reportsByRepeat: EvalSuiteReport[][] = [];
-      let failedReason: string | undefined;
-      for (let repeat = 0; repeat < options.repeats; repeat += 1) {
-        if (spec.provider === 'gateway' && remainingSpendUsd <= 0) {
-          failedReason = `spend cap of $${options.spendCapUsd} reached before this suite ran`;
-          break;
-        }
-        console.log(`[${suite.name}] repeat ${repeat + 1}/${options.repeats} starting`);
-        const reportPath = join(tempDir, `${suite.name}-${repeat}.jsonl`);
-        const childEnv: NodeJS.ProcessEnv = {
-          ...process.env,
-          BOB_EVAL_BACKEND: 'local',
-          BOB_EVAL_REPORT_FILE: reportPath,
-          BOB_CHAT_PROVIDER: spec.provider,
-          BOB_CHAT_MODEL: spec.id,
-          BOB_EVAL_JUDGE_MODEL: spec.id,
-          BOB_EVAL_NOW: generatedAt,
-          BOB_EVAL_SPEND_CAP_USD: String(remainingSpendUsd),
-          ...(spec.provider === 'ollama'
-            ? { BOB_OLLAMA_BASE_URL: ollamaBaseUrl, BOB_EVAL_MAX_CONCURRENCY: '1' }
-            : {}),
-        };
-        const result = await runSuiteProcess(suite.file, childEnv);
-        const reports = readReports(reportPath);
-        if (result.code !== 0 || reports.length === 0) {
-          const detail = lastLine(result.stderrTail);
-          failedReason = `suite exited with code ${result.code ?? 'null'}${detail === '' ? '' : `: ${detail}`}`;
-          if (result.stderrTail.trim() !== '') console.error(`[${suite.name}] ${result.stderrTail.trim()}`);
-          break;
-        }
-        const spent = reports.reduce((sum, report) => sum + (report.spendUsd ?? 0), 0);
-        remainingSpendUsd = Math.max(0, remainingSpendUsd - spent);
-        reportsByRepeat.push(reports);
-      }
-      if (failedReason !== undefined) {
-        hadError = true;
-        suites.push(buildErrorSuite(suite.name, failedReason));
-        console.error(`[${suite.name}] ERROR: ${failedReason}`);
-      } else {
-        const built = buildRanSuites(suite.name, reportsByRepeat);
-        suites.push(...built);
-        for (const entry of built) {
-          console.log(`[${suite.name}] ${entry.name}: ${entry.cases ?? 0} cases x ${entry.repeats} repeat(s), ${entry.scores.length} scorer(s)`);
-        }
-      }
-    }
-    for (const definition of STANDALONE_SUITES) suites.push(buildNotRunSuite(definition, spec));
-    const scorecard: Scorecard = {
-      schemaVersion: 1,
-      generatedAt,
-      date,
-      model: { provider: spec.provider, id: spec.id, label: spec.label, ...(modelDetails === undefined ? {} : { details: modelDetails }) },
-      judgeModel: spec.id,
-      hardware: hardwareInfo(options.hardwareNote),
-      commit: gitInfo(),
-      config: {
+    for (const definition of prepared.selected) {
+      if (prepared.manifest.suites[definition.name]?.status === 'complete') continue;
+      currentSuite = definition.name;
+      const execution = await executeSuite({
+        spec,
+        definition,
         repeats: options.repeats,
         spendCapUsd: options.spendCapUsd,
-        spentUsd: spec.provider === 'ollama' ? 0 : Math.round((options.spendCapUsd - remainingSpendUsd) * 1e6) / 1e6,
-        ...(maxConcurrency === undefined ? {} : { maxConcurrency }),
-      },
-      suites,
-    };
-    const slug = spec.id.replace(/[^A-Za-z0-9._-]+/gu, '-');
-    const baseName = `${date}-${slug}`;
-    const outDir = resolve(REPO_ROOT, options.outDir);
-    mkdirSync(outDir, { recursive: true });
-    const jsonPath = join(outDir, `${baseName}.json`);
-    const mdPath = join(outDir, `${baseName}.md`);
-    writeFileSync(jsonPath, `${JSON.stringify(scorecard, null, 2)}\n`, 'utf8');
-    writeFileSync(mdPath, renderScorecardMarkdown(scorecard, `${baseName}.json`), 'utf8');
-    console.log(`wrote ${jsonPath}`);
-    console.log(`wrote ${mdPath}`);
-    return hadError ? 1 : 0;
-  } finally {
-    rmSync(tempDir, { recursive: true, force: true });
+        remainingSpendUsd: options.spendCapUsd - spentUsd,
+        runDir: prepared.runDir,
+        ollamaBaseUrl,
+        pinnedNow: prepared.pinnedNow,
+      });
+      spentUsd += execution.spentUsd;
+      suites = replaceSuiteEntries(suites, definition.name, execution.entries);
+      prepared.manifest.suites[definition.name] = {
+        status: execution.errorReason === undefined ? 'complete' : 'error',
+        reportFiles: execution.reportFiles,
+      };
+      writeManifest(prepared.runDir, prepared.manifest);
+      snapshot(hasPending(suites) ? 'partial' : 'complete');
+      if (execution.errorReason !== undefined) console.error(`[${definition.name}] ERROR: ${execution.errorReason}`);
+    }
+  } catch (error) {
+    writeManifest(prepared.runDir, prepared.manifest);
+    snapshot('partial');
+    console.error(`scorecard run stopped during suite "${currentSuite}"; partial scorecard and raw reports kept in ${prepared.runDir}`);
+    throw error;
   }
+  snapshot('complete');
+  const jsonPath = join(prepared.outDir, `${prepared.baseName}.json`);
+  const mdPath = join(prepared.outDir, `${prepared.baseName}.md`);
+  console.log(`wrote ${jsonPath}`);
+  console.log(`wrote ${mdPath}`);
+  const hadError = suites.some((suite) => suite.status === 'error');
+  if (hadError) {
+    console.error(`raw per-suite reports kept in ${prepared.runDir}; finish this run with --resume ${prepared.runDir} (same model, commit and settings)`);
+  } else {
+    rmSync(prepared.runDir, { recursive: true, force: true });
+  }
+  return hadError ? 1 : 0;
 }
 
 async function main(): Promise<void> {

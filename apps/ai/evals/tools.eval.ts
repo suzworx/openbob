@@ -53,10 +53,10 @@ function agentFor(fixture: ToolCase): ToolLoopAgent {
   return built;
 }
 
-const data = loadFixtures('tools', toolCaseSchema).map((fixture) => ({
+const data = loadFixtures('tools', toolCaseSchema).map((fixture, index) => ({
   input: fixture,
   expected: fixture.expected,
-  metadata: { category: fixture.category },
+  metadata: { category: fixture.category, fixtureId: `tools-${index}` },
 }));
 const models = new Set<string>();
 const misses: string[] = [];

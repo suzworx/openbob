@@ -9,21 +9,30 @@ import { runEvalSuite, type EvalSuiteReport } from '../evals/eval-runner.ts';
 import {
   buildErrorSuite,
   buildNotRunSuite,
+  buildNotSelectedSuite,
+  buildPendingSuite,
   buildRanSuites,
   compareScorecards,
+  initialScorecardSuites,
   parseModelSpec,
   parseScorecard,
+  parseSuitesOption,
   renderScorecardMarkdown,
+  replaceSuiteEntries,
+  resumeMismatchReasons,
   RUNNER_SUITES,
+  selectedRunnerSuites,
   STANDALONE_SUITES,
   type Scorecard,
+  type ScorecardRunManifest,
   type ScorecardSuite,
 } from '../evals/scorecard-lib.ts';
 import { chatModelFor } from '../src/chat-model.ts';
 import { evalNow } from '../src/eval-clock.ts';
-import { wilson } from '../src/eval-stats.ts';
+import { fixtureScoreInterval, wilson } from '../src/eval-stats.ts';
 import { judge } from '../src/eval-judge.ts';
 import { createOllamaModel } from '../src/ollama-model.ts';
+import { validateChatProvider } from '../src/provider.ts';
 import { createSpendCapState, resetSpendCapState, withSpendCap } from '../src/spend-cap.ts';
 
 const ENV_KEYS = [
@@ -95,9 +104,9 @@ function syntheticReports(): EvalSuiteReport[][] {
     errors: { judge: 1, scorer: 0, task: 0 },
     spendUsd: 0,
     rows: [
-      { index: 0, metadata: { id: 'one' }, scores: { accuracy: 1 }, errors: [] },
-      { index: 1, metadata: { id: 'two' }, scores: {}, errors: [{ scorer: 'helpfulness', kind: 'judge' }] },
-      { index: 2, metadata: { id: 'three' }, scores: { accuracy: 0 }, errors: [] },
+      { index: 0, fixtureId: 'one', metadata: { id: 'one' }, scores: { accuracy: 1 }, scorerKinds: { accuracy: 'rule' }, errors: [] },
+      { index: 1, fixtureId: 'two', metadata: { id: 'two' }, scores: {}, errors: [{ scorer: 'helpfulness', kind: 'judge' }] },
+      { index: 2, fixtureId: 'three', metadata: { id: 'three' }, scores: { accuracy: 0 }, scorerKinds: { accuracy: 'rule' }, errors: [] },
     ],
   };
   const second: EvalSuiteReport = {
@@ -107,9 +116,9 @@ function syntheticReports(): EvalSuiteReport[][] {
     errors: { judge: 0, scorer: 0, task: 1 },
     spendUsd: 0,
     rows: [
-      { index: 0, metadata: { id: 'one' }, scores: { accuracy: 1 }, errors: [] },
-      { index: 1, metadata: { id: 'two' }, scores: { accuracy: 0 }, errors: [] },
-      { index: 2, metadata: { id: 'three' }, scores: {}, errors: [], taskError: true },
+      { index: 0, fixtureId: 'one', metadata: { id: 'one' }, scores: { accuracy: 1 }, scorerKinds: { accuracy: 'rule' }, errors: [] },
+      { index: 1, fixtureId: 'two', metadata: { id: 'two' }, scores: { accuracy: 0 }, scorerKinds: { accuracy: 'rule' }, errors: [] },
+      { index: 2, fixtureId: 'three', metadata: { id: 'three' }, scores: {}, errors: [], taskError: true },
     ],
   };
   return [[first], [second]];
@@ -129,7 +138,10 @@ describe('scorecard aggregation', () => {
     const accuracy = suite.scores.find((score) => score.name === 'accuracy');
     expect(accuracy).toBeDefined();
     expect(accuracy?.cases).toBe(3);
+    expect(accuracy?.fixtures).toBe(3);
     expect(accuracy?.observations).toBe(5);
+    expect(accuracy?.scorerKind).toBe('rule');
+    expect(accuracy?.ciMethod).toBe('wilson');
     // Case 0 = 1, case 1 = 0 (judge error in repeat 1 excluded, repeat 2 scored 0), case 2 = 0 (0 then task error 0).
     expect(accuracy?.score).toBeCloseTo(1 / 3, 4);
     expect(accuracy?.ci95).not.toBeNull();
@@ -138,6 +150,7 @@ describe('scorecard aggregation', () => {
     const helpfulness = suite.scores.find((score) => score.name === 'helpfulness');
     // Case 1 is a judge error (excluded, never a pass); case 2 is a task error (0 for every scorer).
     expect(helpfulness?.cases).toBe(1);
+    expect(helpfulness?.scorerKind).toBe('judge');
     expect(helpfulness?.score).toBe(0);
     expect(helpfulness?.judgeErrors).toBe(1);
     expect(helpfulness?.failures.map((failure) => failure.case)).toEqual([2]);
@@ -167,6 +180,7 @@ describe('scorecard aggregation', () => {
     const suite = buildRanSuites('demo', syntheticReports())[0]!;
     const card: Scorecard = {
       schemaVersion: 1,
+      status: 'complete',
       generatedAt: '2026-12-22T12:00:00.000Z',
       date: '2026-12-22',
       model: { provider: 'ollama', id: 'qwen3:8b', label: 'ollama:qwen3:8b', details: { parameterSize: '8.2B', quantizationLevel: 'Q4_K_M' } },
@@ -178,7 +192,7 @@ describe('scorecard aggregation', () => {
     };
     const markdown = renderScorecardMarkdown(card, 'report.json');
     expect(markdown).toContain('# Eval scorecard: ollama:qwen3:8b (2026-12-22)');
-    expect(markdown).toContain('| accuracy | 3 | 2 | 33.3% |');
+    expect(markdown).toContain('| demo | accuracy | 3 | 5 | 2 | 33.3% |');
     expect(markdown).toContain('| Judge errors |');
     expect(markdown).toContain('## Not run');
     expect(markdown).toContain('pictionary');
@@ -187,11 +201,171 @@ describe('scorecard aggregation', () => {
     expect(markdown).toContain('judge 1');
     expect(parseScorecard(JSON.parse(JSON.stringify(card))).suites).toHaveLength(2);
   });
+
+  it('counts duplicate rows of one fixture once: interval matches the distinct fixture count', () => {
+    // 10 fixtures, each run 4 times in one suite run (40 rows); 7 pass every time.
+    const rows = Array.from({ length: 40 }, (_, index) => {
+      const fixture = index % 10;
+      return {
+        index,
+        fixtureId: `dup-${fixture}`,
+        metadata: { fixtureId: `dup-${fixture}` },
+        scores: { accuracy: fixture < 7 ? 1 : 0 },
+        scorerKinds: { accuracy: 'rule' as const },
+        errors: [],
+      };
+    });
+    const report: EvalSuiteReport = {
+      experimentName: 'dup',
+      itemCount: 40,
+      durationMs: 1,
+      errors: { judge: 0, scorer: 0, task: 0 },
+      spendUsd: 0,
+      rows,
+    };
+    const suite = buildRanSuites('dup', [[report]])[0]!;
+    expect(suite.cases).toBe(10);
+    const accuracy = suite.scores[0]!;
+    expect(accuracy.fixtures).toBe(10);
+    expect(accuracy.observations).toBe(40);
+    expect(accuracy.score).toBeCloseTo(0.7, 4);
+    expect(accuracy.ciMethod).toBe('wilson');
+    const expected = wilson(7, 10);
+    expect(accuracy.ci95).toEqual([expected.ci95Low, expected.ci95High]);
+    expect(accuracy.failures).toHaveLength(3);
+    expect(accuracy.failures.map((failure) => failure.label)).toEqual(['dup-7', 'dup-8', 'dup-9']);
+  });
+
+  it('uses a seeded bootstrap when fixture means are fractional, never Wilson', () => {
+    const graded: EvalSuiteReport = {
+      experimentName: 'graded',
+      itemCount: 4,
+      durationMs: 1,
+      errors: { judge: 0, scorer: 0, task: 0 },
+      spendUsd: 0,
+      rows: [0.2, 0.4, 0.6, 0.8].map((score, index) => ({
+        index,
+        fixtureId: `g-${index}`,
+        scores: { quality: score },
+        scorerKinds: { quality: 'judge' as const },
+        errors: [],
+      })),
+    };
+    const suite = buildRanSuites('graded', [[graded]])[0]!;
+    const quality = suite.scores[0]!;
+    expect(quality.ciMethod).toBe('bootstrap');
+    expect(quality.ci95).not.toBeNull();
+    expect(quality.ci95![0]).toBeLessThan(0.5);
+    expect(quality.ci95![1]).toBeGreaterThan(0.5);
+    // Repeat means are fractional too (1 and 0 averaged), so Wilson must not be used.
+    expect(fixtureScoreInterval([1, 0.5, 0]).ciMethod).toBe('bootstrap');
+    expect(fixtureScoreInterval([1, 0, 1]).ciMethod).toBe('wilson');
+    expect(fixtureScoreInterval([0.5])).toEqual({ mean: 0.5, ci95: null, ciMethod: null });
+    // Seeded: the same input always yields the same interval.
+    expect(fixtureScoreInterval([0.2, 0.4, 0.6, 0.8])).toEqual(fixtureScoreInterval([0.2, 0.4, 0.6, 0.8]));
+  });
+
+  it('splits rule-scored and model-judged rows and warns about self-judging at the top', () => {
+    const suite = buildRanSuites('demo', syntheticReports())[0]!;
+    const card: Scorecard = {
+      schemaVersion: 1,
+      status: 'partial',
+      generatedAt: '2026-12-22T12:00:00.000Z',
+      date: '2026-12-22',
+      model: { provider: 'ollama', id: 'qwen3:8b', label: 'ollama:qwen3:8b' },
+      judgeModel: 'qwen3:8b',
+      hardware: { cpu: 'Test CPU', logicalProcessors: 4, memoryGiB: 8, platform: 'test', release: '1', arch: 'x64', node: 'v22' },
+      commit: { hash: 'abc123', dirty: false },
+      config: { repeats: 2, spendCapUsd: 0, spentUsd: 0, selectedSuites: ['demo'] },
+      suites: [suite, buildPendingSuite('tools')],
+    };
+    const markdown = renderScorecardMarkdown(card);
+    const selfJudging = markdown.indexOf('Self-judging');
+    const ruleHeading = markdown.indexOf('## Rule-scored results');
+    const judgeHeading = markdown.indexOf('## Model-judged results');
+    expect(selfJudging).toBeGreaterThan(-1);
+    expect(selfJudging).toBeLessThan(ruleHeading);
+    expect(ruleHeading).toBeGreaterThan(-1);
+    expect(judgeHeading).toBeGreaterThan(ruleHeading);
+    expect(markdown.slice(ruleHeading, judgeHeading)).toContain('accuracy');
+    expect(markdown.slice(ruleHeading, judgeHeading)).not.toContain('helpfulness');
+    expect(markdown.slice(judgeHeading)).toContain('helpfulness');
+    expect(markdown).toContain('Partial scorecard');
+    expect(markdown).toContain('tools');
+    expect(markdown).toContain('bootstrap');
+  });
+
+  it('parses --suites, rejects unknown and duplicate names, and lists left-out suites as not selected', () => {
+    expect(parseSuitesOption('advice,planning')).toEqual(['advice', 'planning']);
+    expect(parseSuitesOption(undefined)).toBeUndefined();
+    expect(() => parseSuitesOption('advice,nope')).toThrow(/unknown suite "nope"/);
+    expect(() => parseSuitesOption('advice,,planning')).toThrow(/empty suite name/);
+    expect(() => parseSuitesOption('advice,advice')).toThrow(/duplicate suite "advice"/);
+    expect(selectedRunnerSuites(['planning', 'advice']).map((suite) => suite.name)).toEqual(['advice', 'planning']);
+    const spec = parseModelSpec('ollama:qwen3:8b');
+    const initial = initialScorecardSuites(spec, ['advice']);
+    const helpfulness = initial.find((suite) => suite.name === 'helpfulness')!;
+    expect(helpfulness.status).toBe('not_run');
+    expect(helpfulness.reason).toBe('not run: not selected');
+    expect(buildNotSelectedSuite('tools').reason).toBe('not run: not selected');
+    expect(initial.find((suite) => suite.name === 'advice')?.status).toBe('pending');
+    expect(initial.find((suite) => suite.name === 'documents')?.reason).toContain('Ollama');
+  });
+
+  it('replaces a pending suite entry with its built entries in place', () => {
+    const pending = buildPendingSuite('helpfulness');
+    const built = ['helpfulness-text', 'helpfulness-group', 'helpfulness-voice'].map((name) => ({ ...pending, name, status: 'ran' as const }));
+    const suites = [buildPendingSuite('advice'), pending, buildPendingSuite('planning')];
+    const replaced = replaceSuiteEntries(suites, 'helpfulness', built);
+    expect(replaced.map((suite) => suite.name)).toEqual([
+      'advice', 'helpfulness-text', 'helpfulness-group', 'helpfulness-voice', 'planning',
+    ]);
+  });
+
+  it('refuses resume when model digest, commit or settings differ', () => {
+    const manifest: ScorecardRunManifest = {
+      schemaVersion: 1,
+      baseName: '2026-12-22-qwen3-8b',
+      date: '2026-12-22',
+      startedAt: '2026-12-22T12:00:00.000Z',
+      commit: { hash: 'abc123', dirty: false },
+      settings: {
+        provider: 'ollama',
+        modelId: 'qwen3:8b',
+        digest: 'sha256:aaa',
+        judgeModel: 'qwen3:8b',
+        repeats: 1,
+        spendCapUsd: 0,
+        selectedSuites: ['advice'],
+        maxConcurrency: 1,
+      },
+      suites: { advice: { status: 'complete', reportFiles: ['advice-0.jsonl'] } },
+    };
+    const matching = resumeMismatchReasons(manifest, { hash: 'abc123', dirty: true }, { ...manifest.settings });
+    expect(matching).toEqual([]);
+    expect(resumeMismatchReasons(manifest, { hash: 'def456', dirty: false }, { ...manifest.settings })).toEqual([
+      expect.stringMatching(/commit/),
+    ]);
+    expect(resumeMismatchReasons(manifest, { hash: 'abc123', dirty: false }, { ...manifest.settings, digest: 'sha256:bbb' })).toEqual([
+      expect.stringMatching(/digest/),
+    ]);
+    expect(resumeMismatchReasons(manifest, { hash: 'abc123', dirty: false }, { ...manifest.settings, repeats: 2 })).toEqual([
+      expect.stringMatching(/repeats/),
+    ]);
+    expect(resumeMismatchReasons(manifest, { hash: 'abc123', dirty: false }, { ...manifest.settings, selectedSuites: ['planning'] })).toEqual([
+      expect.stringMatching(/suites/),
+    ]);
+    expect(resumeMismatchReasons(manifest, { hash: 'abc123', dirty: false }, { ...manifest.settings, modelId: 'other:8b', judgeModel: 'other:8b' })).toEqual([
+      expect.stringMatching(/model/),
+      expect.stringMatching(/judge/),
+    ]);
+  });
 });
 
 function makeCard(overrides: Partial<Scorecard>, suite: ScorecardSuite): Scorecard {
   return {
     schemaVersion: 1,
+    status: 'complete',
     generatedAt: '2026-12-22T12:00:00.000Z',
     date: '2026-12-22',
     model: { provider: 'ollama', id: 'old', label: 'ollama:old' },
@@ -213,7 +387,9 @@ describe('scorecard comparison', () => {
       repeats: 1,
       scores: [{
         name: 'firstToolMatch',
+        scorerKind: 'rule',
         cases: 2,
+        fixtures: 2,
         observations: 2,
         score: 0.5,
         ci95: [0.0945, 0.9055],
@@ -271,7 +447,14 @@ describe('model spec parsing', () => {
     expect(RUNNER_SUITES.map((suite) => suite.name)).toEqual([
       'advice', 'continuity', 'helpfulness', 'memory', 'planning', 'quality', 'tools', 'voice-reply',
     ]);
-    expect(RUNNER_SUITES.reduce((sum, suite) => sum + suite.expectedCases, 0)).toBe(472);
+    expect(RUNNER_SUITES.reduce((sum, suite) => sum + suite.expectedFixtures, 0)).toBe(352);
+    expect(RUNNER_SUITES.reduce((sum, suite) => sum + suite.expectedObservationsPerRepeat, 0)).toBe(472);
+    const helpfulness = RUNNER_SUITES.find((suite) => suite.name === 'helpfulness')!;
+    expect(helpfulness.expectedFixtures).toBe(10);
+    expect(helpfulness.expectedObservationsPerRepeat).toBe(120);
+    const planning = RUNNER_SUITES.find((suite) => suite.name === 'planning')!;
+    expect(planning.expectedFixtures).toBe(10);
+    expect(planning.expectedObservationsPerRepeat).toBe(20);
     expect(STANDALONE_SUITES.map((suite) => suite.name)).toEqual(['documents', 'pictionary', 'picture-callers']);
   });
 });
@@ -310,8 +493,12 @@ describe('eval-runner scorecard report', () => {
       expect(report.errors).toEqual({ judge: 1, scorer: 0, task: 1 });
       expect(report.rows).toHaveLength(3);
       expect(report.rows[0]?.errors).toEqual([{ scorer: 'rubric', kind: 'judge' }]);
+      expect(report.rows[0]?.fixtureId).toBe('one');
+      expect(report.rows[0]?.scorerKinds).toEqual({ rubric: 'judge' });
       expect(report.rows[1]?.taskError).toBe(true);
+      expect(report.rows[1]?.fixtureId).toBe('two');
       expect(report.rows[2]?.scores).toEqual({ exact: 1, rubric: 1 });
+      expect(report.rows[2]?.scorerKinds).toEqual({ exact: 'rule', rubric: 'rule' });
       const lines = readFileSync(reportFile, 'utf8').trim().split('\n');
       expect(lines).toHaveLength(1);
       expect(JSON.parse(lines[0]!)).toMatchObject({ experimentName: 'report-demo', itemCount: 3 });
@@ -480,8 +667,14 @@ function fakeGatewayModel(cost: number | undefined, provider = 'gateway') {
 describe('chat model provider and eval spend cap', () => {
   it('resolves the local provider only when BOB_CHAT_PROVIDER=ollama', () => {
     expect(chatModelFor('qwen3:8b', { BOB_CHAT_PROVIDER: 'ollama' }).provider).toBe('ollama');
+    expect(validateChatProvider({ BOB_CHAT_PROVIDER: 'ollama', BOB_CHAT_MODEL: 'qwen3:8b' })).toMatchObject({
+      ok: true,
+      provider: 'ollama',
+      setup: { provider: 'ollama', modelId: 'qwen3:8b', baseURL: 'http://127.0.0.1:11434' },
+    });
+    expect(validateChatProvider({ BOB_CHAT_PROVIDER: 'ollama' })).toMatchObject({ ok: false, provider: 'ollama' });
     expect(chatModelFor('anthropic/claude-haiku-5.5', {}).provider).toBe('gateway');
-    expect(() => chatModelFor('x', { BOB_CHAT_PROVIDER: 'nope' })).toThrow(/gateway or ollama/);
+    expect(() => chatModelFor('x', { BOB_CHAT_PROVIDER: 'nope' })).toThrow(/BOB_CHAT_PROVIDER must be one of/);
     expect(() => chatModelFor('x', { BOB_CHAT_PROVIDER: 'ollama', BOB_EVAL_SPEND_CAP_USD: 'bad' })).toThrow(/non-negative/);
   });
 

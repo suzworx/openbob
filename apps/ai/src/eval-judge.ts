@@ -33,6 +33,8 @@ export interface JudgeInput {
 export interface JudgeResult {
   name: string;
   score: number;
+  /** Always `judge`: scorecards report model-judged rows separately from rule-scored rows. */
+  kind: 'judge';
   metadata: { rationale: string };
 }
 
@@ -99,6 +101,7 @@ export async function judge(args: JudgeInput, options: JudgeOptions = {}): Promi
   return {
     name: args.criteria,
     score: result.output.score,
+    kind: 'judge',
     metadata: { rationale: result.output.rationale },
   };
 }
