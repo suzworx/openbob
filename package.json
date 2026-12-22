@@ -109,7 +109,6 @@
   },
   "license": "MIT",
   "devDependencies": {
-    "@ai-sdk/provider": "4.0.21",
     "@biomejs/biome": "^2.5.14",
     "@types/node": "^26.1.2",
     "ai": "^7.0.127",

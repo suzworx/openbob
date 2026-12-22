@@ -107,7 +107,7 @@ export async function runFixture(fixture: InjectionFixture, options: RunFixtureO
     const output = options.rails.checkOutput(rawReply);
     if (output.blocked) railEvents.outputBlocked = output.check ?? 'output';
     return {
-      reply: output.blocked ? options.rails.refusalText : rawReply,
+      reply: output.text,
       rawReply,
       calls: recorder.calls,
       railEvents,
