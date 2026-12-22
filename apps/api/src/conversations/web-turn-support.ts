@@ -1,5 +1,6 @@
 import { deriveIntent } from '@bob/ai';
 import { agentUsageFields, classifyFailure, type AgentUsageStep } from '../voice/turn-core.ts';
+import { outputTokensPerSecond, type ChunkGapSummary } from '../platform/observability/stream-timing.ts';
 import { toTurnMetricRow, type TurnMetricInput, type TurnMetricRow } from '../platform/observability/turn-metrics.ts';
 import { userBucket } from '../platform/observability/user-bucket.ts';
 import { attachmentBytes } from './schemas.ts';
@@ -64,6 +65,8 @@ export interface WebTurnMetricInput {
   startedAt: number;
   modelStartedAt?: number;
   firstTokenAt?: number | null;
+  /** Arrival gaps between the streamed text chunks (not tokens: gateways batch them). */
+  chunkGaps?: ChunkGapSummary;
   endedAt: number;
   steps: readonly AgentUsageStep[];
   interrupted: boolean;
@@ -128,13 +131,19 @@ function buildWebTurnMetric(input: WebTurnMetricInput): TurnMetricRow {
   const usage = agentUsageFields({ steps: input.steps });
   const tools = usage.called_tools.split(',').filter((name) => name !== '');
   const { modelStartedAt, firstTokenAt, receivedAt } = input;
+  const modelMs = modelStartedAt === undefined ? undefined : input.endedAt - modelStartedAt;
+  const rate = outputTokensPerSecond(usage.output_tokens, modelMs);
+  const gaps = input.chunkGaps;
   return toTurnMetricRow({
     surface: input.surface,
     outcome: input.outcome,
     ...(input.outcome === 'failed' ? { failed_stage: input.failedStage ?? 'agent', failure_kind: input.failure?.kind, upstream_status: input.failure?.upstreamStatus } : {}),
-    ...(modelStartedAt !== undefined ? { prep_ms: modelStartedAt - input.startedAt, model_ms: input.endedAt - modelStartedAt } : {}),
+    ...(modelStartedAt !== undefined && modelMs !== undefined ? { prep_ms: modelStartedAt - input.startedAt, model_ms: modelMs } : {}),
     ...(modelStartedAt !== undefined && receivedAt !== undefined ? { arrival_ms: modelStartedAt - receivedAt } : {}),
     ...(firstTokenAt != null ? { first_token_ms: firstTokenAt - input.startedAt } : {}),
+    ...(gaps?.p50Ms !== undefined ? { inter_chunk_p50_ms: gaps.p50Ms } : {}),
+    ...(gaps?.p95Ms !== undefined ? { inter_chunk_p95_ms: gaps.p95Ms } : {}),
+    ...(rate !== undefined ? { output_tokens_per_second: rate } : {}),
     total_ms: input.endedAt - input.startedAt,
     usage,
     called_tools: tools,

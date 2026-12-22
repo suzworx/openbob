@@ -235,6 +235,30 @@ steps, longer durations add 1 h / 6 h / 24 h / 7 d, bytes go from 1 KB to 4 GB i
 above 1.0 land in `+Inf` on purpose. Read latency percentiles from `_bucket`
 (`histogram_quantile`); `_min`/`_max` are since process start, not per time window.
 
+### Token latency and throughput
+
+Each turn's neutral metrics and `bob.turn_metrics` row carry these streaming
+measures. Gateways can batch several tokens into one streamed text chunk, so
+chunk gaps are reported as **inter-chunk** gaps, never claimed to be gaps
+between single tokens. Samples are numbers only; the histogram label is
+`surface` (`device`, `web_text`, `web_voice`, `analytics`), an enum.
+
+| Sample (`bob.metric.<name>` on the span; `bob.<name>` instrument) | Exact definition | Missing |
+| --- | --- | --- |
+| `turn.first_token_ms` | Time from turn start to the first streamed reply text chunk: TTFT as observed at the first chunk (stored as `first_token_ms`). Device starts at turn start; web starts at the turn's start timestamp. Includes STT, prep and queueing before the model call. | No streamed reply text (batch/PCM device turns, failures before text): no sample, never zero. |
+| `turn.inter_chunk_p50_ms` | Per turn: nearest-rank 50th percentile of the gaps between consecutive streamed text chunks (`text-delta`), measured on the server clock at receipt and rounded to whole ms. For web, one chunk is one transport read carrying at least one `text-delta`; a marker split across reads counts on the read that completes it. | Fewer than two text chunks: no sample. |
+| `turn.inter_chunk_p95_ms` | Per turn: nearest-rank 95th percentile of the same gaps. | Fewer than two text chunks: no sample. |
+| `turn.output_tokens_per_second` | Provider-reported output tokens for the turn divided by the agent model-stage wall time (`model_ms`), rounded to two decimals; includes tool waits between steps. Bounded at 100,000/s; the only fractional sample. | Missing provider output tokens, or `model_ms` <= 0: no sample. |
+
+The same measures are stored per turn in `bob.turn_metrics`
+(`first_token_ms`, `inter_chunk_p50_ms`, `inter_chunk_p95_ms`,
+`output_tokens_per_second`). The operator metrics AI page exposes them in its
+`streaming` object: `turns_first_token`, `turns_inter_chunk` and
+`turns_output_rate` count the turns in the range with each measure, and each
+`{ p50, p95 }` is across those turns. The two `inter_chunk_*` entries
+distribute each turn's own p50 or p95 gap; `output_tokens_per_second` is a rate
+in tokens per second. Missing measures are `null`, never zero.
+
 ### Subsystem diagnostics
 
 Use these views, built in whatever backend holds the spans, to find the operation

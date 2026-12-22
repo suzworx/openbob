@@ -396,8 +396,11 @@ The database turn metrics (`bob.turn_metrics`, one privacy-safe row per turn, wr
 `bob_private.record_turn_metric`) carry `arrival_ms` from `20261107000000_turn_metrics_arrival.sql`
 (SIMPLIFY-U0B): on web chat rows, ms from the request reaching the `webChat` handler to the model call,
 always ≥ `prep_ms` (integer, nullable, 0..600000; null on device rows and on rows from before the
-column). The recorder probes `pg_catalog.pg_attribute` once per process and sends `arrival_ms` only
-when the column exists, so a server ahead of its database's migrations keeps recording rows without it.
+column). They also carry `inter_chunk_p50_ms` and `inter_chunk_p95_ms` (integer ms, 0..600000) and
+`output_tokens_per_second` (numeric(10,2), 0..100000) from `20261222120000_turn_latency_metrics.sql`;
+null means not measured. The recorder probes `pg_catalog.pg_attribute` once per process per column
+group and sends a group only when its columns exist, so a server ahead of its database's migrations
+keeps recording rows without them.
 
 Numeric samples (names below) supplement the journal and database turn metrics:
 
@@ -406,7 +409,9 @@ Numeric samples (names below) supplement the journal and database turn metrics:
 | `turn.completed`, `turn.failed`, `turn.cancelled`, `turn.empty` | One 0/1 sample per recorded terminal turn for each outcome; handled failures count even when the root span does not throw. Mean is a fraction of recorded turns, sum is a count. |
 | `ai.budget_exhausted` | Counter: one per provider call refused with HTTP 402 (spent AI Gateway budget, #1041), on every surface. Exists at 0 from start-up. |
 | `turn.stt_ms`, `turn.prep_ms`, `turn.model_ms`, `turn.tts_ms`, `turn.total_ms` | Available stage and whole-turn durations; missing stages emit no sample. |
-| `turn.first_token_ms`, `turn.first_audio_ms` | Time from turn start to first token/audio, including preparation. This is not provider-only time to first token. |
+| `turn.first_token_ms`, `turn.first_audio_ms` | Time from turn start to the first streamed reply text chunk (TTFT as observed at the first chunk) / first audio frame, including preparation. Not provider-only time to first token. |
+| `turn.inter_chunk_p50_ms`, `turn.inter_chunk_p95_ms` | Per turn: nearest-rank p50 / p95 of gaps between consecutive streamed text chunks (`text-delta`), server receipt clock, whole ms. Inter-chunk, not inter-token: gateways batch tokens into chunks. Only streamed replies; absent with fewer than two chunks. |
+| `turn.output_tokens_per_second` | Provider-reported output tokens divided by the agent model-stage wall time (`model_ms`), two decimals. The one fractional sample; absent when tokens or a positive `model_ms` are missing. |
 | `ui.request.duration_ms`, `ui.render.duration_ms` | Browser-measured fetch-to-response-headers and React commit work, respectively. Request timing does not measure streamed body completion; ingestion span duration does not measure browser latency. |
 | `ui.web_vital.lcp`, `.inp`, `.fcp`, `.ttfb`, `.cls` | One sample per reported Web Vital. Milliseconds, except `cls`, which is unitless and recorded times 1000 as an integer. |
 | `ui.error` | One sample (1) per reported JavaScript error or unhandled rejection (class name and own-bundle frame only). |

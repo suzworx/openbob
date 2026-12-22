@@ -39,6 +39,13 @@ const AI = {
     { t: T1, input: 400, output: 80, cached_input: 200 },
     { t: T2, input: 600, output: 120, cached_input: 300 },
   ],
+  streaming: {
+    turns_first_token: 30, turns_inter_chunk: 20, turns_output_rate: 35,
+    first_token_ms: { p50: 420, p95: 900 },
+    inter_chunk_p50_ms: { p50: 35, p95: 80 },
+    inter_chunk_p95_ms: { p50: 110, p95: 260 },
+    output_tokens_per_second: { p50: 42.5, p95: 61.2 },
+  },
 };
 const DEVICES = {
   window: WINDOW,
@@ -101,7 +108,10 @@ describe('operator metrics lenses', () => {
     const afterUsers = metricsCalls().slice(1);
     expect(afterUsers).toEqual(['/api/operator/metrics/ai?range=7d']);
     seen('Turns', 'Cache hit', '50%', '2.5', '10%', '1,000 / 200', 'gemini-2.5-flash', 'other', 'chat', '80%');
+    seen('Time to first token p50', '420 ms', 'Output tokens/s p50', '42.5', '42.5', 'Streaming latency and throughput',
+      'Inter-chunk gap, per-turn p50', 'Inter-chunk gap, per-turn p95', '61.2');
     expect(screen.getByRole('heading', { name: 'Intents' })).toBeTruthy();
+    expect(screen.getByText(/gaps are between chunks/)).toBeTruthy();
   });
 
   it('renders a dash for a null average and a null p95, and charts only the top 10 tools', async () => {

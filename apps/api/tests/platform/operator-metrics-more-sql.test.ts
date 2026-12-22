@@ -177,7 +177,7 @@ describe('operator metrics, more aggregates (ANL-AGG2)', () => {
       cache_hit_ratio: 0.4095, avg_steps: 2.2, avg_output_tokens: 10.3, interrupted_rate: 0.1111,
     });
     expect(Object.keys(r).sort()).toEqual(['avg_output_tokens', 'avg_steps', 'by_model', 'cache_hit_ratio', 'intents',
-      'interrupted_rate', 'tokens', 'tokens_by_bucket', 'tools', 'turns', 'window']);
+      'interrupted_rate', 'streaming', 'tokens', 'tokens_by_bucket', 'tools', 'turns', 'window']);
   });
 
   it('ai: top 7 models by turns, then one "other" row; no model counts as unknown', async () => {
@@ -202,6 +202,27 @@ describe('operator metrics, more aggregates (ANL-AGG2)', () => {
       { intent: 'calendar', turns: 4, success_rate: 0.75, p95_total_ms: 2700 },
       { intent: 'task_note', turns: 1, success_rate: 1, p95_total_ms: null },
     ]);
+  });
+
+  it('ai: streaming latency and throughput aggregates with measured-turn counts', async () => {
+    const at = '2026-10-01T12:00:00Z';
+    const rows: Record<string, unknown>[] = [
+      { first_token_ms: 200, inter_chunk_p50_ms: 20, inter_chunk_p95_ms: 60, output_tokens_per_second: 40.5 },
+      { first_token_ms: 400, inter_chunk_p50_ms: 40, inter_chunk_p95_ms: 100, output_tokens_per_second: 20.25 },
+      { first_token_ms: 600, inter_chunk_p50_ms: null, inter_chunk_p95_ms: null, output_tokens_per_second: 30 },
+      { first_token_ms: null, inter_chunk_p50_ms: null, inter_chunk_p95_ms: null, output_tokens_per_second: null },
+    ];
+    for (const row of rows) await metric({ surface: 'web_text', outcome: 'completed', ...row }, at);
+    const r = await call('ai', '2026-10-01T00:00:00Z', '2026-10-02T00:00:00Z', 'day');
+    expect(r.turns).toBe(4);
+    expect(r.streaming).toEqual({
+      turns_first_token: 3, turns_inter_chunk: 2, turns_output_rate: 3,
+      first_token_ms: { p50: 400, p95: 580 },
+      inter_chunk_p50_ms: { p50: 30, p95: 39 },
+      inter_chunk_p95_ms: { p50: 80, p95: 98 },
+      output_tokens_per_second: { p50: 30, p95: 39.45 },
+    });
+    await admin(`delete from bob.turn_metrics where occurred_at >= '2026-10-01T00:00:00Z' and occurred_at < '2026-10-02T00:00:00Z'`);
   });
 
   it('ai: zero-filled token buckets, and null ratios with no rows', async () => {

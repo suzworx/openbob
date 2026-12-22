@@ -57,6 +57,15 @@ type AiMetrics = {
   tools: Array<{ tool: string; count: number }>;
   intents: Array<{ intent: string; turns: number; success_rate: number | null; p95_total_ms: number | null }>;
   tokens_by_bucket: Array<{ t: string } & TokenTotals>;
+  streaming: {
+    turns_first_token: number;
+    turns_inter_chunk: number;
+    turns_output_rate: number;
+    first_token_ms: Percentiles;
+    inter_chunk_p50_ms: Percentiles;
+    inter_chunk_p95_ms: Percentiles;
+    output_tokens_per_second: { p50: number | null; p95: number | null };
+  };
 };
 
 type DevicesMetrics = {

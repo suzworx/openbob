@@ -85,6 +85,9 @@ describe('toTurnMetricRow', () => {
       model_ms: Number.NaN,
       tts_ms: 600000,
       user_bucket: 1024,
+      inter_chunk_p50_ms: 600001,
+      inter_chunk_p95_ms: -2,
+      output_tokens_per_second: 100000.01,
       usage: { steps: 101, tool_calls: 501, input_tokens: -5, output_tokens: Number.POSITIVE_INFINITY },
     });
     expect(row.total_ms).toBeUndefined();
@@ -92,10 +95,26 @@ describe('toTurnMetricRow', () => {
     expect(row.model_ms).toBeUndefined();
     expect(row.tts_ms).toBe(600000);
     expect(row.user_bucket).toBeUndefined();
+    expect(row.inter_chunk_p50_ms).toBeUndefined();
+    expect(row.inter_chunk_p95_ms).toBeUndefined();
+    expect(row.output_tokens_per_second).toBeUndefined();
     expect(row.steps).toBeUndefined();
     expect(row.tool_calls).toBeUndefined();
     expect(row.input_tokens).toBeUndefined();
     expect(row.output_tokens).toBeUndefined();
+  });
+
+  it('rounds chunk gaps to whole ms and the output rate to two decimals', () => {
+    const row = toTurnMetricRow({
+      ...base,
+      inter_chunk_p50_ms: 12.6,
+      inter_chunk_p95_ms: 30.2,
+      output_tokens_per_second: 42.567,
+    });
+    expect(row.inter_chunk_p50_ms).toBe(13);
+    expect(row.inter_chunk_p95_ms).toBe(30);
+    expect(row.output_tokens_per_second).toBe(42.57);
+    expect(toTurnMetricRow({ ...base, output_tokens_per_second: 0 }).output_tokens_per_second).toBe(0);
   });
 
   it('keeps failed_stage and failure_kind only on a failed row', () => {
@@ -204,6 +223,47 @@ describe('createTurnMetricRecorder', () => {
     record(timed);
     await vi.waitFor(() => expect(calls.filter((call) => call.sql.includes('bob_private.record_turn_metric'))).toHaveLength(1));
     expect(JSON.parse(String(calls.at(-1)!.params![0]))).not.toHaveProperty('arrival_ms');
+  });
+
+  it('emits streaming samples with the surface label and writes the columns when probed present', async () => {
+    vi.mocked(recordObservationMetrics).mockClear();
+    const calls: Array<{ sql: string; params?: unknown[] }> = [];
+    const db = {
+      query: (sql: string, params?: unknown[]) => {
+        calls.push({ sql, params });
+        if (sql.includes('bob_private.record_turn_metric')) return Promise.resolve([]);
+        return Promise.resolve([{ present: sql.includes('inter_chunk_p50_ms') || sql.includes('arrival_ms') }]);
+      },
+      tx: () => Promise.reject(new Error('unused')),
+    } as unknown as Db;
+    const record = createTurnMetricRecorder(() => Promise.resolve(db));
+    record({ ...row, first_token_ms: 90, inter_chunk_p50_ms: 20, inter_chunk_p95_ms: 55, output_tokens_per_second: 12.5 });
+    expect(recordObservationMetrics).toHaveBeenCalledWith(expect.arrayContaining([
+      { name: 'turn.inter_chunk_p50_ms', value: 20, attributes: { surface: 'device' } },
+      { name: 'turn.inter_chunk_p95_ms', value: 55, attributes: { surface: 'device' } },
+      { name: 'turn.output_tokens_per_second', value: 12.5, attributes: { surface: 'device' } },
+    ]));
+    await vi.waitFor(() => expect(calls.filter((call) => call.sql.includes('bob_private.record_turn_metric'))).toHaveLength(1));
+    expect(JSON.parse(String(calls.at(-1)!.params![0]))).toMatchObject({
+      inter_chunk_p50_ms: 20, inter_chunk_p95_ms: 55, output_tokens_per_second: 12.5,
+    });
+  });
+
+  it('omits streaming columns before their migration exists and caches the probe', async () => {
+    const calls: Array<{ sql: string; params?: unknown[] }> = [];
+    const record = createTurnMetricRecorder(() => Promise.resolve(probingDb(false, calls)));
+    const streaming = { ...row, inter_chunk_p50_ms: 20, inter_chunk_p95_ms: 55, output_tokens_per_second: 12.5 };
+    record(streaming);
+    record(streaming);
+    const inserts = (): typeof calls => calls.filter((call) => call.sql.includes('bob_private.record_turn_metric'));
+    await vi.waitFor(() => expect(inserts()).toHaveLength(2));
+    for (const insert of inserts()) {
+      const payload = JSON.parse(String(insert.params![0])) as Record<string, unknown>;
+      expect(payload).not.toHaveProperty('inter_chunk_p50_ms');
+      expect(payload).not.toHaveProperty('inter_chunk_p95_ms');
+      expect(payload).not.toHaveProperty('output_tokens_per_second');
+    }
+    expect(calls.filter((call) => call.sql.includes('inter_chunk_p50_ms'))).toHaveLength(1);
   });
 
   it('never rejects and journals only the error name when the write fails', async () => {

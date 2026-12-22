@@ -2,6 +2,7 @@ import type { bobAgent } from '@bob/ai';
 import type { ModelMessage } from 'ai';
 import { defaultAgentPort } from '../agent-adapters.ts';
 import { isStubAgent } from '../agent-port.ts';
+import { chunkGapSummary, type ChunkGapSummary } from '../../platform/observability/stream-timing.ts';
 import { type AgentUsageSource } from '../turn-core.ts';
 import { TurnCancelledError, abortable } from './abort.ts';
 
@@ -57,6 +58,8 @@ interface AgentStreamResult {
 export interface StreamedAgentResult extends AgentResult {
   spokenText?: string;
   heldText?: string;
+  /** Arrival gaps between the model's text chunks (not tokens: gateways batch them). */
+  chunkGaps?: ChunkGapSummary;
 }
 
 /** Whether this agent can stream: the stub reply always can; a real agent
@@ -95,6 +98,7 @@ export async function streamAgent(
   let spoken = 0;
   let toolPending = false;
   let held = false;
+  const chunkAt: number[] = [];
   const speak = (): void => {
     held ||= hold();
     if (held || toolPending || spoken === text.length) return;
@@ -110,7 +114,10 @@ export async function streamAgent(
       // A new step's text must not run into the previous step's last word.
       text += ' ';
     }
-    if (part.type === 'text-delta' && part.text) text += part.text;
+    if (part.type === 'text-delta' && part.text) {
+      chunkAt.push(Date.now());
+      text += part.text;
+    }
     speak();
   }
   toolPending = false;
@@ -124,6 +131,7 @@ export async function streamAgent(
   );
   return {
     text: text.trim(), toolCalls: toolCalls ?? [], steps, response, usage, totalUsage, finishReason, providerMetadata,
+    chunkGaps: chunkGapSummary(chunkAt),
     ...(held ? { spokenText: text.slice(0, spoken).trim(), heldText: text.slice(spoken).trim() } : {}),
   };
 }

@@ -13,6 +13,7 @@ const iso = z.string().min(1);
 const label = (max: number): z.ZodString => z.string().min(1).max(max);
 const WindowSchema = z.object({ from: iso, to: iso, bucket: z.enum(['hour', 'day', 'week']) }).strict();
 const Percentiles = z.object({ p50: nullableCount, p95: nullableCount }).strict();
+const RatePercentiles = z.object({ p50: z.number().nonnegative().nullable(), p95: z.number().nonnegative().nullable() }).strict();
 
 const SurfaceSchema = z
   .object({
@@ -82,6 +83,17 @@ export const SCHEMAS = {
       tools: z.array(z.object({ tool: label(64), count }).strict()),
       intents: z.array(z.object({ intent: z.enum(INTENTS), turns: count, success_rate: ratio, p95_total_ms: nullableCount }).strict()),
       tokens_by_bucket: z.array(z.object({ t: iso, ...tokenTotals }).strict()),
+      streaming: z
+        .object({
+          turns_first_token: count,
+          turns_inter_chunk: count,
+          turns_output_rate: count,
+          first_token_ms: Percentiles,
+          inter_chunk_p50_ms: Percentiles,
+          inter_chunk_p95_ms: Percentiles,
+          output_tokens_per_second: RatePercentiles,
+        })
+        .strict(),
     })
     .strict(),
   devices: z

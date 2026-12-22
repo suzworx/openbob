@@ -11,6 +11,7 @@ import { closeTestDb, createTestDb, type TestDb } from '../support/test-db.ts';
 
 const FILE = new URL('../../../../supabase/migrations/20261004100000_turn_metrics.sql', import.meta.url);
 const ARRIVAL_FILE = new URL('../../../../supabase/migrations/20261107000000_turn_metrics_arrival.sql', import.meta.url);
+const LATENCY_FILE = new URL('../../../../supabase/migrations/20261222120000_turn_latency_metrics.sql', import.meta.url);
 const MIN = { surface: 'web_text', outcome: 'completed' };
 
 describe('bob.turn_metrics (ANL-DB1)', () => {
@@ -108,7 +109,7 @@ describe('bob.turn_metrics (ANL-DB1)', () => {
   });
 
   it('keeps identity and text words out of the migration files', () => {
-    for (const file of [FILE, ARRIVAL_FILE]) {
+    for (const file of [FILE, ARRIVAL_FILE, LATENCY_FILE]) {
       const sql = readFileSync(file, 'utf8');
       for (const word of ['user_id', 'device_id', 'conversation_id', 'transcript']) expect(sql).not.toContain(word);
     }
@@ -126,5 +127,31 @@ describe('bob.turn_metrics (ANL-DB1)', () => {
     const rows = await admin<{ arrival_ms: number | null }>('select arrival_ms from bob.turn_metrics order by id');
     expect(rows).toEqual([{ arrival_ms: null }, { arrival_ms: 1500 }]);
     for (const bad of [-1, 600001]) await expect(record({ ...MIN, arrival_ms: bad })).rejects.toThrow(/violates check constraint/i);
+  });
+
+  it('adds bounded streaming columns that the definer records and rejects out-of-contract values', async () => {
+    const columns = await admin<{ column_name: string; is_nullable: string; data_type: string }>(
+      `select column_name, is_nullable, data_type from information_schema.columns
+        where table_schema = 'bob' and table_name = 'turn_metrics'
+          and column_name in ('inter_chunk_p50_ms', 'inter_chunk_p95_ms', 'output_tokens_per_second') order by column_name`);
+    expect(columns).toEqual([
+      { column_name: 'inter_chunk_p50_ms', is_nullable: 'YES', data_type: 'integer' },
+      { column_name: 'inter_chunk_p95_ms', is_nullable: 'YES', data_type: 'integer' },
+      { column_name: 'output_tokens_per_second', is_nullable: 'YES', data_type: 'numeric' },
+    ]);
+    await admin('delete from bob.turn_metrics');
+    await record(MIN);
+    await record({ ...MIN, inter_chunk_p50_ms: 20, inter_chunk_p95_ms: 75, output_tokens_per_second: 42.57 });
+    const rows = await admin<Record<string, unknown>>(
+      'select inter_chunk_p50_ms, inter_chunk_p95_ms, output_tokens_per_second from bob.turn_metrics order by id');
+    expect(rows).toEqual([
+      { inter_chunk_p50_ms: null, inter_chunk_p95_ms: null, output_tokens_per_second: null },
+      { inter_chunk_p50_ms: 20, inter_chunk_p95_ms: 75, output_tokens_per_second: '42.57' },
+    ]);
+    const bad: Record<string, unknown>[] = [
+      { ...MIN, inter_chunk_p50_ms: -1 }, { ...MIN, inter_chunk_p95_ms: 600001 },
+      { ...MIN, output_tokens_per_second: -0.01 }, { ...MIN, output_tokens_per_second: 100000.01 },
+    ];
+    for (const p of bad) await expect(record(p)).rejects.toThrow(/violates check constraint/i);
   });
 });

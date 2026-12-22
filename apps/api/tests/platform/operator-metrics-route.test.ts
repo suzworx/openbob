@@ -27,7 +27,7 @@ const KEYS: Record<(typeof PAGES)[number], string[]> = {
   usage: ['active_users', 'conversations_created', 'signups', 'turns_by_bucket', 'turns_total', 'window'],
   voice: ['by_surface', 'failed_by_stage', 'first_audio_p95_by_bucket', 'window'],
   platform: ['backlog', 'failed_by_event_type', 'oldest_pending_seconds', 'retried', 'window'],
-  ai: ['avg_output_tokens', 'avg_steps', 'by_model', 'cache_hit_ratio', 'intents', 'interrupted_rate', 'tokens', 'tokens_by_bucket', 'tools', 'turns', 'window'],
+  ai: ['avg_output_tokens', 'avg_steps', 'by_model', 'cache_hit_ratio', 'intents', 'interrupted_rate', 'streaming', 'tokens', 'tokens_by_bucket', 'tools', 'turns', 'window'],
   devices: ['by_fw_version', 'by_model', 'devices', 'freshness', 'pairing', 'window'],
   features: ['calendar', 'created_by_bucket', 'game_minutes', 'notifications', 'reminders', 'spaces', 'tasks', 'window'],
 };
