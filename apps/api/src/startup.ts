@@ -18,6 +18,7 @@ import {
   BOB_TTS_VOICE_BOB_REFUSED,
   onTelemetryError,
   productionKeyRefusal,
+  memoryGateModeReport,
   scriptedStubAllowed,
   setDebugSink,
   TTS_TIMEOUT_MS,
@@ -186,6 +187,15 @@ function journalAiStubMode(): void {
   });
 }
 
+/** Startup report of the live memory gate mode; an unknown BOB_MEMORY_GATE value is reported, never silently off. */
+export function journalMemoryGateConfig(): void {
+  const report = memoryGateModeReport(process.env);
+  journal('v2.memory_gate_config', { mode: report.mode, invalid_value: !report.valid });
+  if (!report.valid) {
+    console.error('\nBOB_MEMORY_GATE must be off, shadow or on; invalid value ignored, memory gate mode is off.\n');
+  }
+}
+
 /** Opens the journal sink, logs the resolved configuration, refuses a production payload flag, the wrong AI key, a missing database or a bad auth config, journals the stub mode. */
 export function bootChecks(port: number, journalPath: string, debugPath: string): void {
   setJournalSink(openJournalFile(journalPath));
@@ -210,6 +220,7 @@ export function bootChecks(port: number, journalPath: string, debugPath: string)
   refuseBadAuthConfig();
   journalSpeechConfig();
   journalChatProvider();
+  journalMemoryGateConfig();
   if (isProduction()) journal('v2.production_mode', {});
   if (AI_STUB_MODE) journalAiStubMode();
 }

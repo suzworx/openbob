@@ -40,7 +40,7 @@ export const localFileSha256 = {
   'apps/ai/src/games/registry.ts': 'eb12ce76c028f5c6f0461bd6806915f02230ebaed181b79f7af78da7395af8df',
   'apps/ai/src/memory-tools.ts': '511b3470e03446325bfd4acff2eee1bf255df17f87205319c2c506f8d3c398b3',
   'apps/api/src/voice/voice-tools.ts': 'c185e1d6c39a4fe99dfb2854c9d0313525a7ae6c725a598495803efd7dcd3bd6',
-  'apps/api/src/memory/extract.ts': 'df47883bfe12ee0a6d05df4acd6ae273dcd66949fcb9a3d023809b269519232a',
+  'apps/api/src/memory/extract.ts': '55e759c75522c53a69c077b47b99fc149571e69408d0c2302766e7f46d0bce16',
   'apps/api/src/workflows/workflow-web-chat-turn.ts': '36327f41c89946af16a209e5c937a037a18dec7892596d76a0e75719173194c1',
   'apps/api/src/voice/turn/context.ts': 'd6db607bc118fac0f5e9912182b654b61ce75c42c89fca9ed48eee28ef3d03d0',
   'apps/api/src/voice/turn/generate.ts': '919b5445322223f59b76100c767b351711b214d065d11ca6a26d601df1a3c3e4',

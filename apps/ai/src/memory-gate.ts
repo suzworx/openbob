@@ -5,6 +5,7 @@
  *   off    (default) the gate is never built and never called
  *   shadow the score is journaled, extraction still runs on every turn
  *   on     a score below MEMORY_GATE_THRESHOLD skips extraction
+ * An unknown value is reported at startup and treated as off (never silently).
  * The turn text leaves the process for the gate model, so it stays opt-in.
  * Pure like the extractor: no DB and no journal; the worker decides and logs.
  */
@@ -12,7 +13,13 @@ import { experimental_evaluate as evaluate } from 'ai';
 import { gateway } from './agents.ts';
 import { traceEvaluation } from './telemetry.ts';
 
-type MemoryGateMode = 'off' | 'shadow' | 'on';
+export type MemoryGateMode = 'off' | 'shadow' | 'on';
+
+/** The resolved mode and whether BOB_MEMORY_GATE held a valid value. */
+export interface MemoryGateModeReport {
+  mode: MemoryGateMode;
+  valid: boolean;
+}
 
 /** Probability of "worth remembering" under which `on` skips extraction. Low
  *  on purpose: a wrong skip silently loses a memory, a wrong keep costs one
@@ -22,9 +29,16 @@ export const MEMORY_GATE_THRESHOLD = 0.2;
 const MEMORY_GATE_MODEL = process.env.BOB_MEMORY_GATE_MODEL ?? 'typesafe-ai/jev';
 const MEMORY_GATE_TIMEOUT_MS = 5_000;
 
-export function memoryGateMode(): MemoryGateMode {
-  const value = process.env.BOB_MEMORY_GATE;
-  return value === 'shadow' || value === 'on' ? value : 'off';
+/** Resolves BOB_MEMORY_GATE; an unknown value is invalid and falls back to off. */
+export function memoryGateModeReport(env: NodeJS.ProcessEnv = process.env): MemoryGateModeReport {
+  const value = env.BOB_MEMORY_GATE;
+  if (value === undefined || value === '' || value === 'off') return { mode: 'off', valid: true };
+  if (value === 'shadow' || value === 'on') return { mode: value, valid: true };
+  return { mode: 'off', valid: false };
+}
+
+export function memoryGateMode(env: NodeJS.ProcessEnv = process.env): MemoryGateMode {
+  return memoryGateModeReport(env).mode;
 }
 
 interface MemoryGateInput {

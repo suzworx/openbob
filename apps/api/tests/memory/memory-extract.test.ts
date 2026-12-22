@@ -417,12 +417,68 @@ describe('memory extraction worker (default suite)', () => {
       expect(journal.mock.calls.find((call) => call[0] === 'v2.memory_extracted')![1]).toMatchObject({ gate_score: 0.98 });
     });
 
-    it('shadow: a low score still extracts, with the score journaled', async () => {
-      const { extractor, journal } = await runWithGate({ score: async () => 0.04, enforce: false });
+    it('shadow: a low score still extracts, with the score and shadow outcome journaled', async () => {
+      const made = makeDeps();
+      made.listUnextracted.mockResolvedValue([turn({ messageId: 'msg_gate', userText: 'hey Bob, thanks a lot!' })]);
+      made.extractor.mockResolvedValue({
+        ops: [{ op: 'add', kind: 'preference', content: 'Prefers tea.', confidence: 0.9 }],
+        dropped: { secret: 0, sensitive: 0 },
+      });
+      const worker = createMemoryExtractionWorker({ ...made.deps, memoryGate: { score: async () => 0.04, enforce: false } });
+      worker.enqueue('user-a');
+      await settle();
+      await worker.idle();
+      expect(made.extractor).toHaveBeenCalledTimes(1);
+      expect(made.journal.mock.calls.find((call) => call[0] === 'v2.memory_extracted')![1]).toMatchObject({ gate_score: 0.04 });
+      expect(made.journal.mock.calls.find((call) => call[0] === 'v2.memory_skipped')).toBeUndefined();
+      const shadow = made.journal.mock.calls.find((call) => call[0] === 'v2.memory_gate_shadow')![1] as Record<string, unknown>;
+      expect(shadow).toEqual({
+        gate_score: 0.04,
+        threshold: 0.2,
+        would_skip: true,
+        extracted_stored: true,
+        stored_ops: 1,
+      });
+      expect(Object.keys(shadow).sort()).toEqual(['extracted_stored', 'gate_score', 'stored_ops', 'threshold', 'would_skip']);
+      for (const call of made.journal.mock.calls) expect(JSON.stringify(call[1])).not.toContain('tea');
+    });
 
-      expect(extractor).toHaveBeenCalledTimes(1);
-      expect(journal.mock.calls.find((call) => call[0] === 'v2.memory_extracted')![1]).toMatchObject({ gate_score: 0.04 });
-      expect(journal.mock.calls.find((call) => call[0] === 'v2.memory_skipped')).toBeUndefined();
+    it('shadow: a high score with no stored ops records would_skip false and extracted_stored false', async () => {
+      const made = makeDeps();
+      made.listUnextracted.mockResolvedValue([turn({ messageId: 'msg_gate_high', userText: 'What time is it?' })]);
+      made.extractor.mockResolvedValue({ ops: [], dropped: { secret: 0, sensitive: 0 } });
+      const worker = createMemoryExtractionWorker({ ...made.deps, memoryGate: { score: async () => 0.81, enforce: false } });
+      worker.enqueue('user-a');
+      await settle();
+      await worker.idle();
+      expect(made.journal.mock.calls.find((call) => call[0] === 'v2.memory_gate_shadow')![1]).toEqual({
+        gate_score: 0.81,
+        threshold: 0.2,
+        would_skip: false,
+        extracted_stored: false,
+        stored_ops: 0,
+      });
+    });
+
+    it('shadow: stores four decimals so 0.196 is a would-skip at threshold 0.2 (existing gate_score stays two decimals)', async () => {
+      const made = makeDeps();
+      made.listUnextracted.mockResolvedValue([turn({ messageId: 'msg_gate_round', userText: 'I prefer tea.' })]);
+      made.extractor.mockResolvedValue({
+        ops: [{ op: 'add', kind: 'preference', content: 'Prefers tea.', confidence: 0.9 }],
+        dropped: { secret: 0, sensitive: 0 },
+      });
+      const worker = createMemoryExtractionWorker({ ...made.deps, memoryGate: { score: async () => 0.196, enforce: false } });
+      worker.enqueue('user-a');
+      await settle();
+      await worker.idle();
+      expect(made.journal.mock.calls.find((call) => call[0] === 'v2.memory_gate_shadow')![1]).toEqual({
+        gate_score: 0.196,
+        threshold: 0.2,
+        would_skip: true,
+        extracted_stored: true,
+        stored_ops: 1,
+      });
+      expect(made.journal.mock.calls.find((call) => call[0] === 'v2.memory_extracted')![1]).toMatchObject({ gate_score: 0.2 });
     });
 
     it('fails open: a gate error extracts and journals only the error class', async () => {
