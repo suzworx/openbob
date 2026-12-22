@@ -1,0 +1,16 @@
+# Copy to terraform.tfvars (git-ignored) and replace the placeholders.
+# No secret values belong here: secrets are Secret Manager versions added outside Terraform.
+project_id               = "your-project-id"
+region                   = "us-central1"
+service_name             = "bob"
+artifact_repository_id   = "bob"
+image                    = "us-central1-docker.pkg.dev/your-project-id/bob/bob:latest"
+supabase_url             = "https://your-project.example"
+supabase_publishable_key = "replace-with-supabase-publishable-key"
+min_instances            = 1
+max_instances            = 4
+timeout_seconds          = 3600
+cpu                      = "1"
+memory                   = "512Mi"
+session_affinity         = true
+allow_unauthenticated_invocations = true
