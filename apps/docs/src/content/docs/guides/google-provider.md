@@ -73,4 +73,5 @@ URL, or credential value. An unknown `BOB_CHAT_PROVIDER` is refused the same way
 - Vertex checks only the local shape of `GOOGLE_APPLICATION_CREDENTIALS` at boot (readable JSON
   object); credentials valid for Google are verified by Google on the first request.
 - `BOB_GOOGLE_BASE_URL` and `BOB_VERTEX_BASE_URL` are undocumented seams for tests against a local
-  fake; leave them unset in production.
+  fake; leave them unset in production. For self-hosted OpenAI-compatible servers (NIM, vLLM,
+  TensorRT-LLM), see [Use a self-hosted model server](/guides/self-hosted-models/).

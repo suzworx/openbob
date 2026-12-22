@@ -5,7 +5,8 @@ description: "Change the chat, speech-to-text, text-to-speech and embedding mode
 
 By default every model call goes through the [Vercel AI Gateway](https://vercel.com/ai-gateway) with one key,
 `AI_GATEWAY_API_KEY`. Models are named `provider/model`, so switching provider is a change of one variable,
-not of code. The optional [direct Gemini or Vertex AI provider](/guides/google-provider/) can serve the
+not of code. The optional [direct Gemini or Vertex AI provider](/guides/google-provider/) or
+[self-hosted OpenAI-compatible server](/guides/self-hosted-models/) (NIM, vLLM, TensorRT-LLM) can serve the
 chat model only; speech, embeddings, the judges, memory gate and picture vetting stay on the Gateway.
 All variables live in the root `.env` (template: `.env.example`); never put them in browser or
 device files.

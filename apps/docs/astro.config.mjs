@@ -53,6 +53,7 @@ export default defineConfig({
             { label: 'Deploy to Google Cloud Run with Terraform', slug: 'guides/deploy-gcp' },
             { label: 'Choose models and voices', slug: 'guides/models-and-voices' },
             { label: 'Use Gemini or Vertex AI directly', slug: 'guides/google-provider' },
+            { label: 'Use a self-hosted model server', slug: 'guides/self-hosted-models' },
             { label: 'Connect Google Workspace', slug: 'guides/google-workspace' },
             { label: 'Monitor and debug', slug: 'guides/observability' },
             { label: 'Measure token latency', slug: 'guides/token-latency-metrics' },
