@@ -63,6 +63,29 @@ def validate_messages(row: dict[str, Any], where: str) -> list[dict[str, str]]:
     return out
 
 
+def validate_prompt_messages(row: dict[str, Any], where: str) -> list[dict[str, str]]:
+    """Prompt-only hand-written held-out row: system + ... + user, never an assistant answer."""
+    if set(row.keys()) != {"messages"}:
+        raise DatasetError(f"{where}: expected only a messages key, got {sorted(row.keys())}")
+    messages = row["messages"]
+    if not isinstance(messages, list) or len(messages) < 2:
+        raise DatasetError(f"{where}: prompt-only messages must have at least system and user")
+    out: list[dict[str, str]] = []
+    for index, message in enumerate(messages):
+        if not isinstance(message, dict) or set(message.keys()) != {"role", "content"}:
+            raise DatasetError(f"{where}: message {index} must have role and content only")
+        if message["role"] not in (SYSTEM_ROLE, USER_ROLE, ASSISTANT_ROLE):
+            raise DatasetError(f"{where}: message {index} has an invalid role")
+        if not isinstance(message["content"], str) or message["content"] == "":
+            raise DatasetError(f"{where}: message {index} must have non-empty content")
+        out.append({"role": message["role"], "content": message["content"]})
+    if out[0]["role"] != SYSTEM_ROLE or out[-1]["role"] != USER_ROLE:
+        raise DatasetError(f"{where}: prompt-only messages must start with system and end with user")
+    if any(message["role"] == ASSISTANT_ROLE for message in out):
+        raise DatasetError(f"{where}: prompt-only rows must not contain an assistant answer")
+    return out
+
+
 def extract_json_object(text: str) -> dict[str, Any] | None:
     """First balanced JSON object in model text (tolerates code fences/prose)."""
     start = text.find("{")
@@ -340,8 +363,8 @@ def verify_synthetic_dataset(data_dir: Path) -> dict[str, Any]:
     seen_categories: set[str] = set()
     for index, (row, case) in enumerate(zip(handwritten_rows, handwritten_meta)):
         where = f"handwritten:{index + 1}"
-        messages = validate_messages(row, where)
-        user_input = messages[-2]["content"]
+        messages = validate_prompt_messages(row, where)
+        user_input = messages[-1]["content"]
         if user_input in anchors:
             raise DatasetError(f"{where}: hand-written held-out input is a training anchor")
         if user_input in seen_inputs:
@@ -351,16 +374,13 @@ def verify_synthetic_dataset(data_dir: Path) -> dict[str, Any]:
         if category not in categories:
             raise DatasetError(f"{where}: category {category!r} is not in the handwritten category list")
         seen_categories.add(category)
-        target = json.loads(messages[-1]["content"])
-        if not isinstance(target, dict) or set(target.keys()) != {"tool", "arguments"}:
-            raise DatasetError(f"{where}: assistant target must have tool and arguments")
-        if case.get("expectedTool") != target.get("tool"):
-            raise DatasetError(f"{where}: manifest expectedTool disagrees with assistant target")
-        if not arguments_valid(target.get("tool"), target.get("arguments")):
-            raise DatasetError(f"{where}: assistant target has invalid arguments")
-        scored = score_reply(target.get("tool"), case.get("argsMatch"), messages[-1]["content"])
-        if not scored["ok"]:
-            raise DatasetError(f"{where}: assistant target fails the rule scorer")
+        expected_tool = case.get("expectedTool")
+        if expected_tool is not None and expected_tool not in TOOL_NAMES:
+            raise DatasetError(f"{where}: manifest expectedTool is not one of the six offered tools")
+        args_match = case.get("argsMatch")
+        if args_match is not None:
+            if not isinstance(args_match, dict) or set(args_match.keys()) != {str(expected_tool)}:
+                raise DatasetError(f"{where}: manifest argsMatch must target the expected tool only")
     if seen_categories != categories:
         raise DatasetError("handwritten categories are inconsistent with the metadata")
     return {
@@ -394,6 +414,14 @@ def build_model_card(metrics: dict[str, Any]) -> str:
     headline = metrics["headline"]
     template = metrics["templateHeldout"]
     dataset = metrics["dataset"]
+    tool_base = headline["base"].get("toolCases") or {"n": 0, "passed": 0, "score": 0.0, "ci95": None}
+    tool_tuned = headline["tuned"].get("toolCases") or {"n": 0, "passed": 0, "score": 0.0, "ci95": None}
+    baseline = headline["base"].get("alwaysNullBaseline") or {"n": 0, "passed": 0, "score": 0.0, "ci95": None}
+
+    def ci_text(entry: dict[str, Any]) -> str:
+        ci = entry.get("ci95")
+        return "n/a" if not ci else f"[{ci[0] * 100:.1f}%, {ci[1] * 100:.1f}%]"
+
     lines = [
         f"# Model card: {metrics['experiment']}",
         "",
@@ -403,15 +431,38 @@ def build_model_card(metrics: dict[str, Any]) -> str:
         "",
         "## Headline result (hand-written held-out set, rule scorer, greedy decoding)",
         "",
-        f"Set: {headline['set']} (n={headline['n']}).",
+        f"Set: {headline['set']} (n={headline['n']}; {headline['base'].get('noToolCount', 0)} cases expect no tool).",
         "",
         "| Model | Score | 95% CI | Passed / n |",
         "| --- | --- | --- | --- |",
         f"| Base | {headline['base']['score'] * 100:.1f}% | [{headline['base']['ci95'][0] * 100:.1f}%, {headline['base']['ci95'][1] * 100:.1f}%] | {headline['base']['passed']} / {headline['base']['n']} |",
         f"| + LoRA | {headline['tuned']['score'] * 100:.1f}% | [{headline['tuned']['ci95'][0] * 100:.1f}%, {headline['tuned']['ci95'][1] * 100:.1f}%] | {headline['tuned']['passed']} / {headline['tuned']['n']} |",
+        f"| Always answer null baseline | {baseline['score'] * 100:.1f}% | {ci_text(baseline)} | {headline['base'].get('noToolCount', 0)} / {headline['n']} |",
         f"| Delta | {headline['delta'] * 100:+.1f} percentage points | | |",
         "",
         f"Outcome: **{headline['outcome']}**." + (" Tuning did not help on the headline held-out set." if headline["delta"] <= 0 else ""),
+        "",
+        "### Accuracy on tool-expected cases",
+        "",
+        f"Set: the {tool_base['n']} hand-written cases where a tool is expected (always-null baseline scores 0% here).",
+        "",
+        "| Model | Score | 95% CI | Passed / n |",
+        "| --- | --- | --- | --- |",
+        f"| Base | {tool_base['score'] * 100:.1f}% | {ci_text(tool_base)} | {tool_base['passed']} / {tool_base['n']} |",
+        f"| + LoRA | {tool_tuned['score'] * 100:.1f}% | {ci_text(tool_tuned)} | {tool_tuned['passed']} / {tool_tuned['n']} |",
+        "",
+        "### Hand-written held-out scores per category (all 63 cases)",
+        "",
+        "| Category | Base | Tuned | n |",
+        "| --- | --- | --- | --- |",
+    ]
+    for name, base_score in headline["base"].get("byCategory", {}).items():
+        tuned_score = headline["tuned"].get("byCategory", {}).get(name, {})
+        lines.append(
+            f"| {name} | {base_score['score'] * 100:.1f}% ({base_score['passed']}/{base_score['n']}) | "
+            f"{tuned_score.get('score', 0.0) * 100:.1f}% ({tuned_score.get('passed', 0)}/{tuned_score.get('n', 0)}) | {base_score['n']} |"
+        )
+    lines += [
         "",
         "## Second held-out set (template-disjoint synthetic cases)",
         "",
@@ -436,26 +487,13 @@ def build_model_card(metrics: dict[str, Any]) -> str:
         )
     lines += [
         "",
-        "### Hand-written held-out scores per category",
-        "",
-        "| Category | Base | Tuned | n |",
-        "| --- | --- | --- | --- |",
-    ]
-    for name, base_score in headline["base"].get("byCategory", {}).items():
-        tuned_score = headline["tuned"].get("byCategory", {}).get(name, {})
-        lines.append(
-            f"| {name} | {base_score['score'] * 100:.1f}% ({base_score['passed']}/{base_score['n']}) | "
-            f"{tuned_score.get('score', 0.0) * 100:.1f}% ({tuned_score.get('passed', 0)}/{tuned_score.get('n', 0)}) | {base_score['n']} |"
-        )
-    lines += [
-        "",
         "The adapter weights are **not committed**. Only this card, the config, code and measured metrics JSON are in the repository; checkpoints and the downloaded base model stay outside the repo.",
         "",
         "## Training",
         "",
         f"- Base model: `{model['id']}` ({model['license']}; licence checked from the Hugging Face model metadata)",
         f"- Training data: `{dataset['train']['file']}` - {dataset['train']['count']} synthetic cases from {len(dataset['train']['templates'])} templates anchored in `tools.json`; `list_reminders` appears only in the held-out sets, never in training",
-        f"- Held-out sets: `{dataset['heldout']['file']}` — {dataset['heldout']['count']} template-disjoint cases ({len(dataset['heldout']['templates'])} unseen templates); `{dataset['handwritten']['file']}` — {dataset['handwritten']['count']} hand-written eval fixtures for the six offered tools ({len(dataset['handwritten']['categories'])} categories), excluding every training anchor and generated input",
+        f"- Held-out sets: `{dataset['heldout']['file']}` - {dataset['heldout']['count']} template-disjoint cases ({len(dataset['heldout']['templates'])} unseen templates); `{dataset['handwritten']['file']}` - {dataset['handwritten']['count']} prompt-only hand-written eval fixtures for the six offered tools ({len(dataset['handwritten']['categories'])} categories), excluding every training anchor and generated input; their expected tool/args scoring rule lives in `manifest.json` and they are never used for training",
         f"- Leakage check: {dataset['leakageCheck']}",
         f"- LoRA: r={training['lora']['r']}, alpha={training['lora']['alpha']}, dropout={training['lora']['dropout']}, target modules={', '.join(training['lora']['targetModules'])}",
         f"- Optimisation: epochs={training['epochs']}, batch={training['perDeviceBatchSize']}, grad accumulation={training['gradientAccumulationSteps']}, lr={training['learningRate']}, max sequence length={training['maxSeqLength']}, seed={training['seed']}",

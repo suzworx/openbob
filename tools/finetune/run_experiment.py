@@ -28,7 +28,9 @@ from finetune_lib import (
     score_reply,
     summarize_results,
     validate_messages,
+    validate_prompt_messages,
     verify_synthetic_dataset,
+    wilson,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -125,6 +127,13 @@ def _load_rows(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
+def _load_prompt_rows(path: Path) -> list[dict[str, Any]]:
+    rows = read_jsonl(path)
+    for row in rows:
+        validate_prompt_messages(row, path.name)
+    return rows
+
+
 def _expected_meta(manifest: dict[str, Any], split: str) -> list[dict[str, Any]]:
     return manifest["cases"][split]
 
@@ -159,7 +168,8 @@ def evaluate(
     prompts: list[str] = []
     for row in rows:
         messages = row["messages"]
-        prompts.append(tokenizer.apply_chat_template(messages[:-1], tokenize=False, add_generation_prompt=True))
+        prompt_messages = messages[:-1] if messages[-1]["role"] == "assistant" else messages
+        prompts.append(tokenizer.apply_chat_template(prompt_messages, tokenize=False, add_generation_prompt=True))
     scored: list[dict[str, Any]] = []
     with torch_module.no_grad():
         for start in range(0, len(rows), batch_size):
@@ -194,10 +204,16 @@ def _summarize_scored(scored: list[dict[str, Any]], group_key: str) -> dict[str,
         result = summarize_results(subset)
         by_group[group] = {"n": result["n"], "passed": result["passed"], "score": result["score"], "ci95": result["ci95"]}
     summary_key = "byTemplate" if group_key == "template" else "byCategory"
+    tool_subset = [item for item in scored if item.get("expectedTool") is not None]
+    no_tool_subset = [item for item in scored if item.get("expectedTool") is None]
     return {
         **summary,
         "toolMatchRate": round(sum(1 for item in scored if item["tool_match"]) / max(1, len(scored)), 4),
         "argumentsValidRate": round(sum(1 for item in scored if item["arguments_valid"]) / max(1, len(scored)), 4),
+        "toolCases": summarize_results(tool_subset),
+        "noToolCases": summarize_results(no_tool_subset),
+        "noToolCount": len(no_tool_subset),
+        "alwaysNullBaseline": wilson(len(no_tool_subset), len(scored)),
         summary_key: by_group,
     }
 
@@ -329,7 +345,7 @@ def run_experiment(
         manifest = json.loads((data_dir / dataset_cfg["manifestFile"]).read_text(encoding="utf-8"))
         train_rows = _load_rows(data_dir / dataset_cfg["trainFile"])
         heldout_rows = _load_rows(data_dir / dataset_cfg["heldoutFile"])
-        handwritten_rows = _load_rows(data_dir / handwritten_file)
+        handwritten_rows = _load_prompt_rows(data_dir / handwritten_file)
         train_meta = _expected_meta(manifest, "train")
         heldout_meta = _expected_meta(manifest, "heldout")
         handwritten_meta = manifest["handwritten"]["cases"]
@@ -441,7 +457,7 @@ def run_experiment(
                 "sha256": None,
             },
             "leakageCheck": (
-                "passed: all three sets' manifest hashes match, no template or user input appears in more than one split, every assistant target passes the rule scorer, and hand-written cases exclude every training anchor and generated input"
+                "passed: all three sets' manifest hashes match, no template or user input appears in more than one split, train/heldout assistant targets pass the rule scorer, and hand-written prompt-only rows have manifest scoring rules and exclude every training anchor and generated input"
                 if verification is not None else "not run (smoke rows override)"
             ),
         },

@@ -65,6 +65,11 @@ def smoke_rows() -> tuple[list[dict], list[dict], list[dict], list[dict], list[d
             {"role": "user", "content": user},
             {"role": "assistant", "content": target},
         ]}
+    def prompt_row(user: str) -> dict:
+        return {"messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ]}
     train = [row("u", '{"tool":null,"arguments":{}}'), row("u", '{"tool":null,"arguments":{}}')]
     train_meta = [
         {"template": "smoke_train_a", "expectedTool": None},
@@ -75,7 +80,7 @@ def smoke_rows() -> tuple[list[dict], list[dict], list[dict], list[dict], list[d
         {"template": "smoke_heldout_a", "expectedTool": None},
         {"template": "smoke_heldout_a", "expectedTool": None},
     ]
-    handwritten = [row("u", '{"tool":null,"arguments":{}}'), row("u", '{"tool":null,"arguments":{}}')]
+    handwritten = [prompt_row("u"), prompt_row("u")]
     handwritten_meta = [
         {"template": "handwritten:no_tool", "expectedTool": None, "category": "no_tool"},
         {"template": "handwritten:no_tool", "expectedTool": None, "category": "no_tool"},
@@ -130,7 +135,7 @@ def main() -> int:
         card = build_model_card(metrics)
         assert "tiny-smoke" in card and "Base" in card and "LoRA" in card
         assert "Headline result" in card and "hand-written held-out" in card
-        assert "byCategory" not in card
+        assert "Always answer null baseline" in card and "Accuracy on tool-expected cases" in card
     print("smoke_test: ok")
     return 0
 

@@ -138,7 +138,7 @@ class SyntheticDatasetLeakageTests(unittest.TestCase):
             handwritten_lines = (target / "handwritten.jsonl").read_text(encoding="utf-8").splitlines()
             anchor = next(iter(manifest["sourceFixtures"]["anchors"].values()))
             row = json.loads(handwritten_lines[0])
-            row["messages"][-2]["content"] = anchor
+            row["messages"][-1]["content"] = anchor
             handwritten_lines[0] = json.dumps(row, ensure_ascii=True)
             handwritten_text = "\n".join(handwritten_lines) + "\n"
             (target / "handwritten.jsonl").write_text(handwritten_text, encoding="utf-8")
@@ -155,6 +155,22 @@ class SyntheticDatasetLeakageTests(unittest.TestCase):
             manifest["handwritten"]["cases"][0]["category"] = "not-a-listed-category"
             (target / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaisesRegex(DatasetError, "category"):
+                verify_synthetic_dataset(target)
+        finally:
+            temp.cleanup()
+        temp, target = self._copy()
+        try:
+            handwritten_lines = (target / "handwritten.jsonl").read_text(encoding="utf-8").splitlines()
+            row = json.loads(handwritten_lines[0])
+            row["messages"].append({"role": "assistant", "content": '{"tool":null,"arguments":{}}'})
+            handwritten_lines[0] = json.dumps(row)
+            handwritten_text = "\n".join(handwritten_lines) + "\n"
+            (target / "handwritten.jsonl").write_text(handwritten_text, encoding="utf-8")
+            manifest = json.loads((target / "manifest.json").read_text(encoding="utf-8"))
+            manifest["sha256"]["handwritten"] = sha256_text(handwritten_text)
+            manifest["handwritten"]["sha256"] = sha256_text(handwritten_text)
+            (target / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(DatasetError, "prompt-only"):
                 verify_synthetic_dataset(target)
         finally:
             temp.cleanup()
