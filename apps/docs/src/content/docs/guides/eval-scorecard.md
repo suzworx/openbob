@@ -111,7 +111,37 @@ status changes, with rule-scored and model-judged rows in separate tables. Add
 
 ## Recorded scorecard
 
-<!-- RECORDED_SCORECARD -->
+One recorded local run is committed with the scorecard feature:
+`apps/ai/evals/reports/2026-12-22-qwen3-8b.json` and `.md`. It was produced on
+2026-12-22 on this repo's development machine (AMD Ryzen 7 8745HS, 16 logical
+processors, 27.8 GiB RAM, Windows, Node v24.13.1, Ollama 0.40.17) from commit
+`ca2a1b354c909a622809d4a68d640db3375c82ed` with:
+
+```bash
+npm run eval:scorecard -- --model ollama:qwen3:8b --repeats 1 --spend-cap 0 \
+  --suites advice,continuity,planning,quality,voice-reply
+```
+
+The model is `qwen3:8b` (8.2B, Q4_K_M, digest `500a1f067a9f…`) and is also its
+own judge, per the self-judging note above. The five selected suites cover 56
+distinct fixtures (7 advice, 10 continuity, 10 planning, 10 quality, 19
+voice-reply) at 1 repeat each, with no judge errors. Highlights, keeping
+rule-scored and model-judged rows separate:
+
+- Rule-scored: advice `answersDirectly` 100.0% (7 fixtures), quality
+  `noMarkdown` 100.0% (10), voice-reply `endsAtSentence`, `lengthCap700`,
+  `noIdentityLeak` and `noMarkdown` all 100.0% (15–19 fixtures where the
+  scorer applied). The weakest rule-scored rows are planning
+  `givesConcretePlan` at 33.3% (6 fixtures, 95% CI 8.3–66.7%, bootstrap),
+  planning `noMarkdown` at 60.0% (10 fixtures, Wilson) and advice
+  `noMarkdown` at 85.7% (7 fixtures, Wilson).
+- Model-judged (same model judging itself): continuity fact use 50.0%
+  (10 fixtures, 95% CI 23.7–76.3%, Wilson) and quality factual agreement
+  90.0% (10 fixtures, 95% CI 59.6–98.2%, Wilson).
+
+`helpfulness`, `memory` and `tools` were not selected for this run and are
+listed as not run in the report. These numbers describe the fixed synthetic
+fixtures on that machine only; see the limits below.
 
 ## Limits
 
