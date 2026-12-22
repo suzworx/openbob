@@ -72,6 +72,10 @@ export async function purgeAccountContent(
     // this purge removes its account or finds its authorization row missing.
     await tx.query('select pg_advisory_xact_lock(hashtext($1))', [`google-accounts:${userId}`]);
     if (hasConsent) await deleteOwnRows(tx, userId, 'bob.google_consent_attempts');
+    // The consent record goes with the account too (table probe keeps pre-migration databases bootable).
+    const [consentTable] = await tx.query<{ present: boolean }>(
+      "select to_regclass('bob.training_export_consents') is not null as present");
+    if (consentTable?.present === true) await deleteOwnRows(tx, userId, 'bob.training_export_consents');
     // Ask Bob proposals; their audit rows cascade. Erasure keeps the auth row, so the auth.users cascade never fires.
     await deleteOwnRows(tx, userId, 'bob.approval_proposals');
     const [tools] = await tx.query<{ present: boolean }>("select to_regclass('bob.tool_preferences') is not null as present");
