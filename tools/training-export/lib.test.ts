@@ -43,10 +43,10 @@ describe('synthetic training export from eval fixtures', () => {
       expect(anchors.has(item.input)).toBe(false);
       expect(generatedInputs.has(item.input)).toBe(false);
       expect(item.messages[0]?.role).toBe('system');
-      expect(item.messages.at(-1)?.role).toBe('assistant');
-      expect(item.messages.at(-2)?.role).toBe('user');
-      const scored = scoreSyntheticReply(item.target, item.argsMatch, item.messages.at(-1)?.content ?? '');
-      expect(scored.ok).toBe(true);
+      expect(item.messages.at(-1)?.role).toBe('user');
+      expect(item.messages.some((message) => message.role === 'assistant')).toBe(false);
+      const reply = JSON.stringify({ tool: item.target.tool, arguments: item.target.arguments });
+      expect(scoreSyntheticReply(item.target, item.argsMatch, reply).ok).toBe(true);
     }
     expect(manifest.handwritten.count).toBe(handwritten.length);
     expect(manifest.handwritten.categories.length).toBeGreaterThanOrEqual(3);
@@ -75,10 +75,9 @@ describe('synthetic training export from eval fixtures', () => {
       const line = JSON.parse(chatJsonlLine(item)) as Record<string, unknown>;
       expect(Object.keys(line)).toEqual(['messages']);
       const messages = line.messages as Array<{ role: string; content: string }>;
-      expect(messages.length).toBeGreaterThanOrEqual(3);
-      const target = JSON.parse(messages.at(-1)?.content ?? '') as { tool: string | null; arguments: Record<string, unknown> };
-      expect(argumentsValid(target.tool, target.arguments)).toBe(true);
-      expect(scoreSyntheticReply(target, item.argsMatch, messages.at(-1)?.content ?? '').ok).toBe(true);
+      expect(messages.length).toBeGreaterThanOrEqual(2);
+      expect(messages.at(-1)?.role).toBe('user');
+      expect(messages.some((message) => message.role === 'assistant')).toBe(false);
     }
   });
 

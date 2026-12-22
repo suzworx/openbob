@@ -11,7 +11,7 @@ recorded.
 | --- | --- |
 | Consent routes | `GET`/`PUT /api/account/training-export/consent` records or revokes explicit consent (version `2026-12-22`) for the signed-in account |
 | Private export | `GET /api/account/training-export` streams the account's own private conversations as JSONL lines `{"messages":[{"role":"user","content":"..."},{"role":"assistant","content":"..."}]}` — the chat format TRL accepts |
-| Synthetic export | `npm run training:synthetic` writes deterministic `train.jsonl` (TRL chat), `heldout.jsonl` (template-disjoint held-out), `handwritten.jsonl` (second held-out from hand-written eval fixtures) and `manifest.json` |
+| Synthetic export | `npm run training:synthetic` writes deterministic `train.jsonl` (TRL chat), `heldout.jsonl` (template-disjoint held-out), `handwritten.jsonl` (prompt-only second held-out from hand-written eval fixtures) and `manifest.json` |
 
 ## Turn it on
 
@@ -61,9 +61,14 @@ There are two held-out sets:
 - `heldout.jsonl` — 112 cases from 4 scenario templates (all templates held out
   from training), so its score should be read per template, not as 112
   independent questions.
-- `handwritten.jsonl` — 63 hand-written cases from `tools.json` for these six
-  tools that are neither a template anchor nor a generated input; this is the
-  headline evaluation set for the LoRA experiment, scored per fixture category.
+- `handwritten.jsonl` — 63 prompt-only hand-written cases from `tools.json`
+  for these six tools that are neither a template anchor nor a generated input;
+  its rows contain only the system and user messages (no assistant answer),
+  and the expected tool and scoring rule live in `manifest.json`. Do not train
+  on this file; it is the headline evaluation set for the LoRA experiment,
+  scored per fixture category. **28 of the 63 cases expect no tool, so an
+  always-null strategy scores 28/63 = 44.4% on this set**; the remaining 35
+  cases expect a tool call.
 
 No real user data is exported, read or used by the synthetic export or by the
 LoRA experiment; every case is synthetic and generated from the eval fixtures.

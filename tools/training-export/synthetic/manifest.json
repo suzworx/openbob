@@ -31,7 +31,7 @@
   "sha256": {
     "train": "843ecb1a913a2186dded9cc5652bae7b4c26380352ab9d9fd6ebbee731e14784",
     "heldout": "55f5f9ef800f424c63ed97ddac7b5ebcef612b870fb1ee6629ed070b679758d5",
-    "handwritten": "fa9170b0e6236591b56a44e83a2c9debff8f8bb98768d318fbd6270f5b49b3f2"
+    "handwritten": "6ff8a77e9cf55193d7b3c72f62f3175adebb4287978349b1c7591f277addb59c"
   },
   "sourceFixtures": {
     "file": "apps/ai/evals/data/tools.json",
@@ -4067,7 +4067,7 @@
   },
   "handwritten": {
     "count": 63,
-    "sha256": "fa9170b0e6236591b56a44e83a2c9debff8f8bb98768d318fbd6270f5b49b3f2",
+    "sha256": "6ff8a77e9cf55193d7b3c72f62f3175adebb4287978349b1c7591f277addb59c",
     "categories": [
       "confusable",
       "no_tool",

@@ -312,7 +312,9 @@ function resolveExpectedArgs(tool: string | null, fixtureArgs: Record<string, Re
 /**
  * The second, hand-written held-out set: synthetic eval fixtures for the six
  * offered tools, leaving out every fixture used as a training anchor and any
- * generated input, with single-tool expectations only.
+ * generated input, with single-tool expectations only. Rows are prompt-only
+ * (system + user, no assistant answer); the expected tool and args rule live
+ * only in the manifest, and this file is never used for training.
  */
 export function buildHandwrittenHeldout(
   fixtures: readonly HandwrittenFixture[], excludeInputs: ReadonlySet<string>,
@@ -335,7 +337,6 @@ export function buildHandwrittenHeldout(
       { role: 'system', content: SYNTHETIC_SYSTEM_PROMPT },
       ...(fixture.prior ?? []).map((turn) => ({ role: turn.role, content: turn.content })),
       { role: 'user', content: fixture.input },
-      { role: 'assistant', content: JSON.stringify(target) },
     ];
     cases.push({
       category: fixture.category,
