@@ -14,7 +14,7 @@ export interface ChunkGapSummary {
 
 const MAX_TOKENS_PER_SECOND = 100_000;
 const TEXT_DELTA_MARKER = '"type":"text-delta"';
-const TAIL_CHARS = 32;
+const TAIL_CHARS = TEXT_DELTA_MARKER.length - 1;
 
 /** Nearest-rank percentile (1-based rank, rounded up) of an ascending list; undefined when empty. */
 export function nearestRankPercentile(ascending: readonly number[], percentile: number): number | undefined {

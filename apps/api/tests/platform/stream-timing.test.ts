@@ -68,4 +68,11 @@ describe('createTextChunkDetector', () => {
       expect(detect(MARKER.slice(at))).toBe(true);
     }
   });
+
+  it('counts a read ending with the complete marker once, never the next unrelated read', () => {
+    const detect = createTextChunkDetector();
+    expect(detect(`{"type":"start"}{${MARKER}`)).toBe(true);
+    expect(detect('{"type":"text-end","id":"t"}')).toBe(false);
+    expect(detect('plain tail without the marker')).toBe(false);
+  });
 });
