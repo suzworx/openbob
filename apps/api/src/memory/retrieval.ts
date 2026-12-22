@@ -71,6 +71,8 @@ export interface MemoryRetrievalDeps {
   clock: () => number;
   timeoutMs: number;
   topK: number;
+  /** Second embedding request delay; 0 disables the hedge. Omitted: DEFAULT_EMBED_HEDGE_MS. */
+  hedgeDelayMs?: number;
   /** Omitted: read BOB_MEMORY_MAX_DISTANCE; null: no floor. */
   maxDistance?: number | null;
   /** Omitted: no standing section. */
@@ -97,8 +99,13 @@ export const DEFAULT_STANDING_CHAR_BUDGET = 1200;
 // target. The query embed measured p50 399 ms, p95 1162 ms through the
 // gateway; a 1200 ms budget dropped the memory block on ordinary jitter, so a
 // slow-but-fine outlier now completes, and a hung provider still degrades to
-// full-text+recency.
+// full-text+recency. The hedge below cuts the tail without lowering recall.
 export const DEFAULT_RETRIEVAL_TIMEOUT_MS = 2500;
+
+// A second, identical query embedding starts after this delay; the first
+// success wins and aborts the other attempt. 500 ms leaves the fast half of
+// measured embeds (p50 399 ms) alone while cutting the p95 tail. 0 disables.
+export const DEFAULT_EMBED_HEDGE_MS = 500;
 
 // MEM-SAFE: every stored line is a quoted note ABOUT the user, never an
 // instruction, so a memory that reads like a command is data; standing facts
@@ -209,6 +216,109 @@ function resolveTimeoutMs(): number {
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_RETRIEVAL_TIMEOUT_MS;
 }
 
+/** Reads BOB_MEMORY_EMBED_HEDGE_MS: 0 disables the hedge; unset or invalid uses the default. */
+export function resolveEmbedHedgeMs(
+  raw: string | undefined = process.env.BOB_MEMORY_EMBED_HEDGE_MS,
+): number {
+  if (raw === undefined || raw.trim() === '') return DEFAULT_EMBED_HEDGE_MS;
+  const value = Number(raw.trim());
+  return Number.isInteger(value) && value >= 0 ? value : DEFAULT_EMBED_HEDGE_MS;
+}
+
+/**
+ * Races one query embedding with a second attempt started after `hedgeDelayMs`.
+ * The first success wins and aborts the loser. A primary failure fails fast,
+ * exactly as before; a failed hedge is ignored while the primary is running.
+ * The caller's deadline signal bounds both.
+ */
+function embedWithHedge(
+  embedder: Embedder,
+  query: string,
+  deadline: AbortSignal,
+  hedgeDelayMs: number,
+): Promise<number[]> {
+  return new Promise<number[]>((resolve, reject) => {
+    const controllers: AbortController[] = [];
+    let settled = false;
+    let hedgeStarted = false;
+    let hedgeTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const stopHedge = (): void => {
+      if (hedgeTimer === undefined) return;
+      clearTimeout(hedgeTimer);
+      hedgeTimer = undefined;
+    };
+
+    const abortOthers = (winner: AbortController): void => {
+      for (const other of controllers) if (other !== winner) other.abort();
+    };
+
+    const launch = (primary: boolean): void => {
+      const controller = new AbortController();
+      controllers.push(controller);
+      if (!primary) hedgeStarted = true;
+      let attempt: Promise<number[]>;
+      try {
+        attempt = embedder.embed(query, { signal: AbortSignal.any([deadline, controller.signal]) });
+      } catch (error) {
+        if (primary) {
+          settled = true;
+          stopHedge();
+          abortOthers(controller);
+          reject(error instanceof Error ? error : new Error('query embedding failed'));
+        }
+        return;
+      }
+      attempt.then(
+        (vector) => {
+          if (settled) return;
+          settled = true;
+          stopHedge();
+          abortOthers(controller);
+          resolve(vector);
+        },
+        (error: unknown) => {
+          if (settled || !primary) return;
+          settled = true;
+          stopHedge();
+          abortOthers(controller);
+          reject(error instanceof Error ? error : new Error('query embedding failed'));
+        },
+      );
+    };
+
+    launch(true);
+    if (!settled && hedgeDelayMs > 0) {
+      hedgeTimer = setTimeout(() => {
+        hedgeTimer = undefined;
+        if (!settled && !hedgeStarted) launch(false);
+      }, hedgeDelayMs);
+    }
+  });
+}
+
+function embedQuery(
+  embedder: Embedder,
+  query: string,
+  timeoutMs: number,
+  hedgeDelayMs: number,
+  clock: () => number,
+): Promise<number[] | null> {
+  return retrievalStage('embedding', clock, async () => {
+    const signal = AbortSignal.timeout(timeoutMs);
+    try {
+      return await embedWithHedge(embedder, query, signal, hedgeDelayMs);
+    } finally {
+      recordObservationMetrics([
+        {
+          name: 'rag.timeout',
+          value: Number(signal.aborted && signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError'),
+        },
+      ]);
+    }
+  }).catch(() => null);
+}
+
 /** The largest cosine distance pgvector's `<=>` can return. */
 const MAX_COSINE_DISTANCE = 2;
 
@@ -232,6 +342,7 @@ function defaultDeps(): MemoryRetrievalDeps {
     clock: Date.now,
     timeoutMs: resolveTimeoutMs(),
     topK: DEFAULT_MEMORY_TOP_K,
+    hedgeDelayMs: resolveEmbedHedgeMs(),
     listStandingMemories: (db, userId) => listStandingMemories(db, userId),
     standingCharBudget: DEFAULT_STANDING_CHAR_BUDGET,
     // The newest current, non-sensitive memories (sensitive rows reach the
@@ -298,7 +409,7 @@ export function startMemoryRetrieval(
   // Callers pass the shared embedder so a turn never builds its own (and its cache, when on, is shared).
   // Full deps (tests) skip the defaults entirely; a partial override is merged over them.
   const deps: MemoryRetrievalDeps = 'matchMemories' in overrides ? (overrides as MemoryRetrievalDeps) : { ...defaultDeps(), ...overrides };
-  const { embedder, memoryAvailable: available, matchMemories: hybrid, matchMemoriesFullText: fullText, listDueSoon, journal: log, clock, timeoutMs, topK } = deps;
+  const { embedder, memoryAvailable: available, matchMemories: hybrid, matchMemoriesFullText: fullText, listDueSoon, journal: log, clock, timeoutMs, topK, hedgeDelayMs = DEFAULT_EMBED_HEDGE_MS } = deps;
 
   const result = retrievalStage('retrieval', clock, async () => {
     const memoryOn = await retrievalStage('availability', clock, () => available(db));
@@ -320,16 +431,7 @@ export function startMemoryRetrieval(
     // never a stale or partial semantic result.
     const embedPromise = skipSearch
       ? Promise.resolve(null)
-      : (async (): Promise<number[] | null> => {
-          return retrievalStage('embedding', clock, async () => {
-            const signal = AbortSignal.timeout(timeoutMs);
-            try {
-              return await embedder.embed(query, { signal });
-            } finally {
-              recordObservationMetrics([{ name: 'rag.timeout', value: Number(signal.aborted && signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError') }]);
-            }
-          }).catch(() => null);
-        })();
+      : embedQuery(embedder, query, timeoutMs, hedgeDelayMs, clock);
 
     // Best-effort: a failure only drops the section.
     let auxiliaryFailed = false;

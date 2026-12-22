@@ -10,8 +10,10 @@ import { MockEmbeddingModelV4 } from 'ai/test';
 import { withEmbeddingCache } from '../../src/memory/embedding-cache.ts';
 import {
   buildMemoryBlock,
+  DEFAULT_EMBED_HEDGE_MS,
   DEFAULT_RETRIEVAL_TIMEOUT_MS,
   DEFAULT_STANDING_CHAR_BUDGET,
+  resolveEmbedHedgeMs,
   resolveMaxDistance,
   sanitizeContent,
   selectStanding,
@@ -397,6 +399,213 @@ describe('startMemoryRetrieval', () => {
     const serialized = JSON.stringify(lines);
     expect(serialized).not.toContain('chai');
     expect(serialized).not.toContain('Prefers');
+  });
+});
+
+describe('query embedding hedge', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('resolveEmbedHedgeMs defaults to 500 ms, allows 0 to disable, and falls back on invalid values', () => {
+    expect(DEFAULT_EMBED_HEDGE_MS).toBe(500);
+    expect(resolveEmbedHedgeMs()).toBe(500);
+    expect(resolveEmbedHedgeMs(undefined)).toBe(500);
+    expect(resolveEmbedHedgeMs('')).toBe(500);
+    expect(resolveEmbedHedgeMs('250')).toBe(250);
+    expect(resolveEmbedHedgeMs('0')).toBe(0);
+    expect(resolveEmbedHedgeMs('-1')).toBe(500);
+    expect(resolveEmbedHedgeMs('abc')).toBe(500);
+    expect(resolveEmbedHedgeMs('12.5')).toBe(500);
+  });
+
+  it('does not send a second request when the first embedding answers before the delay', async () => {
+    vi.useFakeTimers();
+    const calls: number[] = [];
+    const hybrid = vi.fn<MemoryRetrievalDeps['matchMemories']>(async () => [memoryMatch()]);
+    const { deps } = makeDeps({
+      hedgeDelayMs: 100,
+      matchMemories: hybrid,
+      embedder: fakeEmbedder((_text, options) => {
+        calls.push(1);
+        return new Promise<number[]>((resolve, reject) => {
+          const timer = setTimeout(() => resolve([1, 2, 3]), 50);
+          options?.signal?.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(new Error('aborted'));
+          });
+        });
+      }),
+    });
+    const result = startMemoryRetrieval(fakeDb, 'user', 'query', deps).result;
+    await vi.advanceTimersByTimeAsync(50);
+    expect((await result).degraded).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(calls).toHaveLength(1);
+    expect(hybrid.mock.calls[0]![2].queryEmbedding).toEqual([1, 2, 3]);
+  });
+
+  it('starts a second embedding after the delay and uses the hedge when it wins', async () => {
+    vi.useFakeTimers();
+    const signals: Array<AbortSignal | undefined> = [];
+    const hybrid = vi.fn<MemoryRetrievalDeps['matchMemories']>(async () => [memoryMatch()]);
+    const { deps } = makeDeps({
+      hedgeDelayMs: 100,
+      matchMemories: hybrid,
+      embedder: fakeEmbedder((_text, options) => {
+        signals.push(options?.signal);
+        const attempt = signals.length;
+        return new Promise<number[]>((resolve, reject) => {
+          const delay = attempt === 1 ? 5_000 : 20;
+          const value = attempt === 1 ? [1, 1, 1] : [4, 5, 6];
+          const timer = setTimeout(() => resolve(value), delay);
+          options?.signal?.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(new Error('aborted'));
+          });
+        });
+      }),
+    });
+    const result = startMemoryRetrieval(fakeDb, 'user', 'query', deps).result;
+    await vi.advanceTimersByTimeAsync(99);
+    expect(signals).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(signals).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(20);
+    const res = await result;
+    expect(res.degraded).toBe(false);
+    expect(hybrid.mock.calls[0]![2].queryEmbedding).toEqual([4, 5, 6]);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(false);
+  });
+
+  it('keeps the first result and aborts the hedge when the first answers after the hedge started', async () => {
+    vi.useFakeTimers();
+    const signals: Array<AbortSignal | undefined> = [];
+    const hybrid = vi.fn<MemoryRetrievalDeps['matchMemories']>(async () => [memoryMatch()]);
+    const { deps } = makeDeps({
+      hedgeDelayMs: 100,
+      matchMemories: hybrid,
+      embedder: fakeEmbedder((_text, options) => {
+        signals.push(options?.signal);
+        const attempt = signals.length;
+        return new Promise<number[]>((resolve, reject) => {
+          const delay = attempt === 1 ? 150 : 300;
+          const timer = setTimeout(() => resolve(attempt === 1 ? [7, 8, 9] : [4, 5, 6]), delay);
+          options?.signal?.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(new Error('aborted'));
+          });
+        });
+      }),
+    });
+    const result = startMemoryRetrieval(fakeDb, 'user', 'query', deps).result;
+    await vi.advanceTimersByTimeAsync(150);
+    const res = await result;
+    expect(res.degraded).toBe(false);
+    expect(signals).toHaveLength(2);
+    expect(hybrid.mock.calls[0]![2].queryEmbedding).toEqual([7, 8, 9]);
+    expect(signals[1]?.aborted).toBe(true);
+  });
+
+  it('keeps waiting for the primary when the hedge fails first', async () => {
+    vi.useFakeTimers();
+    let attempt = 0;
+    const hybrid = vi.fn<MemoryRetrievalDeps['matchMemories']>(async () => [memoryMatch()]);
+    const { deps } = makeDeps({
+      hedgeDelayMs: 100,
+      matchMemories: hybrid,
+      embedder: fakeEmbedder(() => {
+        attempt += 1;
+        const current = attempt;
+        return new Promise<number[]>((resolve, reject) => {
+          if (current === 2) {
+            setTimeout(() => reject(new Error('hedge failed')), 20);
+            return;
+          }
+          setTimeout(() => resolve([7, 8, 9]), 200);
+        });
+      }),
+    });
+    const result = startMemoryRetrieval(fakeDb, 'user', 'query', deps).result;
+    await vi.advanceTimersByTimeAsync(200);
+    const res = await result;
+    expect(attempt).toBe(2);
+    expect(res.degraded).toBe(false);
+    expect(hybrid.mock.calls[0]![2].queryEmbedding).toEqual([7, 8, 9]);
+  });
+
+  it('aborts the hedge and degrades when the primary rejects after the hedge started', async () => {
+    vi.useFakeTimers();
+    const signals: Array<AbortSignal | undefined> = [];
+    const { deps, lines } = makeDeps({
+      hedgeDelayMs: 100,
+      embedder: fakeEmbedder((_text, options) => {
+        signals.push(options?.signal);
+        const current = signals.length;
+        return new Promise<number[]>((resolve, reject) => {
+          if (current === 1) {
+            setTimeout(() => reject(new Error('primary failed')), 150);
+            return;
+          }
+          const timer = setTimeout(() => resolve([4, 5, 6]), 500);
+          options?.signal?.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(new Error('aborted'));
+          });
+        });
+      }),
+    });
+    const result = startMemoryRetrieval(fakeDb, 'user', 'query', deps).result;
+    await vi.advanceTimersByTimeAsync(150);
+    const res = await result;
+    expect(res.degraded).toBe(true);
+    expect(signals).toHaveLength(2);
+    expect(signals[1]?.aborted).toBe(true);
+    expect(lines.find((line) => line.event === 'v2.memory_retrieved')?.fields.degraded).toBe(true);
+  });
+
+  it('fails fast without a hedge when the first attempt rejects before the delay', async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const { deps, lines } = makeDeps({
+      hedgeDelayMs: 100,
+      embedder: fakeEmbedder(async () => {
+        calls += 1;
+        throw new Error('down');
+      }),
+    });
+    const result = startMemoryRetrieval(fakeDb, 'user', 'query', deps).result;
+    await vi.advanceTimersByTimeAsync(0);
+    const res = await result;
+    expect(res.degraded).toBe(true);
+    expect(calls).toBe(1);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(calls).toBe(1);
+    expect(lines.find((line) => line.event === 'v2.memory_retrieved')?.fields.degraded).toBe(true);
+  });
+
+  it('keeps one overall deadline across both attempts and degrades once', async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const { deps, lines } = makeDeps({
+      timeoutMs: 300,
+      hedgeDelayMs: 100,
+      embedder: fakeEmbedder((_text, options) => {
+        calls += 1;
+        return new Promise<number[]>((_resolve, reject) => {
+          options?.signal?.addEventListener('abort', () => reject(new Error('deadline')));
+        });
+      }),
+    });
+    const result = startMemoryRetrieval(fakeDb, 'user', 'query', deps).result;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(calls).toBe(2);
+    await vi.advanceTimersByTimeAsync(200);
+    const res = await result;
+    expect(res.degraded).toBe(true);
+    expect(calls).toBe(2);
+    expect(lines.find((line) => line.event === 'v2.memory_retrieved')?.fields.degraded).toBe(true);
   });
 });
 

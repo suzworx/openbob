@@ -70,6 +70,7 @@ Edge function secrets are listed in `.env.supabase.example`, and the firmware si
 | `BOB_MEMORY_GATE` | `off` |  | code default; shadow scores each turn with an evaluation model and journals gate_score; on also skips extraction below 0.2. Sends the turn text to that model (no zero-data-retention guarantee), so it is opt-in |
 | `BOB_MEMORY_GATE_MODEL` | `typesafe-ai/jev` |  | the gate's evaluation model (code default) |
 | `BOB_MEMORY_RETRIEVAL_TIMEOUT_MS` | `2500` |  | hard retrieval timeout in ms (code default) -- a ceiling, not a target: typical retrieval is 380-750 ms; 2500 leaves headroom above T001's measured embed p95 (1162 ms) after a live run hit degraded:true 12 ms over the old 1200 ms budget; an embed timeout degrades to full-text+recency (FR-008) |
+| `BOB_MEMORY_EMBED_HEDGE_MS` | `500` |  | ms before a second identical query embedding request starts; the first success wins and the loser is aborted; 0 disables (code default 500) |
 
 ## Server, network and limits
 
