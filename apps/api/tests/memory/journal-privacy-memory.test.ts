@@ -275,7 +275,8 @@ describe('journal privacy: memory (T024, FR-013, SC-006)', () => {
           ],
         }),
       );
-      await vi.advanceTimersByTimeAsync(5000);
+      // The primary rejects at 5000 ms after the 500 ms hedge started; the hedge finishes at 5500 ms.
+      await vi.advanceTimersByTimeAsync(5500);
       const res = await result;
       expect(res.degraded).toBe(true);
       expect(hasEvent('v2.memory_retrieved')).toBe(true);
