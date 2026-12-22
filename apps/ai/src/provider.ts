@@ -114,8 +114,8 @@ function validateVertex(env: Env): ChatProviderValidation {
   if (project === undefined) return vertexError('BOB_CHAT_PROVIDER=vertex requires GOOGLE_VERTEX_PROJECT to be set');
   if (!PROJECT_ID.test(project)) return vertexError('GOOGLE_VERTEX_PROJECT must be a Google Cloud project id (6-30 lowercase letters, digits or hyphens)');
   const location = nonEmpty(env.GOOGLE_VERTEX_LOCATION);
-  if (location === undefined) return vertexError('BOB_CHAT_PROVIDER=vertex requires GOOGLE_VERTEX_LOCATION to be set (for example us-central1)');
-  if (!LOCATION.test(location)) return vertexError('GOOGLE_VERTEX_LOCATION must be one region name such as us-central1 (letters, digits and hyphens)');
+  if (location === undefined) return vertexError('BOB_CHAT_PROVIDER=vertex requires GOOGLE_VERTEX_LOCATION to be set (for example global)');
+  if (!LOCATION.test(location)) return vertexError('GOOGLE_VERTEX_LOCATION must be one region name such as global (letters, digits and hyphens; check the model\'s Vertex AI page for supported locations)');
   const credentials = nonEmpty(env.GOOGLE_APPLICATION_CREDENTIALS);
   if (credentials !== undefined && !readableJsonObject(credentials)) {
     return vertexError('GOOGLE_APPLICATION_CREDENTIALS must point to a readable JSON credentials file for BOB_CHAT_PROVIDER=vertex');

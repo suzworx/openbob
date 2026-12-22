@@ -43,7 +43,7 @@ const GOOGLE_MODEL = 'gemini-3.5-flash-lite';
 const SECRET_KEY = 'synthetic-gemini-key-not-real';
 const VERTEX_TOKEN = 'synthetic-vertex-token-not-real';
 const VERTEX_PROJECT = 'demo-project';
-const VERTEX_LOCATION = 'us-central1';
+const VERTEX_LOCATION = 'global';
 
 function record(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -501,6 +501,34 @@ describe('provider module wiring through environment', () => {
       expect(record(generationConfig.thinkingConfig).thinkingLevel).toBeUndefined();
     } finally {
       await fake.close();
+    }
+  });
+
+  it('builds the Vertex host for global, us, eu and regional locations', async () => {
+    const cases: Array<[string, string]> = [
+      ['global', 'https://aiplatform.googleapis.com/v1beta1/projects/demo-project/locations/global/publishers/google/models/'],
+      ['us', 'https://aiplatform.us.rep.googleapis.com/v1beta1/projects/demo-project/locations/us/publishers/google/models/'],
+      ['eu', 'https://aiplatform.eu.rep.googleapis.com/v1beta1/projects/demo-project/locations/eu/publishers/google/models/'],
+      ['asia-south1', 'https://asia-south1-aiplatform.googleapis.com/v1beta1/projects/demo-project/locations/asia-south1/publishers/google/models/'],
+    ];
+    for (const [location, expectedPrefix] of cases) {
+      const urls: string[] = [];
+      const fakeFetch = (async (input: string | URL | Request): Promise<Response> => {
+        urls.push(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+        return new Response(JSON.stringify(textJson('ok')), { status: 200, headers: { 'content-type': 'application/json' } });
+      }) as unknown as typeof globalThis.fetch;
+      clearEnv();
+      const validation = validateChatProvider({
+        BOB_CHAT_PROVIDER: 'vertex',
+        BOB_CHAT_MODEL: GOOGLE_MODEL,
+        GOOGLE_VERTEX_PROJECT: VERTEX_PROJECT,
+        GOOGLE_VERTEX_LOCATION: location,
+      });
+      if (!validation.ok) throw new Error(validation.error);
+      const model = createChatModel(validation.setup, { fetch: fakeFetch, vertexAuthClient: vertexAuth() });
+      const result = await generateText({ model, prompt: 'hi', maxRetries: 0 });
+      expect(result.text).toBe('ok');
+      expect(urls).toEqual([`${expectedPrefix}${GOOGLE_MODEL}:generateContent`]);
     }
   });
 

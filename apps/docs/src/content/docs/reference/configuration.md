@@ -40,7 +40,7 @@ Edge function secrets are listed in `.env.supabase.example`, and the firmware si
 | `BOB_CHAT_PROVIDER` | `gateway` |  | Chat provider for BOB_CHAT_MODEL: gateway (default; every role through the AI Gateway), google (direct Gemini API for the chat model, with GEMINI_API_KEY) or vertex (Vertex AI for the chat model with Application Default Credentials). Speech, embeddings, eval judge, memory gate and picture vetting stay on the AI Gateway; memory extraction, memory judge and routine summaries follow the chat model unless their own override is set. Bad or partial configuration refuses to boot. Direct providers take a Gemini model id such as gemini-3.5-flash-lite (bare or google/ prefixed), current stable on both APIs. |
 | `GEMINI_API_KEY` *(commented)* |  | yes | Direct Gemini API key (only with BOB_CHAT_PROVIDER=google). Secret. |
 | `GOOGLE_VERTEX_PROJECT` *(commented)* |  |  | Vertex AI project (only with BOB_CHAT_PROVIDER=vertex). |
-| `GOOGLE_VERTEX_LOCATION` *(commented)* |  |  | Vertex AI location (only with BOB_CHAT_PROVIDER=vertex), for example us-central1. |
+| `GOOGLE_VERTEX_LOCATION` *(commented)* |  |  | Vertex AI location (only with BOB_CHAT_PROVIDER=vertex); check the model page for its locations. |
 | `GOOGLE_APPLICATION_CREDENTIALS` *(commented)* |  |  | ADC JSON path; unset uses the ambient Google credential chain. Leave GOOGLE_VERTEX_API_KEY unset. |
 | `BOB_GOOGLE_BASE_URL` *(commented)* |  |  | Undocumented seam: local test server for the direct Gemini provider; unset in production. |
 | `BOB_VERTEX_BASE_URL` *(commented)* |  |  | Undocumented seam: local test server for Vertex AI; unset in production. |

@@ -37,6 +37,17 @@ describe.each(['google', 'vertex'] as const)('direct chat provider %s', (provide
     });
   });
 
+  it('uses low for unversioned aliases and minimal for gemini-helium', () => {
+    vi.stubEnv('BOB_CHAT_PROVIDER', provider);
+    expect(withThinkingBudget(undefined, 'gemini-flash-latest')).toEqual({
+      google: { thinkingConfig: { thinkingLevel: 'low' } },
+    });
+    expect(withThinkingBudget(undefined, 'gemini-helium')).toEqual({
+      google: { thinkingConfig: { thinkingLevel: 'minimal' } },
+    });
+    expect(withThinkingBudget(undefined, 'gemini-2.0-flash')).toBeUndefined();
+  });
+
   it('omits the Gateway order and the OpenAI cache key', () => {
     vi.stubEnv('BOB_CHAT_PROVIDER', provider);
     vi.stubEnv('BOB_GATEWAY_ORDER', 'vertex');

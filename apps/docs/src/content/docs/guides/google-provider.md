@@ -34,7 +34,7 @@ the metadata server on Google Cloud):
 BOB_CHAT_PROVIDER=vertex
 BOB_CHAT_MODEL=gemini-3.5-flash-lite
 GOOGLE_VERTEX_PROJECT=your-project-id
-GOOGLE_VERTEX_LOCATION=us-central1
+GOOGLE_VERTEX_LOCATION=global
 # GOOGLE_APPLICATION_CREDENTIALS=/path/to/adc.json   # optional; ambient ADC works unset
 ```
 
@@ -42,7 +42,8 @@ GOOGLE_VERTEX_LOCATION=us-central1
 ([Gemini API deprecations](https://ai.google.dev/gemini-api/docs/deprecations) and
 [Vertex AI model versions](https://cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions),
 read 2026-12-22; `gemini-2.5-flash` is retired or routed). Any Gemini model id works; pick one
-still served on both APIs.
+still served on both APIs, and set `GOOGLE_VERTEX_LOCATION` to a location the model lists on its
+Vertex AI page (`gemini-3.5-flash-lite` lists `global`, `us`, `eu` and `asia-south1`).
 
 Leave `GOOGLE_VERTEX_API_KEY` unset: Vertex uses ADC, not Express Mode API keys. Set only the
 variables for the chosen provider. Missing or partial configuration refuses to boot with

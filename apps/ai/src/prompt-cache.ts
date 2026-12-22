@@ -72,22 +72,26 @@ export function cacheProviderOptions(
  * `low` from Gemini 3.7 and Gemini 4); older models use `thinkingBudget: 0`.
  * Pro models are left unchanged (their minimum is not off).
  */
-function lowestGoogleThinking(modelId: string): { thinkingBudget: number } | { thinkingLevel: 'minimal' | 'low' } {
+function lowestGoogleThinking(modelId: string): { thinkingBudget: number } | { thinkingLevel: 'minimal' | 'low' } | undefined {
   const name = modelId.split('/').at(-1)?.toLowerCase() ?? '';
+  if (name === 'gemini-helium') return { thinkingLevel: 'minimal' };
   const version = /^gemini-(\d+)(?:\.(\d+))?/.exec(name);
-  if (version === null) return { thinkingBudget: 0 };
+  // Unversioned ids and aliases (gemini-flash-latest) use low: every Gemini 3/4 Flash model accepts it.
+  if (version === null) return { thinkingLevel: 'low' };
   const major = Number(version[1]);
   const minor = Number(version[2] ?? '0');
-  if (major < 3) return { thinkingBudget: 0 };
+  if (major === 2 && minor === 5) return { thinkingBudget: 0 };
+  if (major < 3) return undefined;
   if (major === 3 && minor < 7) return { thinkingLevel: 'minimal' };
   return { thinkingLevel: 'low' };
 }
 
 /**
  * Lowest-thinking override for a model that spends reasoning tokens by default, merged into `base`
- * without dropping it. Gemini 2.5 Flash gets `google.thinkingConfig.thinkingBudget = 0`; Gemini 3/4
- * gets the lowest supported `thinkingLevel` (the newer family rejects the legacy budget). A `-pro`
- * model and every other provider get `base` unchanged.
+ * without dropping it. Gemini 2.5 gets `google.thinkingConfig.thinkingBudget = 0`; Gemini 3/4 gets
+ * the lowest supported `thinkingLevel` (`minimal` through Gemini 3.6, `low` from 3.7, Gemini 4,
+ * unversioned aliases and `gemini-helium`); other older ids, `-pro` models and every other provider
+ * get `base` unchanged.
  */
 export function withThinkingBudget(
   base?: AgentProviderOptions,
@@ -95,7 +99,8 @@ export function withThinkingBudget(
 ): AgentProviderOptions | undefined {
   if (providerFamily(modelId) === 'anthropic') return { ...base, anthropic: { ...base?.anthropic, thinking: { type: 'disabled' } } };
   if (providerFamily(modelId) !== 'google' || modelId.includes('-pro')) return base;
-  return { ...base, google: { thinkingConfig: lowestGoogleThinking(modelId) } };
+  const thinking = lowestGoogleThinking(modelId);
+  return thinking === undefined ? base : { ...base, google: { thinkingConfig: thinking } };
 }
 
 /**
