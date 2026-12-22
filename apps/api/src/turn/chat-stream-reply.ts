@@ -15,6 +15,7 @@ import { agentUsageFields, classifyFailure, type AgentUsageStep } from '../voice
 import { journalTurnStage } from '../voice/turn-journal.ts';
 import type { AgentImpl } from '../voice/agent-port.ts';
 import { OUT_OF_CREDIT_ERROR, isBudgetExhausted, noteBudgetExhausted } from '../platform/observability/budget-alarm.ts';
+import { chunkGapSummary, createTextChunkDetector } from '../platform/observability/stream-timing.ts';
 import { createGameStreamGate } from '../conversations/chat-stream.ts';
 import {
   failureFields, failureNoteOf, journalWebPrep, recordWebTurnMetric, recoverPartialReply, type WebTurnMetricInput,
@@ -48,6 +49,8 @@ export async function streamReply(ctx: TurnCtx, run: TurnRun, reply: ReplyPersis
   const modelStartedAt = Date.now();
   journalWebPrep({ turnId, conversationId: conversation.id, receivedAt: ctx.input.receivedAt, startedAt: started, modelStartedAt, timings: ctx.clock.timings, waits: ctx.clock.waits });
   let firstTokenAt: number | null = null;
+  const chunkAt: number[] = [];
+  const seesTextChunk = createTextChunkDetector();
   let streamError: unknown;
   let failureNote: Pick<WebTurnMetricInput, 'failedStage' | 'failure'> = {};
   let toolErrors = 0;
@@ -126,6 +129,7 @@ export async function streamReply(ctx: TurnCtx, run: TurnRun, reply: ReplyPersis
         if (chunk.done) break;
         const bytes = Buffer.from(chunk.value);
         const text = decoder.decode(bytes, { stream: true });
+        if (seesTextChunk(text)) chunkAt.push(Date.now());
         if (firstTokenAt === null && sawFirstText(text)) firstTokenAt = Date.now();
         rawChunks.push(text);
         const gated = await gate.push(text);
@@ -159,7 +163,7 @@ export async function streamReply(ctx: TurnCtx, run: TurnRun, reply: ReplyPersis
     }
   } finally {
     const finishedAt = Date.now();
-    if (!storeFailed) recordWebTurnMetric(deps, { surface, ...failureNote, failed, stopped: stop.signal.aborted, timedOut: bound.aborted, clientGone: run.clientGone, receivedAt: ctx.input.receivedAt, startedAt: started, modelStartedAt, firstTokenAt, endedAt: finishedAt, steps: agentSteps, accountId: userId });
+    if (!storeFailed) recordWebTurnMetric(deps, { surface, ...failureNote, failed, stopped: stop.signal.aborted, timedOut: bound.aborted, clientGone: run.clientGone, receivedAt: ctx.input.receivedAt, startedAt: started, modelStartedAt, firstTokenAt, endedAt: finishedAt, steps: agentSteps, accountId: userId, ...(chunkAt.length > 0 ? { chunkGaps: chunkGapSummary(chunkAt) } : {}) });
     if (!failed) journalTurnStage({
       interface: 'web',
       turnId,

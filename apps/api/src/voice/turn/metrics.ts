@@ -1,5 +1,6 @@
 // Per-turn metrics: timings, usage and outcome only. No method takes text.
 import { deriveIntent } from '@bob/ai';
+import { outputTokensPerSecond } from '../../platform/observability/stream-timing.ts';
 import { toTurnMetricRow, type TurnMetricInput, type TurnMetricRow } from '../../platform/observability/turn-metrics.ts';
 import { userBucket } from '../../platform/observability/user-bucket.ts';
 import { sessionUserId, type DeviceSession } from '../session-handlers.ts';
@@ -35,6 +36,11 @@ export function createTurnMetrics(surface: 'device'): TurnMetrics {
       row.prep_ms = reply.metrics.prepMs;
       row.model_ms = reply.metrics.modelMs;
       row.usage = reply.metrics.usage;
+      const gaps = reply.metrics.chunkGaps;
+      if (gaps?.p50Ms !== undefined) row.inter_chunk_p50_ms = gaps.p50Ms;
+      if (gaps?.p95Ms !== undefined) row.inter_chunk_p95_ms = gaps.p95Ms;
+      const rate = outputTokensPerSecond(reply.metrics.usage.output_tokens, reply.metrics.modelMs);
+      if (rate !== undefined) row.output_tokens_per_second = rate;
     },
     firstToken(ms) { row.first_token_ms ??= ms; },
     playback({ firstAudioAt, ttsTotalMs }, turnStartedAt) {

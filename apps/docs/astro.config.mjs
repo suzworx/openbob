@@ -53,6 +53,7 @@ export default defineConfig({
             { label: 'Choose models and voices', slug: 'guides/models-and-voices' },
             { label: 'Connect Google Workspace', slug: 'guides/google-workspace' },
             { label: 'Monitor and debug', slug: 'guides/observability' },
+            { label: 'Measure token latency', slug: 'guides/token-latency-metrics' },
             { label: 'Run the evals', slug: 'guides/evals' },
             {
               label: 'Troubleshooting',

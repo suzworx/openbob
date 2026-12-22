@@ -34,7 +34,10 @@ const MAXIMUMS = {
   'ui.window.batches_failed': 1000000, 'ui.window.timing_overflow': 1000000,
   'turn.failed': 1, 'turn.cancelled': 1, 'turn.empty': 1, 'turn.completed': 1,
   'turn.stt_ms': 600000, 'turn.prep_ms': 600000, 'turn.model_ms': 600000,
-  'turn.first_token_ms': 600000, 'turn.tts_ms': 600000,
+  'turn.first_token_ms': 600000,
+  'turn.inter_chunk_p50_ms': 600000, 'turn.inter_chunk_p95_ms': 600000,
+  'turn.output_tokens_per_second': 100000,
+  'turn.tts_ms': 600000,
   'turn.first_audio_ms': 600000, 'turn.total_ms': 600000,
   'device.heap_free_bytes': 4294967295, 'device.heap_largest_bytes': 4294967295,
   'device.uptime_ms': 4294967295,
@@ -140,9 +143,13 @@ export function initObservationMetrics(
   } catch { report('telemetry_init_failed'); }
 }
 
+/** Rates are the only fractional metrics: provider-reported tokens divided by a millisecond duration. */
+const FRACTIONAL: ReadonlySet<string> = new Set(['turn.output_tokens_per_second']);
+
 function isValidSample(sample: ObservationMetricSample): boolean {
   return Object.hasOwn(MAXIMUMS, sample.name) && Number.isFinite(sample.value)
-    && Number.isInteger(sample.value) && sample.value >= 0 && sample.value <= MAXIMUMS[sample.name];
+    && (Number.isInteger(sample.value) || FRACTIONAL.has(sample.name))
+    && sample.value >= 0 && sample.value <= MAXIMUMS[sample.name];
 }
 
 function counter(name: ObservationMetricName): Counter {

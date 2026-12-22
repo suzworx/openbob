@@ -6,7 +6,7 @@ import { VStack } from '@astryxdesign/core/VStack';
 import type { MetricsDocuments } from './metrics-api';
 import {
   AXIS, CATEGORICAL, ChartCard, ChartTooltip, GRID_STROKE, StatTile, TableCard, bucketLabel, formatAverage, formatCount, formatMs, formatPercent,
-  numberColumn, textColumn,
+  numberColumn, textColumn, type TableRow,
 } from './metrics-cards';
 
 type Ai = MetricsDocuments['ai'];
@@ -31,8 +31,14 @@ const INTENT_COLUMNS = [
   numberColumn('rate', 'Success rate'),
   numberColumn('p95', 'p95 total'),
 ];
+const STREAM_COLUMNS = [
+  textColumn('metric', 'Metric'),
+  numberColumn('turns', 'Turns measured'),
+  numberColumn('p50', 'p50'),
+  numberColumn('p95', 'p95'),
+];
 
-function tiles({ turns, cache_hit_ratio: cache, avg_steps: steps, avg_output_tokens: output, interrupted_rate: interrupted, tokens }: Ai): Array<{ label: string; value: string }> {
+function tiles({ turns, cache_hit_ratio: cache, avg_steps: steps, avg_output_tokens: output, interrupted_rate: interrupted, tokens, streaming }: Ai): Array<{ label: string; value: string }> {
   return [
     { label: 'Turns', value: formatCount(turns) },
     { label: 'Cache hit', value: formatPercent(cache) },
@@ -40,6 +46,21 @@ function tiles({ turns, cache_hit_ratio: cache, avg_steps: steps, avg_output_tok
     { label: 'Avg output tokens', value: formatAverage(output) },
     { label: 'Interrupted rate', value: formatPercent(interrupted) },
     { label: 'Tokens in and out', value: `${formatCount(tokens.input)} / ${formatCount(tokens.output)}` },
+    { label: 'Time to first token p50', value: formatMs(streaming.first_token_ms.p50) },
+    { label: 'Output tokens/s p50', value: formatAverage(streaming.output_tokens_per_second.p50) },
+  ];
+}
+
+function streamRows({ streaming }: Ai): TableRow[] {
+  return [
+    { id: 'first_token', metric: 'Time to first token (first text chunk)', turns: streaming.turns_first_token,
+      p50: formatMs(streaming.first_token_ms.p50), p95: formatMs(streaming.first_token_ms.p95) },
+    { id: 'inter_chunk_p50', metric: 'Inter-chunk gap, per-turn p50', turns: streaming.turns_inter_chunk,
+      p50: formatMs(streaming.inter_chunk_p50_ms.p50), p95: formatMs(streaming.inter_chunk_p50_ms.p95) },
+    { id: 'inter_chunk_p95', metric: 'Inter-chunk gap, per-turn p95', turns: streaming.turns_inter_chunk,
+      p50: formatMs(streaming.inter_chunk_p95_ms.p50), p95: formatMs(streaming.inter_chunk_p95_ms.p95) },
+    { id: 'output_rate', metric: 'Output tokens/s', turns: streaming.turns_output_rate,
+      p50: formatAverage(streaming.output_tokens_per_second.p50), p95: formatAverage(streaming.output_tokens_per_second.p95) },
   ];
 }
 
@@ -97,7 +118,13 @@ export function LensAi({ ai }: { ai: Ai }): ReactElement {
       </Grid>
       <TableCard title="Models" rows={models} columns={MODEL_COLUMNS} />
       <TableCard title="Intents" rows={intents} columns={INTENT_COLUMNS} />
-      <Text type="supporting">Tokens, cache and usage only. Anonymous aggregates, never a person.</Text>
+      <TableCard
+        title="Streaming latency and throughput"
+        rows={streamRows(ai)}
+        columns={STREAM_COLUMNS}
+        note="Gateways can batch tokens into one chunk, so gaps are between chunks. The inter-chunk rows show the distribution across turns of each turn's own p50 or p95. Missing values were not measured."
+      />
+      <Text type="supporting">Tokens, cache, usage and latency aggregates only. Anonymous aggregates, never a person.</Text>
     </VStack>
   );
 }

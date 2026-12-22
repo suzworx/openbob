@@ -140,6 +140,18 @@ describe('bounded metric labels', () => {
     expect(checkedMetricAttributes({ status_class: '600' as never, outcome: 'weird' as never, surface: 'phone' as never })).toBeUndefined();
   });
 
+  it('accepts a fractional output tokens per second rate but keeps ms timings and flags integral', async () => {
+    recordObservationMetrics([
+      { name: 'turn.output_tokens_per_second', value: 42.5 },
+      { name: 'turn.model_ms', value: 1.5 },
+      { name: 'ai.budget_exhausted', value: 1.5 },
+    ]);
+    const metrics = await collected();
+    expect(metrics.get('bob.turn.output_tokens_per_second')?.dataPointType).toBe(DataPointType.HISTOGRAM);
+    expect(metrics.has('bob.turn.model_ms')).toBe(false);
+    expect(metrics.get('bob.ai.budget_exhausted')?.dataPoints[0]?.value).toBe(0);
+  });
+
   it('records a labelled histogram series per label set', async () => {
     recordObservationMetrics([
       { name: 'speech.audio_ms', value: 100, attributes: { stage: 'stt' } },

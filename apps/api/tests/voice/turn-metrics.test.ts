@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WebSocket } from 'ws';
 import { setJournalSink } from '../../src/platform/logger.ts';
 import { createSession, type DeviceSession } from '../../src/voice/session-handlers.ts';
+import { createTurnMetrics } from '../../src/voice/turn/metrics.ts';
 import { runTurn } from '../../src/workflows/workflow-voice-turn.ts';
 import type { AgentImpl, AgentPort } from '../../src/voice/agent-port.ts';
 import type { TurnMetricRow } from '../../src/platform/observability/turn-metrics.ts';
@@ -26,7 +27,8 @@ const SECRET = 'SECRET TRANSCRIPT TEXT';
 const ROW_KEYS = new Set([
   'surface', 'outcome', 'failed_stage', 'failure_kind', 'upstream_status', 'intent', 'model', 'provider', 'fw_version',
   'input_tokens', 'output_tokens', 'cached_input_tokens', 'cache_write_tokens', 'reasoning_tokens', 'steps', 'tool_calls',
-  'called_tools', 'streamed', 'interrupted', 'tts_cache_hit', 'stt_ms', 'prep_ms', 'model_ms', 'first_token_ms', 'tts_ms',
+  'called_tools', 'streamed', 'interrupted', 'tts_cache_hit', 'stt_ms', 'prep_ms', 'model_ms', 'first_token_ms',
+  'inter_chunk_p50_ms', 'inter_chunk_p95_ms', 'output_tokens_per_second', 'tts_ms',
   'first_audio_ms', 'total_ms', 'user_bucket',
 ]);
 /** One tool call, then the answer. */
@@ -101,6 +103,27 @@ describe('device turn metrics: exactly one row per turn', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ outcome: 'cancelled' });
     expect(rows[0]?.interrupted).toBeUndefined();
+  });
+
+  it('streaming: records chunk gaps and output tokens per second, absent when unmeasured', () => {
+    const withGaps = createTurnMetrics('device');
+    withGaps.agent({
+      streamed: true,
+      metrics: {
+        prepMs: 10, modelMs: 200,
+        usage: { steps: 1, tool_calls: 0, called_tools: '', output_tokens: 40 },
+        chunkGaps: { chunks: 3, p50Ms: 15, p95Ms: 40 },
+      },
+    });
+    expect(withGaps.build({ totalMs: 500 })).toMatchObject({
+      inter_chunk_p50_ms: 15, inter_chunk_p95_ms: 40, output_tokens_per_second: 200,
+    });
+    const batch = createTurnMetrics('device');
+    batch.agent({ streamed: false, metrics: { prepMs: 10, modelMs: 0, usage: { steps: 1, tool_calls: 0, called_tools: '' } } });
+    const row = batch.build({ totalMs: 500 });
+    expect(row.inter_chunk_p50_ms).toBeUndefined();
+    expect(row.inter_chunk_p95_ms).toBeUndefined();
+    expect(row.output_tokens_per_second).toBeUndefined();
   });
 
   it('a recorder that throws changes nothing the device receives', async () => {

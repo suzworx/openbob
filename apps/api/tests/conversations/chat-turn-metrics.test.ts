@@ -95,7 +95,8 @@ const USAGE = {
 const ROW_KEYS: ReadonlySet<string> = new Set([
   'surface', 'outcome', 'failed_stage', 'failure_kind', 'upstream_status', 'intent', 'model', 'provider', 'fw_version',
   'input_tokens', 'output_tokens', 'cached_input_tokens', 'cache_write_tokens', 'reasoning_tokens', 'steps', 'tool_calls',
-  'called_tools', 'streamed', 'interrupted', 'tts_cache_hit', 'stt_ms', 'prep_ms', 'model_ms', 'first_token_ms', 'tts_ms',
+  'called_tools', 'streamed', 'interrupted', 'tts_cache_hit', 'stt_ms', 'prep_ms', 'model_ms', 'first_token_ms',
+  'inter_chunk_p50_ms', 'inter_chunk_p95_ms', 'output_tokens_per_second', 'tts_ms',
   'first_audio_ms', 'total_ms', 'user_bucket', 'arrival_ms',
 ]);
 // SIMPLIFY-U0B/U2B: the web prep event's own step durations, and its critical-path waits (with build_ms and other_ms
@@ -229,6 +230,26 @@ describe('a web chat turn records one metrics row (ANL-WEB1)', () => {
       expect(rows).toHaveLength(1);
       expect(rows[0]!.first_token_ms).not.toBeNull();
       expect(rows[0]!.first_token_ms!).toBeGreaterThanOrEqual(DELAY_MS);
+    } finally {
+      sent.model = model;
+    }
+  });
+
+  it('streaming chunks: records per-turn inter-chunk p50/p95 and output tokens per second', async () => {
+    const harness = createAgentHarness([[
+      { type: 'text', text: 'One' }, { type: 'delay', ms: 25 },
+      { type: 'text', text: ' two' }, { type: 'delay', ms: 45 },
+      { type: 'text', text: ' three' },
+    ]]);
+    sent.model = harness.model;
+    try {
+      const result = await run(turn('m-stream'));
+      expect(result.chunks.join('')).toContain('three');
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.first_token_ms).toBeGreaterThanOrEqual(0);
+      expect(rows[0]!.inter_chunk_p50_ms).toBeGreaterThanOrEqual(20);
+      expect(rows[0]!.inter_chunk_p95_ms).toBeGreaterThanOrEqual(rows[0]!.inter_chunk_p50_ms!);
+      expect(rows[0]!.output_tokens_per_second).toBeGreaterThan(0);
     } finally {
       sent.model = model;
     }

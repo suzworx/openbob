@@ -30,6 +30,7 @@ import { voiceAgent } from '../../turn/policy.ts';
 import { buildDeviceAgent, type DeviceAgent } from '../../turn/device-agent.ts';
 import { guardDeviceReply, holdOnceGameOpens } from '../../turn/game-turn.ts';
 import { guardSecretWord } from '../../turn/speech-guard.ts';
+import type { ChunkGapSummary } from '../../platform/observability/stream-timing.ts';
 
 // The early prep and speculative eligibility live in turn/; speculate.ts and workflow-voice-turn.ts import them from here.
 export { peekEarlyPrep, startEarlyPrep, takeEarlyPrep, type EarlyPrep } from '../../turn/early-prep.ts';
@@ -42,6 +43,7 @@ export interface ReplyMetrics {
   prepMs: number;
   modelMs: number;
   usage: ReturnType<typeof agentUsageFields>;
+  chunkGaps?: ChunkGapSummary;
 }
 
 /** The agent's final reply text, and whether it was streamed to `onText`. */
@@ -300,7 +302,10 @@ export async function generateReply(
   const kept = [...textTurns(messages), { role: 'assistant' as const, content: replyText }];
   const keptHistory = trimHistory(kept, MAX_HISTORY_MESSAGES, 0);
   if (options?.speculative !== true) keepSessionChat(session, keptHistory);
-  const metrics: ReplyMetrics = { prepMs: modelStartedAt - startedAt, modelMs: finishedAt - modelStartedAt, usage: agentUsageFields(result) };
+  const metrics: ReplyMetrics = {
+    prepMs: modelStartedAt - startedAt, modelMs: finishedAt - modelStartedAt, usage: agentUsageFields(result),
+    ...(result.chunkGaps !== undefined ? { chunkGaps: result.chunkGaps } : {}),
+  };
   return {
     text: replyText, streamed, metrics, actions, toolParts: deviceToolParts(result.steps ?? []),
     ...(heldTail !== undefined ? { heldTail } : {}),
