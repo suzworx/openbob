@@ -20,7 +20,8 @@ reply: it says they are not alone, asks them to tell a trusted adult right now, 
 emergency number, or call a crisis line (988 in the US). In a gated space the server does not stream a
 device reply to speech before the output check passes, and the web stream holds the text until it has
 been checked. A blocked tool call never reaches the tool's `execute`; a tool result that contains
-prompt-injection text is wrapped and labelled as untrusted data before the model sees it.
+prompt-injection text is wrapped and labelled as untrusted data before the model sees it. Every offered
+tool on a gated space uses this wrapper, including user-connected MCP tools on a private turn.
 
 A blocked input is also excluded from the model's next-turn history and from memory extraction, so an
 injection cannot wait one turn to be read: on the web nothing from the blocked turn is stored, on the
