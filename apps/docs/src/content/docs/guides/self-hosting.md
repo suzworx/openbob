@@ -5,7 +5,9 @@ description: "Run the API, device socket and web app on your own host with a Sup
 
 One always-on host runs the API, the device WebSocket (`/v2/cardputer`) and the built web app. The
 `Dockerfile` at the repository root builds that one image. Any container platform that can run it with a
-health check on `/health` (port 7444) works. The full guide is `docs/deploy.md` in the repository.
+health check on `/health` (port 7444) works. The full guide is `docs/deploy.md` in the repository. For
+Google Cloud, the optional Terraform module in `infra/terraform/gcp` deploys the same image to Cloud Run;
+see [Deploy to Google Cloud Run with Terraform](/guides/deploy-gcp/).
 
 ## What production needs
 

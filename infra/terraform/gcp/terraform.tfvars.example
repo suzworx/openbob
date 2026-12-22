@@ -1,0 +1,19 @@
+# Copy to terraform.tfvars (git-ignored) and replace the placeholders.
+# No secret values belong here: secrets are Secret Manager versions added outside Terraform.
+project_id               = "your-project-id"
+region                   = "us-central1"
+service_name             = "bob"
+artifact_repository_id   = "bob"
+image                    = "us-central1-docker.pkg.dev/your-project-id/bob/bob:latest"
+supabase_url             = "https://your-project.example"
+supabase_publishable_key = "replace-with-supabase-publishable-key"
+# One always-running instance: reminder/routine/timer ticks and device sockets are in-process.
+min_instances            = 1
+max_instances            = 1
+timeout_seconds          = 3600
+# CPU is always allocated; 4 CPU needs 2Gi+ memory, 6/8 CPU need 4Gi+, see variables.tf.
+cpu                      = "1"
+memory                   = "512Mi"
+deletion_protection      = true
+session_affinity         = true
+allow_unauthenticated_invocations = true

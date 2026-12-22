@@ -50,6 +50,7 @@ export default defineConfig({
             { label: 'Share with Spaces', slug: 'guides/spaces' },
             { label: 'Everyday features', slug: 'guides/features' },
             { label: 'Self-host OpenBob', slug: 'guides/self-hosting' },
+            { label: 'Deploy to Google Cloud Run with Terraform', slug: 'guides/deploy-gcp' },
             { label: 'Choose models and voices', slug: 'guides/models-and-voices' },
             { label: 'Use Gemini or Vertex AI directly', slug: 'guides/google-provider' },
             { label: 'Connect Google Workspace', slug: 'guides/google-workspace' },
