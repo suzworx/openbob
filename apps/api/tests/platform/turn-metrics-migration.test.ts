@@ -146,7 +146,7 @@ describe('bob.turn_metrics (ANL-DB1)', () => {
       'select inter_chunk_p50_ms, inter_chunk_p95_ms, output_tokens_per_second from bob.turn_metrics order by id');
     expect(rows).toEqual([
       { inter_chunk_p50_ms: null, inter_chunk_p95_ms: null, output_tokens_per_second: null },
-      { inter_chunk_p50_ms: 20, inter_chunk_p95_ms: 75, output_tokens_per_second: 42.57 },
+      { inter_chunk_p50_ms: 20, inter_chunk_p95_ms: 75, output_tokens_per_second: '42.57' },
     ]);
     const bad: Record<string, unknown>[] = [
       { ...MIN, inter_chunk_p50_ms: -1 }, { ...MIN, inter_chunk_p95_ms: 600001 },

@@ -5582,7 +5582,7 @@
     {
       "name": "TokensChart",
       "file": "src/features/metrics/lens-ai.tsx",
-      "line": 46,
+      "line": 67,
       "lines": 19,
       "exported": false,
       "astryx": [],
@@ -5597,7 +5597,7 @@
     {
       "name": "ToolsChart",
       "file": "src/features/metrics/lens-ai.tsx",
-      "line": 66,
+      "line": 87,
       "lines": 15,
       "exported": false,
       "astryx": [],
@@ -5612,8 +5612,8 @@
     {
       "name": "LensAi",
       "file": "src/features/metrics/lens-ai.tsx",
-      "line": 82,
-      "lines": 22,
+      "line": 103,
+      "lines": 28,
       "exported": true,
       "astryx": [
         "Grid",

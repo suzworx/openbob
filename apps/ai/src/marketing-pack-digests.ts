@@ -43,7 +43,7 @@ export const localFileSha256 = {
   'apps/api/src/memory/extract.ts': 'df47883bfe12ee0a6d05df4acd6ae273dcd66949fcb9a3d023809b269519232a',
   'apps/api/src/workflows/workflow-web-chat-turn.ts': '36327f41c89946af16a209e5c937a037a18dec7892596d76a0e75719173194c1',
   'apps/api/src/voice/turn/context.ts': 'd6db607bc118fac0f5e9912182b654b61ce75c42c89fca9ed48eee28ef3d03d0',
-  'apps/api/src/voice/turn/generate.ts': '506819f3e189be7243cd9695c7f3418d570c8f88bccffc5ddb82ce9bf326dfa3',
+  'apps/api/src/voice/turn/generate.ts': '919b5445322223f59b76100c767b351711b214d065d11ca6a26d601df1a3c3e4',
   'apps/api/src/conversations/scope.ts': '26f12d857657f2a7e9e8b8330a1b88f92cedbe6984a83373e22f2f952a222feb',
 
 } as const;
