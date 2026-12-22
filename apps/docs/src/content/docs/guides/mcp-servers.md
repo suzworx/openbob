@@ -1,4 +1,4 @@
----
+﻿---
 title: Connect MCP tool servers
 description: "Connect your own Streamable HTTP MCP servers to Bob, approve each tool against its exact schema, and keep the security rails on."
 ---
@@ -15,7 +15,7 @@ Bob can be an **MCP client** over Streamable HTTP. You add an HTTPS MCP server, 
 
 ## How to turn it on
 
-1. Apply the repository migrations as usual (the `20261222120000_mcp_connections` migration adds the two MCP tables with forced row-level security).
+1. Apply the repository migrations as usual (the `20261222130000_mcp_connections` migration adds the two MCP tables with forced row-level security).
 2. In your server environment, set `BOB_MCP_ENABLED=on`. To store a server credential, also set `BOB_MCP_CREDENTIALS_KEY` to 32 random bytes encoded as base64 (for example `openssl rand -base64 32`); leave it unset if you only use unauthenticated servers. Optional tuning: `BOB_MCP_TIMEOUT_MS` (default 8000, range 500-30000) and `BOB_MCP_MAX_RESPONSE_BYTES` (default 262144, range 1024-4194304).
 3. Restart the server. With `BOB_MCP_ENABLED` unset or any value other than `on`, every `/api/mcp` route answers 404 `mcp_disabled` for a signed-in active session, and no MCP tool is offered. (The usual `/api` sign-in guard still runs first, so an unauthenticated request gets 401.)
 4. As the signed-in owner, use the HTTP API:
@@ -46,3 +46,4 @@ Bob can be an **MCP client** over Streamable HTTP. You add an HTTPS MCP server, 
 - In this version the HTTP API is the interface for managing servers and approvals; there is no web settings screen yet.
 - A server that returns no `readOnlyHint` is treated as write-like and asks before every call.
 - These checks reduce risk; they do not make an untrusted MCP server trustworthy. Approve only servers and tools you understand.
+
