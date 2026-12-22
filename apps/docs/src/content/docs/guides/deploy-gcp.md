@@ -1,0 +1,60 @@
+---
+title: Deploy to Google Cloud Run with Terraform
+description: "Use the optional Terraform module to run the OpenBob container on Cloud Run with Artifact Registry and Secret Manager."
+---
+
+The repository's optional Terraform module in `infra/terraform/gcp` deploys the root `Dockerfile`
+container to Google Cloud Run (v2). It is opt-in infrastructure: nothing runs it by default, and
+Supabase stays external.
+
+## What it creates
+
+- A **Cloud Run v2 service** on port `7444` with WebSocket support (session affinity on, request
+  timeout up to 3600 s), configurable `min_instances`/`max_instances`, `/health` startup and liveness
+  probes, `BOB_PRODUCTION=1`, and public invocation on by default (OpenBob's own Supabase JWT guard
+  and device pairing still protect `/api/*` and `/v2/cardputer`).
+- An **Artifact Registry** Docker repository for images built from the root `Dockerfile`.
+- **Secret Manager containers** for `BOB_DATABASE_URL` and `AI_GATEWAY_API_KEY` and a least-privilege
+  runtime service account with `secretmanager.secretAccessor` on those secrets and
+  `artifactregistry.reader` on the repository.
+- The required Google APIs (`run`, `artifactregistry`, `secretmanager`, `iam`).
+
+Secret **values** never enter Terraform: the module creates secret containers only, and Cloud Run
+references their `latest` versions. Add versions with `gcloud secrets versions add` on stdin before
+deploying.
+
+## Turn it on
+
+Follow `infra/terraform/gcp/README.md` in the repository:
+
+1. Copy `terraform.tfvars.example` to `terraform.tfvars` and set `project_id`, `region`, `image`,
+   `supabase_url`, `supabase_publishable_key` (public key) and scaling values. No secrets go in
+   the tfvars file.
+2. `terraform init`, then apply the APIs and Artifact Registry repository target, build and push
+   the root `Dockerfile` (`gcloud builds submit --tag <image> .`), add the two secret versions,
+   then `terraform plan` and `terraform apply`.
+3. Point clients and devices at `wss://<service_url host>/v2/cardputer` and
+   `https://<service_url host>/api/...`; `/health` is the probe and public health check.
+
+## Check it works
+
+- Local checks (no cloud credentials, never applies): from `infra/terraform/gcp`, run
+  `terraform fmt -check -recursive`, `terraform init -backend=false`, `terraform validate`,
+  `terraform test` and `tflint`. They also run in the CI `terraform` job for changes under
+  `infra/terraform/gcp`.
+- `terraform test` uses mocked Google providers: plan assertions cover WebSockets affinity/timeout,
+  scaling, probes, IAM roles, Secret Manager references and outputs; validation tests cover bad
+  inputs. After a real deploy, `terraform output service_url` and `curl <service_url>/health`
+  confirm the service answers.
+
+## Limits
+
+- **Validated and plan-tested with mocks, not applied to a real project**: the tests use mocked
+  Google provider responses and no cloud credentials; your project still needs billing and the IAM
+  permissions to enable APIs/create resources, and a reachable external Supabase database.
+- Supabase (database, auth, edge functions, migrations) is not created by the module; set it up
+  separately as in [Self-host OpenBob](/guides/self-hosting/).
+- Cloud Run caps a request at 3600 seconds, so long-lived WebSocket connections reconnect; session
+  affinity is best-effort and instances are stateless.
+- The runtime service account's image reader role is scoped to the repository this module creates.
+  `min_instances = 1` keeps an instance warm and billed; APIs stay enabled on destroy.
