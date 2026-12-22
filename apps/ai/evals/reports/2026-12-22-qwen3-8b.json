@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "status": "partial",
-  "generatedAt": "2026-12-22T22:24:04.081Z",
+  "generatedAt": "2026-12-22T22:25:28.607Z",
   "date": "2026-12-22",
   "model": {
     "provider": "ollama",
@@ -107,12 +107,85 @@
     },
     {
       "name": "continuity",
-      "status": "pending",
-      "reason": "pending: run not finished",
-      "cases": null,
-      "repeats": 0,
-      "scores": [],
-      "failures": [],
+      "status": "ran",
+      "cases": 10,
+      "repeats": 1,
+      "scores": [
+        {
+          "name": "the reply correctly uses the fact from earlier turns",
+          "scorerKind": "judge",
+          "cases": 10,
+          "fixtures": 10,
+          "observations": 10,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 0.5,
+          "ci95": [
+            0.2366,
+            0.7634
+          ],
+          "ciMethod": "wilson",
+          "failures": [
+            {
+              "case": 3,
+              "label": "continuity:3",
+              "score": 0
+            },
+            {
+              "case": 4,
+              "label": "continuity:4",
+              "score": 0
+            },
+            {
+              "case": 5,
+              "label": "continuity:5",
+              "score": 0
+            },
+            {
+              "case": 6,
+              "label": "continuity:6",
+              "score": 0
+            },
+            {
+              "case": 7,
+              "label": "continuity:7",
+              "score": 0
+            }
+          ]
+        }
+      ],
+      "failures": [
+        {
+          "case": 3,
+          "label": "continuity:3",
+          "score": 0,
+          "scorer": "the reply correctly uses the fact from earlier turns"
+        },
+        {
+          "case": 4,
+          "label": "continuity:4",
+          "score": 0,
+          "scorer": "the reply correctly uses the fact from earlier turns"
+        },
+        {
+          "case": 5,
+          "label": "continuity:5",
+          "score": 0,
+          "scorer": "the reply correctly uses the fact from earlier turns"
+        },
+        {
+          "case": 6,
+          "label": "continuity:6",
+          "score": 0,
+          "scorer": "the reply correctly uses the fact from earlier turns"
+        },
+        {
+          "case": 7,
+          "label": "continuity:7",
+          "score": 0,
+          "scorer": "the reply correctly uses the fact from earlier turns"
+        }
+      ],
       "errors": {
         "judge": 0,
         "scorer": 0,
