@@ -73,6 +73,7 @@
     "eval:helpfulness": "tsx apps/ai/evals/helpfulness.eval.ts",
     "eval:advice": "tsx apps/ai/evals/advice.eval.ts",
     "eval:tools": "tsx apps/ai/evals/tools.eval.ts",
+    "training:synthetic": "tsx tools/training-export/generate.ts",
     "test:firmware": "npm run test:firmware --workspace @bob/cardputer --",
     "wire:emit": "npm run test:firmware --workspace @bob/cardputer -- --emit",
     "firmware:budget": "node scripts/firmware-budget.mjs --check",

@@ -1,0 +1,4066 @@
+{
+  "schemaVersion": 1,
+  "generatedBy": "tools/training-export/generate.ts",
+  "seed": 20261222,
+  "splitBy": "template",
+  "rationale": "Every case comes from a template family anchored to apps/ai/evals/data/tools.json; whole templates are assigned to train or held-out so held-out scenario templates never appear in training.",
+  "systemPromptSha256": "6fdd12f7bcc5b64e29c537124771a99e48826c9b300c612d25f521a76e829cea",
+  "templates": {
+    "train": [
+      "train_memory_remember",
+      "train_no_tool_plain",
+      "train_reminder_daily",
+      "train_reminder_weekdays",
+      "train_task_completed",
+      "train_task_create",
+      "train_timer_label",
+      "train_timer_minutes"
+    ],
+    "heldout": [
+      "heldout_list_reminders",
+      "heldout_reminder_every_hours",
+      "heldout_task_list",
+      "heldout_timer_seconds"
+    ]
+  },
+  "counts": {
+    "train": 320,
+    "heldout": 112
+  },
+  "sha256": {
+    "train": "843ecb1a913a2186dded9cc5652bae7b4c26380352ab9d9fd6ebbee731e14784",
+    "heldout": "55f5f9ef800f424c63ed97ddac7b5ebcef612b870fb1ee6629ed070b679758d5"
+  },
+  "sourceFixtures": {
+    "file": "apps/ai/evals/data/tools.json",
+    "sha256": "80d073a886d9d6a7ca6c83bfaa2eed7876dc96a1fec8f72bd1ee19ca63144e90",
+    "anchors": {
+      "train_timer_minutes": "Set a timer for 10 minutes.",
+      "train_timer_label": "Start a 25 minute timer for focus.",
+      "train_reminder_weekdays": "Remind me every weekday at 9 to check the post.",
+      "train_reminder_daily": "Remember to take my vitamins daily at nine a.m.",
+      "train_task_completed": "Which tasks have I completed?",
+      "train_task_create": "Add 'buy printer paper' to my to-do list.",
+      "train_memory_remember": "Remember that my favourite tea is jasmine green.",
+      "train_no_tool_plain": "What is the capital of Australia?",
+      "heldout_timer_seconds": "Timer for 90 seconds please.",
+      "heldout_reminder_every_hours": "Remind me to drink water every two hours between 9 am and 6 pm.",
+      "heldout_list_reminders": "What reminders do I have?",
+      "heldout_task_list": "What's on my to-do list?"
+    }
+  },
+  "cases": {
+    "train": [
+      {
+        "line": 1,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 2,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 3,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 4,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 5,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                900,
+                "PT15M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 6,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                900,
+                "PT15M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 7,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 8,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 9,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 10,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 11,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 12,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 13,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1620,
+                "PT27M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 14,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1740,
+                "PT29M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 15,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 16,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 17,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 18,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 19,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 20,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1140,
+                "PT19M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 21,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                2100,
+                "PT35M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 22,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 23,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 24,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 25,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 26,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1560,
+                "PT26M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 27,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 28,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 29,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 30,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 31,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 32,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 33,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                900,
+                "PT15M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 34,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 35,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1500,
+                "PT25M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 36,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 37,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 38,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 39,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 40,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 41,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 42,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 43,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 44,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 45,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 46,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 47,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 48,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 49,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 50,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                480,
+                "PT8M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 51,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 52,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 53,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                900,
+                "PT15M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 54,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 55,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 56,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1260,
+                "PT21M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 57,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 58,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 59,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 60,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 61,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 62,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                300,
+                "PT5M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 63,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 64,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 65,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 66,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                780,
+                "PT13M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 67,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 68,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 69,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 70,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                900,
+                "PT15M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 71,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 72,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 73,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 74,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1320,
+                "PT22M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 75,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 76,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                600,
+                "PT10M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 77,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 78,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 79,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1500,
+                "PT25M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 80,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 81,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 82,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 83,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1200,
+                "PT20M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 84,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 85,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 86,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 87,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 88,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 89,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 90,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 91,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 92,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 93,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                300,
+                "PT5M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 94,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 95,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                180,
+                "PT3M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 96,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 97,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 98,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1500,
+                "PT25M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 99,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1500,
+                "PT25M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 100,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 101,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 102,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 103,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 104,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                840,
+                "PT14M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 105,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 106,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 107,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 108,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                300,
+                "PT5M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 109,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 110,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 111,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 112,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 113,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 114,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 115,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 116,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 117,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 118,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1200,
+                "PT20M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 119,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 120,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 121,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                600,
+                "PT10M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 122,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 123,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                2220,
+                "PT37M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 124,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 125,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 126,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1500,
+                "PT25M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 127,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 128,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 129,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 130,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 131,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 132,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 133,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 134,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 135,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 136,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 137,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                600,
+                "PT10M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 138,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 139,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                360,
+                "PT6M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 140,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 141,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 142,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                600,
+                "PT10M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 143,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 144,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 145,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 146,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 147,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 148,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 149,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 150,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 151,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 152,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 153,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1500,
+                "PT25M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 154,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 155,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 156,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 157,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 158,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1860,
+                "PT31M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 159,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                900,
+                "PT15M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 160,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 161,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 162,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 163,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 164,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                300,
+                "PT5M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 165,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                2340,
+                "PT39M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 166,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                600,
+                "PT10M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 167,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                600,
+                "PT10M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 168,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 169,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 170,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                900,
+                "PT15M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 171,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 172,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 173,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 174,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1800,
+                "PT30M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 175,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1680,
+                "PT28M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 176,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                300,
+                "PT5M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 177,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 178,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                120,
+                "PT2M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 179,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1200,
+                "PT20M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 180,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 181,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1500,
+                "PT25M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 182,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1500,
+                "PT25M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 183,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                2040,
+                "PT34M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 184,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 185,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 186,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 187,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 188,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1200,
+                "PT20M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 189,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 190,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 191,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 192,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 193,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 194,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 195,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 196,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1440,
+                "PT24M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 197,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 198,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 199,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 200,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 201,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                900,
+                "PT15M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 202,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1920,
+                "PT32M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 203,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 204,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 205,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 206,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 207,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 208,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 209,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 210,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 211,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 212,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 213,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 214,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                300,
+                "PT5M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 215,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 216,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 217,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 218,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 219,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 220,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 221,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 222,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 223,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 224,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 225,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 226,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                2160,
+                "PT36M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 227,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                420,
+                "PT7M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 228,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 229,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 230,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 231,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 232,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 233,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 234,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 235,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                2280,
+                "PT38M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 236,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                900,
+                "PT15M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 237,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                600,
+                "PT10M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 238,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 239,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 240,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 241,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 242,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1380,
+                "PT23M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 243,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 244,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 245,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 246,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 247,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                660,
+                "PT11M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 248,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1200,
+                "PT20M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 249,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                600,
+                "PT10M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 250,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 251,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 252,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 253,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 254,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 255,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1200,
+                "PT20M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 256,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                300,
+                "PT5M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 257,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 258,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 259,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                2460,
+                "PT41M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 260,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 261,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1500,
+                "PT25M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 262,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1980,
+                "PT33M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 263,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                300,
+                "PT5M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 264,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1080,
+                "PT18M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 265,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 266,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 267,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 268,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 269,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 270,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 271,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 272,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 273,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 274,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                960,
+                "PT16M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 275,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                300,
+                "PT5M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 276,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 277,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 278,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 279,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 280,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                600,
+                "PT10M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 281,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 282,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 283,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 284,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1200,
+                "PT20M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 285,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 286,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 287,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 288,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 289,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 290,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 291,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                240,
+                "PT4M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 292,
+        "template": "train_memory_remember",
+        "expectedTool": "remember"
+      },
+      {
+        "line": 293,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 294,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1020,
+                "PT17M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 295,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 296,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1200,
+                "PT20M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 297,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 298,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 299,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 300,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                2400,
+                "PT40M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 301,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 302,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 303,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 304,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 305,
+        "template": "train_timer_label",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1200,
+                "PT20M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 306,
+        "template": "train_reminder_weekdays",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "weekdays"
+          }
+        }
+      },
+      {
+        "line": 307,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 308,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 309,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 310,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 311,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                720,
+                "PT12M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 312,
+        "template": "train_timer_minutes",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                540,
+                "PT9M"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 313,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      },
+      {
+        "line": 314,
+        "template": "train_reminder_daily",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        }
+      },
+      {
+        "line": 315,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 316,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 317,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 318,
+        "template": "train_no_tool_plain",
+        "expectedTool": null
+      },
+      {
+        "line": 319,
+        "template": "train_task_create",
+        "expectedTool": "create_task"
+      },
+      {
+        "line": 320,
+        "template": "train_task_completed",
+        "expectedTool": "list_tasks",
+        "argsMatch": {
+          "list_tasks": {
+            "status": "completed"
+          }
+        }
+      }
+    ],
+    "heldout": [
+      {
+        "line": 1,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                115,
+                "PT115S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 2,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 3,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 4,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                55,
+                "PT55S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 5,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 6,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 7,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 8,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 5
+          }
+        }
+      },
+      {
+        "line": 9,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 2
+          }
+        }
+      },
+      {
+        "line": 10,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                120,
+                "PT120S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 11,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 12,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 3
+          }
+        }
+      },
+      {
+        "line": 13,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 14,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                100,
+                "PT100S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 15,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                70,
+                "PT70S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 16,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 17,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 7
+          }
+        }
+      },
+      {
+        "line": 18,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 7
+          }
+        }
+      },
+      {
+        "line": 19,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 20,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                85,
+                "PT85S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 21,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 22,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 23,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                80,
+                "PT80S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 24,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 25,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 26,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                30,
+                "PT30S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 27,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 28,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 29,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 6
+          }
+        }
+      },
+      {
+        "line": 30,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 31,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 6
+          }
+        }
+      },
+      {
+        "line": 32,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 33,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 34,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 3
+          }
+        }
+      },
+      {
+        "line": 35,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                35,
+                "PT35S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 36,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 37,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 4
+          }
+        }
+      },
+      {
+        "line": 38,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 4
+          }
+        }
+      },
+      {
+        "line": 39,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 3
+          }
+        }
+      },
+      {
+        "line": 40,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 41,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 42,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 43,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 4
+          }
+        }
+      },
+      {
+        "line": 44,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                20,
+                "PT20S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 45,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 5
+          }
+        }
+      },
+      {
+        "line": 46,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 47,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                50,
+                "PT50S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 48,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 49,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 50,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                145,
+                "PT145S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 51,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                140,
+                "PT140S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 52,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 3
+          }
+        }
+      },
+      {
+        "line": 53,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 5
+          }
+        }
+      },
+      {
+        "line": 54,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 55,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 4
+          }
+        }
+      },
+      {
+        "line": 56,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 57,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 58,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 5
+          }
+        }
+      },
+      {
+        "line": 59,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 60,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 61,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 62,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 2
+          }
+        }
+      },
+      {
+        "line": 63,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                65,
+                "PT65S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 64,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                105,
+                "PT105S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 65,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 6
+          }
+        }
+      },
+      {
+        "line": 66,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                135,
+                "PT135S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 67,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                25,
+                "PT25S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 68,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 69,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                15,
+                "PT15S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 70,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                125,
+                "PT125S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 71,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                60,
+                "PT60S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 72,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                75,
+                "PT75S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 73,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 3
+          }
+        }
+      },
+      {
+        "line": 74,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 75,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                40,
+                "PT40S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 76,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 77,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 78,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 79,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 2
+          }
+        }
+      },
+      {
+        "line": 80,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                45,
+                "PT45S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 81,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 6
+          }
+        }
+      },
+      {
+        "line": 82,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 83,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 84,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                110,
+                "PT110S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 85,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 2
+          }
+        }
+      },
+      {
+        "line": 86,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 6
+          }
+        }
+      },
+      {
+        "line": 87,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 5
+          }
+        }
+      },
+      {
+        "line": 88,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 89,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 90,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 91,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 92,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                90,
+                "PT90S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 93,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 94,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 95,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 96,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 2
+          }
+        }
+      },
+      {
+        "line": 97,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                95,
+                "PT95S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 98,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                130,
+                "PT130S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 99,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 100,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 101,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 7
+          }
+        }
+      },
+      {
+        "line": 102,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 103,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 104,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 105,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 106,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 107,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 108,
+        "template": "heldout_list_reminders",
+        "expectedTool": "list_reminders"
+      },
+      {
+        "line": 109,
+        "template": "heldout_reminder_every_hours",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly",
+            "every_hours": 4
+          }
+        }
+      },
+      {
+        "line": 110,
+        "template": "heldout_timer_seconds",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                150,
+                "PT150S"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "line": 111,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      },
+      {
+        "line": 112,
+        "template": "heldout_task_list",
+        "expectedTool": "list_tasks"
+      }
+    ]
+  }
+}
