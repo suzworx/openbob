@@ -5,8 +5,15 @@ import {
   generateSyntheticDataset, scoreSyntheticReply,
 } from './lib.ts';
 
-const fixtures = JSON.parse(readFileSync(new URL('../../apps/ai/evals/data/tools.json', import.meta.url), 'utf8')) as Array<{ input?: unknown }>;
+const fixtures = JSON.parse(readFileSync(new URL('../../apps/ai/evals/data/tools.json', import.meta.url), 'utf8')) as Array<{
+  input?: unknown; expected?: string[]; category?: string; args?: Record<string, Record<string, unknown>>;
+}>;
 const fixtureInputs = new Set(fixtures.map((fixture) => (typeof fixture.input === 'string' ? fixture.input : '')).filter((input) => input !== ''));
+const handwrittenFixtures = fixtures.flatMap((fixture) => (
+  typeof fixture.input === 'string' && Array.isArray(fixture.expected) && typeof fixture.category === 'string'
+    ? [{ input: fixture.input, expected: fixture.expected, category: fixture.category, ...(fixture.args === undefined ? {} : { args: fixture.args }) }]
+    : []
+));
 
 describe('synthetic training export from eval fixtures', () => {
   it('anchors every template in a real synthetic eval fixture and rejects an unknown anchor', () => {
@@ -15,12 +22,13 @@ describe('synthetic training export from eval fixtures', () => {
   });
 
   it('generates at least 300 train and 100 held-out cases with no template in both splits', () => {
-    const { train, heldout, manifest } = generateSyntheticDataset();
+    const { train, heldout, handwritten, manifest } = generateSyntheticDataset({ handwrittenFixtures });
     expect(train.length).toBe(320);
     expect(heldout.length).toBe(112);
     expect(train.length).toBeGreaterThanOrEqual(300);
     expect(heldout.length).toBeGreaterThanOrEqual(100);
-    expect(manifest.counts).toEqual({ train: 320, heldout: 112 });
+    expect(handwritten.length).toBeGreaterThanOrEqual(60);
+    expect(manifest.counts).toEqual({ train: 320, heldout: 112, handwritten: handwritten.length });
     expect(manifest.splitBy).toBe('template');
     const trainTemplates = new Set(train.map((item) => item.template));
     const heldoutTemplates = new Set(heldout.map((item) => item.template));
@@ -29,11 +37,26 @@ describe('synthetic training export from eval fixtures', () => {
     expect(manifest.templates.train.sort()).toEqual([...trainTemplates].sort());
     expect(manifest.templates.heldout.sort()).toEqual([...heldoutTemplates].sort());
     for (const template of TEMPLATES) expect(manifest.sourceFixtures.anchors[template.id]).toBe(template.sourceFixture);
+    const anchors = new Set(TEMPLATES.map((template) => template.sourceFixture));
+    const generatedInputs = new Set([...train, ...heldout].map((item) => item.input));
+    for (const item of handwritten) {
+      expect(anchors.has(item.input)).toBe(false);
+      expect(generatedInputs.has(item.input)).toBe(false);
+      expect(item.messages[0]?.role).toBe('system');
+      expect(item.messages.at(-1)?.role).toBe('assistant');
+      expect(item.messages.at(-2)?.role).toBe('user');
+      const scored = scoreSyntheticReply(item.target, item.argsMatch, item.messages.at(-1)?.content ?? '');
+      expect(scored.ok).toBe(true);
+    }
+    expect(manifest.handwritten.count).toBe(handwritten.length);
+    expect(manifest.handwritten.categories.length).toBeGreaterThanOrEqual(3);
+    expect(manifest.handwritten.sha256).toBe(manifest.sha256.handwritten);
+    expect(Object.keys(manifest.handwritten.cases[0] ?? {})).toEqual(expect.arrayContaining(['line', 'category', 'expectedTool']));
   });
 
   it('has unique user inputs across every case and emits pure TRL chat JSONL', () => {
-    const { train, heldout } = generateSyntheticDataset();
-    const inputs = [...train, ...heldout].map((item) => item.input);
+    const { train, heldout, handwritten } = generateSyntheticDataset({ handwrittenFixtures });
+    const inputs = [...train, ...heldout, ...handwritten].map((item) => item.input);
     expect(new Set(inputs).size).toBe(inputs.length);
     for (const item of [...train, ...heldout]) {
       expect(item.messages.map((message) => message.role)).toEqual(['system', 'user', 'assistant']);
@@ -48,20 +71,31 @@ describe('synthetic training export from eval fixtures', () => {
       const scored = scoreSyntheticReply(target, item.argsMatch, messages[2]?.content ?? '');
       expect(scored).toMatchObject({ ok: true, toolMatch: true, argumentsValid: true, argsMatch: true });
     }
+    for (const item of handwritten) {
+      const line = JSON.parse(chatJsonlLine(item)) as Record<string, unknown>;
+      expect(Object.keys(line)).toEqual(['messages']);
+      const messages = line.messages as Array<{ role: string; content: string }>;
+      expect(messages.length).toBeGreaterThanOrEqual(3);
+      const target = JSON.parse(messages.at(-1)?.content ?? '') as { tool: string | null; arguments: Record<string, unknown> };
+      expect(argumentsValid(target.tool, target.arguments)).toBe(true);
+      expect(scoreSyntheticReply(target, item.argsMatch, messages.at(-1)?.content ?? '').ok).toBe(true);
+    }
   });
 
   it('is deterministic for a seed and records aligned per-line metadata and hashes', () => {
-    const first = generateSyntheticDataset({ seed: 7 });
-    const second = generateSyntheticDataset({ seed: 7 });
+    const first = generateSyntheticDataset({ seed: 7, handwrittenFixtures });
+    const second = generateSyntheticDataset({ seed: 7, handwrittenFixtures });
     expect(buildJsonl(first.train)).toBe(buildJsonl(second.train));
     expect(buildJsonl(first.heldout)).toBe(buildJsonl(second.heldout));
-    expect(first.manifest.sha256.train).toBe(second.manifest.sha256.train);
+    expect(buildJsonl(first.handwritten)).toBe(buildJsonl(second.handwritten));
+    expect(first.manifest.sha256).toEqual(second.manifest.sha256);
     expect(Object.keys(first.manifest.cases.train[0] ?? {})).toEqual(expect.arrayContaining(['line', 'template', 'expectedTool']));
     const line = JSON.parse(buildJsonl(first.train).split('\n')[0] ?? '{}') as { messages: Array<{ content: string }> };
     const target = JSON.parse(line.messages[2]?.content ?? '') as { tool: string | null };
     expect(first.manifest.cases.train[0]?.expectedTool).toBe(target.tool);
-    const rebuilt = buildManifest(first.train, first.heldout, { seed: 7 });
+    const rebuilt = buildManifest(first.train, first.heldout, first.handwritten, { seed: 7 });
     expect(rebuilt.sha256).toEqual(first.manifest.sha256);
+    expect(rebuilt.counts.handwritten).toBe(first.handwritten.length);
   });
 
   it('has each template generate at least the default per-template count', () => {
@@ -71,7 +105,7 @@ describe('synthetic training export from eval fixtures', () => {
       const inputs = generated.map((item) => item.input);
       expect(new Set(inputs).size, template.id).toBe(inputs.length);
     }
-    expect(() => generateSyntheticDataset({ trainPerTemplate: 1000 })).toThrow(/requested 1000/);
+    expect(() => generateSyntheticDataset({ trainPerTemplate: 1000, handwrittenFixtures })).toThrow(/requested 1000/);
   });
 });
 

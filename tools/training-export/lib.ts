@@ -21,6 +21,21 @@ export interface SyntheticCase {
   argsMatch?: Record<string, Record<string, unknown>>;
 }
 export interface CaseMeta { line: number; template: string; expectedTool: string | null; argsMatch?: Record<string, Record<string, unknown>> }
+export interface HandwrittenMeta extends CaseMeta { category: string }
+export interface HandwrittenFixture {
+  input: string;
+  expected: string[];
+  category: string;
+  args?: Record<string, Record<string, unknown>>;
+  prior?: Array<{ role: 'user' | 'assistant'; content: string }>;
+}
+export interface HandwrittenCase {
+  category: string;
+  input: string;
+  messages: SyntheticMessage[];
+  target: SyntheticTarget;
+  argsMatch?: Record<string, Record<string, unknown>>;
+}
 export interface SyntheticManifest {
   schemaVersion: 1;
   generatedBy: string;
@@ -29,16 +44,18 @@ export interface SyntheticManifest {
   rationale: string;
   systemPromptSha256: string;
   templates: { train: string[]; heldout: string[] };
-  counts: { train: number; heldout: number };
-  sha256: { train: string; heldout: string };
+  counts: { train: number; heldout: number; handwritten: number };
+  sha256: { train: string; heldout: string; handwritten: string };
   sourceFixtures: { file: string; sha256: string; anchors: Record<string, string> };
   cases: { train: CaseMeta[]; heldout: CaseMeta[] };
+  handwritten: { count: number; sha256: string; categories: string[]; cases: HandwrittenMeta[] };
 }
 export interface DatasetOptions {
   trainPerTemplate?: number;
   heldoutPerTemplate?: number;
   seed?: number;
   sourceToolsSha256?: string;
+  handwrittenFixtures?: readonly HandwrittenFixture[];
 }
 
 export const SYNTHETIC_SYSTEM_PROMPT = `You are Bob, a helpful voice assistant. Choose at most one tool call from the offered tools. Reply with ONLY one JSON object of the form {"tool": "<tool name or null>", "arguments": {...}} and nothing else. Use null when no tool is needed.
@@ -267,6 +284,70 @@ export const TEMPLATES: readonly TemplateSpec[] = [
   },
 ];
 
+export const SYNTHETIC_TOOLS = ['set_timer', 'create_reminder', 'list_reminders', 'remember', 'list_tasks', 'create_task'] as const;
+
+/** First value of an `{ anyOf: [...] }` fixture arg spec, or the value itself. */
+function resolveArgValue(want: unknown): unknown {
+  if (typeof want === 'object' && want !== null && !Array.isArray(want)) {
+    const anyOf = (want as { anyOf?: unknown }).anyOf;
+    if (Array.isArray(anyOf) && anyOf.length > 0) return anyOf[0];
+  }
+  return want;
+}
+
+function resolveExpectedArgs(tool: string | null, fixtureArgs: Record<string, Record<string, unknown>> | undefined, input: string): Record<string, unknown> {
+  const args: Record<string, unknown> = {};
+  const spec = tool === null ? undefined : fixtureArgs?.[tool];
+  for (const [key, want] of Object.entries(spec ?? {})) args[key] = resolveArgValue(want);
+  if (tool === 'set_timer' && args.duration === undefined) args.duration = 600;
+  if (tool === 'create_reminder') {
+    if (args.text === undefined || args.text === '') args.text = input;
+    if (args.when === undefined) args.when = `${PLACEHOLDER_DATE}T09:00:00Z`;
+  }
+  if (tool === 'remember' && (args.content === undefined || args.content === '')) args.content = input;
+  if (tool === 'create_task' && (args.title === undefined || args.title === '')) args.title = input;
+  return args;
+}
+
+/**
+ * The second, hand-written held-out set: synthetic eval fixtures for the six
+ * offered tools, leaving out every fixture used as a training anchor and any
+ * generated input, with single-tool expectations only.
+ */
+export function buildHandwrittenHeldout(
+  fixtures: readonly HandwrittenFixture[], excludeInputs: ReadonlySet<string>,
+): HandwrittenCase[] {
+  const menu = new Set<string>(SYNTHETIC_TOOLS);
+  const anchors = new Set(TEMPLATES.map((template) => template.sourceFixture));
+  const excluded = new Set<string>([...excludeInputs, ...anchors]);
+  const cases: HandwrittenCase[] = [];
+  for (const fixture of fixtures) {
+    if (fixture.expected.length > 1) continue;
+    if (!fixture.expected.every((name) => menu.has(name))) continue;
+    if (excluded.has(fixture.input)) continue;
+    excluded.add(fixture.input);
+    const expectedTool = fixture.expected[0] ?? null;
+    const target: SyntheticTarget = {
+      tool: expectedTool,
+      arguments: resolveExpectedArgs(expectedTool, fixture.args, fixture.input),
+    };
+    const messages: SyntheticMessage[] = [
+      { role: 'system', content: SYNTHETIC_SYSTEM_PROMPT },
+      ...(fixture.prior ?? []).map((turn) => ({ role: turn.role, content: turn.content })),
+      { role: 'user', content: fixture.input },
+      { role: 'assistant', content: JSON.stringify(target) },
+    ];
+    cases.push({
+      category: fixture.category,
+      input: fixture.input,
+      messages,
+      target,
+      ...(fixture.args === undefined ? {} : { argsMatch: fixture.args }),
+    });
+  }
+  return cases;
+}
+
 /** Verifies every template's anchor exists in the synthetic eval fixtures, and the split is template-disjoint. */
 export function assertTemplateAnchors(fixtureInputs: ReadonlySet<string>): void {
   const seen = new Set<string>();
@@ -327,16 +408,17 @@ function buildCases(split: Split, perTemplate: number, random: () => number): Sy
   return shuffle(selected, random);
 }
 
-export function chatJsonlLine(item: Pick<SyntheticCase, 'messages'>): string {
+export function chatJsonlLine(item: { messages: ReadonlyArray<{ role: string; content: string }> }): string {
   return JSON.stringify({ messages: item.messages });
 }
 
-export function buildJsonl(cases: readonly SyntheticCase[]): string {
+export function buildJsonl(cases: ReadonlyArray<{ messages: ReadonlyArray<{ role: string; content: string }> }>): string {
   return `${cases.map((item) => chatJsonlLine(item)).join('\n')}\n`;
 }
 
 export function buildManifest(
-  train: readonly SyntheticCase[], heldout: readonly SyntheticCase[], options: Required<Pick<DatasetOptions, 'seed'>> & { sourceToolsSha256?: string },
+  train: readonly SyntheticCase[], heldout: readonly SyntheticCase[], handwritten: readonly HandwrittenCase[],
+  options: Required<Pick<DatasetOptions, 'seed'>> & { sourceToolsSha256?: string },
 ): SyntheticManifest {
   const trainTemplates = [...new Set(train.map((item) => item.template))].sort();
   const heldoutTemplates = [...new Set(heldout.map((item) => item.template))].sort();
@@ -344,16 +426,17 @@ export function buildManifest(
   if (overlap.length > 0) throw new Error(`leakage: templates in both splits: ${overlap.join(', ')}`);
   const anchors: Record<string, string> = {};
   for (const template of TEMPLATES) anchors[template.id] = template.sourceFixture;
+  const categories = [...new Set(handwritten.map((item) => item.category))].sort();
   return {
     schemaVersion: 1,
     generatedBy: 'tools/training-export/generate.ts',
     seed: options.seed,
     splitBy: 'template',
-    rationale: 'Every case comes from a template family anchored to apps/ai/evals/data/tools.json; whole templates are assigned to train or held-out so held-out scenario templates never appear in training.',
+    rationale: 'Every case comes from template families anchored to apps/ai/evals/data/tools.json (train vs template-disjoint held-out) or from hand-written tools.json fixtures for the six offered tools that are neither anchors nor generated inputs (second held-out set).',
     systemPromptSha256: sha256(SYNTHETIC_SYSTEM_PROMPT),
     templates: { train: trainTemplates, heldout: heldoutTemplates },
-    counts: { train: train.length, heldout: heldout.length },
-    sha256: { train: sha256(buildJsonl(train)), heldout: sha256(buildJsonl(heldout)) },
+    counts: { train: train.length, heldout: heldout.length, handwritten: handwritten.length },
+    sha256: { train: sha256(buildJsonl(train)), heldout: sha256(buildJsonl(heldout)), handwritten: sha256(buildJsonl(handwritten)) },
     sourceFixtures: {
       file: 'apps/ai/evals/data/tools.json',
       sha256: options.sourceToolsSha256 ?? '',
@@ -362,6 +445,15 @@ export function buildManifest(
     cases: {
       train: train.map((item, index) => metaOf(item, index)),
       heldout: heldout.map((item, index) => metaOf(item, index)),
+    },
+    handwritten: {
+      count: handwritten.length,
+      sha256: sha256(buildJsonl(handwritten)),
+      categories,
+      cases: handwritten.map((item, index) => ({
+        ...metaOf({ template: `handwritten:${item.category}`, target: item.target, ...(item.argsMatch === undefined ? {} : { argsMatch: item.argsMatch }) } as SyntheticCase, index),
+        category: item.category,
+      })),
     },
   };
 }
@@ -375,7 +467,7 @@ function metaOf(item: SyntheticCase, index: number): CaseMeta {
 
 /** Builds the deterministic train/held-out dataset; throws on duplicate inputs or a template split leak. */
 export function generateSyntheticDataset(options: DatasetOptions = {}): {
-  train: SyntheticCase[]; heldout: SyntheticCase[]; manifest: SyntheticManifest;
+  train: SyntheticCase[]; heldout: SyntheticCase[]; handwritten: HandwrittenCase[]; manifest: SyntheticManifest;
 } {
   const trainPerTemplate = options.trainPerTemplate ?? 40;
   const heldoutPerTemplate = options.heldoutPerTemplate ?? 28;
@@ -383,14 +475,18 @@ export function generateSyntheticDataset(options: DatasetOptions = {}): {
   const random = seededRandom(seed);
   const train = buildCases('train', trainPerTemplate, random);
   const heldout = buildCases('heldout', heldoutPerTemplate, random);
-  const all = [...train, ...heldout];
+  const generatedInputs = new Set([...train, ...heldout].map((item) => item.input));
+  const handwritten = buildHandwrittenHeldout(options.handwrittenFixtures ?? [], generatedInputs);
+  const all = [...train, ...heldout, ...handwritten];
   const seenInputs = new Set<string>();
   for (const item of all) {
     if (seenInputs.has(item.input)) throw new Error(`duplicate synthetic input: ${item.input}`);
     seenInputs.add(item.input);
   }
-  const manifest = buildManifest(train, heldout, { seed, ...(options.sourceToolsSha256 === undefined ? {} : { sourceToolsSha256: options.sourceToolsSha256 }) });
-  return { train, heldout, manifest };
+  const manifest = buildManifest(train, heldout, handwritten, {
+    seed, ...(options.sourceToolsSha256 === undefined ? {} : { sourceToolsSha256: options.sourceToolsSha256 }),
+  });
+  return { train, heldout, handwritten, manifest };
 }
 
 function sha256(text: string): string {

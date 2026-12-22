@@ -10,7 +10,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { assertTemplateAnchors, buildJsonl, generateSyntheticDataset } from './lib.ts';
+import { assertTemplateAnchors, buildJsonl, generateSyntheticDataset, type HandwrittenFixture } from './lib.ts';
 
 function valueArg(args: string[], flag: string, fallback: string): string {
   const index = args.indexOf(flag);
@@ -40,22 +40,24 @@ function main(): void {
 
   const fixturePath = new URL('../../apps/ai/evals/data/tools.json', import.meta.url);
   const fixtureText = readFileSync(fixturePath, 'utf8');
-  const fixtures = JSON.parse(fixtureText) as Array<{ input?: unknown }>;
+  const fixtures = JSON.parse(fixtureText) as Array<HandwrittenFixture & { input?: unknown }>;
   const inputs = new Set(fixtures.map((fixture) => (typeof fixture.input === 'string' ? fixture.input : '')).filter((input) => input !== ''));
   assertTemplateAnchors(inputs);
 
   const dataset = generateSyntheticDataset({
-    trainPerTemplate, heldoutPerTemplate, seed,
+    trainPerTemplate, heldoutPerTemplate, seed, handwrittenFixtures: fixtures,
     sourceToolsSha256: createHash('sha256').update(fixtureText).digest('hex'),
   });
   mkdirSync(outDir, { recursive: true });
   writeFileSync(resolve(outDir, 'train.jsonl'), buildJsonl(dataset.train));
   writeFileSync(resolve(outDir, 'heldout.jsonl'), buildJsonl(dataset.heldout));
+  writeFileSync(resolve(outDir, 'handwritten.jsonl'), buildJsonl(dataset.handwritten));
   writeFileSync(resolve(outDir, 'manifest.json'), `${JSON.stringify(dataset.manifest, null, 2)}\n`);
-  console.log(`synthetic training export: ${dataset.train.length} train + ${dataset.heldout.length} held-out cases (split by template)`);
+  console.log(`synthetic training export: ${dataset.train.length} train + ${dataset.heldout.length} template held-out + ${dataset.handwritten.length} hand-written held-out cases (split by template)`);
   console.log(`templates: train ${dataset.manifest.templates.train.join(', ')}`);
-  console.log(`held-out: ${dataset.manifest.templates.heldout.join(', ')}`);
-  console.log(`wrote ${resolve(outDir, 'train.jsonl')}, ${resolve(outDir, 'heldout.jsonl')} and ${resolve(outDir, 'manifest.json')}`);
+  console.log(`held-out templates: ${dataset.manifest.templates.heldout.join(', ')}`);
+  console.log(`hand-written categories: ${dataset.manifest.handwritten.categories.join(', ')}`);
+  console.log(`wrote ${resolve(outDir, 'train.jsonl')}, ${resolve(outDir, 'heldout.jsonl')}, ${resolve(outDir, 'handwritten.jsonl')} and ${resolve(outDir, 'manifest.json')}`);
 }
 
 try {

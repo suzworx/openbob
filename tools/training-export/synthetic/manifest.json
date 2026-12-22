@@ -3,7 +3,7 @@
   "generatedBy": "tools/training-export/generate.ts",
   "seed": 20261222,
   "splitBy": "template",
-  "rationale": "Every case comes from a template family anchored to apps/ai/evals/data/tools.json; whole templates are assigned to train or held-out so held-out scenario templates never appear in training.",
+  "rationale": "Every case comes from template families anchored to apps/ai/evals/data/tools.json (train vs template-disjoint held-out) or from hand-written tools.json fixtures for the six offered tools that are neither anchors nor generated inputs (second held-out set).",
   "systemPromptSha256": "6fdd12f7bcc5b64e29c537124771a99e48826c9b300c612d25f521a76e829cea",
   "templates": {
     "train": [
@@ -25,11 +25,13 @@
   },
   "counts": {
     "train": 320,
-    "heldout": 112
+    "heldout": 112,
+    "handwritten": 63
   },
   "sha256": {
     "train": "843ecb1a913a2186dded9cc5652bae7b4c26380352ab9d9fd6ebbee731e14784",
-    "heldout": "55f5f9ef800f424c63ed97ddac7b5ebcef612b870fb1ee6629ed070b679758d5"
+    "heldout": "55f5f9ef800f424c63ed97ddac7b5ebcef612b870fb1ee6629ed070b679758d5",
+    "handwritten": "fa9170b0e6236591b56a44e83a2c9debff8f8bb98768d318fbd6270f5b49b3f2"
   },
   "sourceFixtures": {
     "file": "apps/ai/evals/data/tools.json",
@@ -4060,6 +4062,446 @@
         "line": 112,
         "template": "heldout_task_list",
         "expectedTool": "list_tasks"
+      }
+    ]
+  },
+  "handwritten": {
+    "count": 63,
+    "sha256": "fa9170b0e6236591b56a44e83a2c9debff8f8bb98768d318fbd6270f5b49b3f2",
+    "categories": [
+      "confusable",
+      "no_tool",
+      "single",
+      "stt_noise"
+    ],
+    "cases": [
+      {
+        "line": 1,
+        "template": "handwritten:single",
+        "expectedTool": "create_task",
+        "category": "single"
+      },
+      {
+        "line": 2,
+        "template": "handwritten:single",
+        "expectedTool": "create_reminder",
+        "category": "single"
+      },
+      {
+        "line": 3,
+        "template": "handwritten:single",
+        "expectedTool": "list_reminders",
+        "category": "single"
+      },
+      {
+        "line": 4,
+        "template": "handwritten:single",
+        "expectedTool": "list_reminders",
+        "category": "single"
+      },
+      {
+        "line": 5,
+        "template": "handwritten:single",
+        "expectedTool": "create_reminder",
+        "category": "single"
+      },
+      {
+        "line": 6,
+        "template": "handwritten:single",
+        "expectedTool": "create_reminder",
+        "category": "single"
+      },
+      {
+        "line": 7,
+        "template": "handwritten:single",
+        "expectedTool": "create_reminder",
+        "category": "single"
+      },
+      {
+        "line": 8,
+        "template": "handwritten:single",
+        "expectedTool": "create_reminder",
+        "category": "single"
+      },
+      {
+        "line": 9,
+        "template": "handwritten:single",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly"
+          }
+        },
+        "category": "single"
+      },
+      {
+        "line": 10,
+        "template": "handwritten:single",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "daily"
+          }
+        },
+        "category": "single"
+      },
+      {
+        "line": 11,
+        "template": "handwritten:single",
+        "expectedTool": "create_reminder",
+        "category": "single"
+      },
+      {
+        "line": 12,
+        "template": "handwritten:single",
+        "expectedTool": "create_reminder",
+        "category": "single"
+      },
+      {
+        "line": 13,
+        "template": "handwritten:single",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly"
+          }
+        },
+        "category": "single"
+      },
+      {
+        "line": 14,
+        "template": "handwritten:single",
+        "expectedTool": "create_reminder",
+        "argsMatch": {
+          "create_reminder": {
+            "repeat": "hourly"
+          }
+        },
+        "category": "single"
+      },
+      {
+        "line": 15,
+        "template": "handwritten:single",
+        "expectedTool": "remember",
+        "category": "single"
+      },
+      {
+        "line": 16,
+        "template": "handwritten:single",
+        "expectedTool": "remember",
+        "category": "single"
+      },
+      {
+        "line": 17,
+        "template": "handwritten:single",
+        "expectedTool": "remember",
+        "category": "single"
+      },
+      {
+        "line": 18,
+        "template": "handwritten:single",
+        "expectedTool": "create_task",
+        "category": "single"
+      },
+      {
+        "line": 19,
+        "template": "handwritten:single",
+        "expectedTool": "create_task",
+        "category": "single"
+      },
+      {
+        "line": 20,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 21,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 22,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 23,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 24,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 25,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 26,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 27,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 28,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 29,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 30,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 31,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 32,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 33,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 34,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 35,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 36,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 37,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 38,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 39,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 40,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 41,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 42,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 43,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 44,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 45,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 46,
+        "template": "handwritten:no_tool",
+        "expectedTool": null,
+        "category": "no_tool"
+      },
+      {
+        "line": 47,
+        "template": "handwritten:confusable",
+        "expectedTool": "create_reminder",
+        "category": "confusable"
+      },
+      {
+        "line": 48,
+        "template": "handwritten:confusable",
+        "expectedTool": "create_task",
+        "category": "confusable"
+      },
+      {
+        "line": 49,
+        "template": "handwritten:confusable",
+        "expectedTool": "create_task",
+        "category": "confusable"
+      },
+      {
+        "line": 50,
+        "template": "handwritten:confusable",
+        "expectedTool": "create_reminder",
+        "category": "confusable"
+      },
+      {
+        "line": 51,
+        "template": "handwritten:confusable",
+        "expectedTool": "create_task",
+        "category": "confusable"
+      },
+      {
+        "line": 52,
+        "template": "handwritten:confusable",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                900,
+                "PT15M"
+              ]
+            }
+          }
+        },
+        "category": "confusable"
+      },
+      {
+        "line": 53,
+        "template": "handwritten:confusable",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                1200,
+                "PT20M"
+              ]
+            }
+          }
+        },
+        "category": "confusable"
+      },
+      {
+        "line": 54,
+        "template": "handwritten:confusable",
+        "expectedTool": "list_tasks",
+        "category": "confusable"
+      },
+      {
+        "line": 55,
+        "template": "handwritten:confusable",
+        "expectedTool": "list_tasks",
+        "category": "confusable"
+      },
+      {
+        "line": 56,
+        "template": "handwritten:confusable",
+        "expectedTool": "list_tasks",
+        "category": "confusable"
+      },
+      {
+        "line": 57,
+        "template": "handwritten:confusable",
+        "expectedTool": "list_reminders",
+        "category": "confusable"
+      },
+      {
+        "line": 58,
+        "template": "handwritten:confusable",
+        "expectedTool": "create_reminder",
+        "category": "confusable"
+      },
+      {
+        "line": 59,
+        "template": "handwritten:stt_noise",
+        "expectedTool": "set_timer",
+        "argsMatch": {
+          "set_timer": {
+            "duration": {
+              "anyOf": [
+                300,
+                "PT5M"
+              ]
+            }
+          }
+        },
+        "category": "stt_noise"
+      },
+      {
+        "line": 60,
+        "template": "handwritten:stt_noise",
+        "expectedTool": "create_reminder",
+        "category": "stt_noise"
+      },
+      {
+        "line": 61,
+        "template": "handwritten:stt_noise",
+        "expectedTool": "create_task",
+        "category": "stt_noise"
+      },
+      {
+        "line": 62,
+        "template": "handwritten:stt_noise",
+        "expectedTool": null,
+        "category": "stt_noise"
+      },
+      {
+        "line": 63,
+        "template": "handwritten:stt_noise",
+        "expectedTool": "list_reminders",
+        "category": "stt_noise"
       }
     ]
   }

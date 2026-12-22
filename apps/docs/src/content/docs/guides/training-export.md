@@ -11,7 +11,7 @@ recorded.
 | --- | --- |
 | Consent routes | `GET`/`PUT /api/account/training-export/consent` records or revokes explicit consent (version `2026-12-22`) for the signed-in account |
 | Private export | `GET /api/account/training-export` streams the account's own private conversations as JSONL lines `{"messages":[{"role":"user","content":"..."},{"role":"assistant","content":"..."}]}` — the chat format TRL accepts |
-| Synthetic export | `npm run training:synthetic` writes deterministic `train.jsonl`, `heldout.jsonl` and `manifest.json` from synthetic eval-fixture templates, split by template |
+| Synthetic export | `npm run training:synthetic` writes deterministic `train.jsonl` (TRL chat), `heldout.jsonl` (template-disjoint held-out), `handwritten.jsonl` (second held-out from hand-written eval fixtures) and `manifest.json` |
 
 ## Turn it on
 
@@ -34,7 +34,7 @@ curl -X PUT "$BOB_APP_URL/api/account/training-export/consent" \
 curl "$BOB_APP_URL/api/account/training-export/consent" -H "authorization: Bearer $TOKEN"
 # {"consent":{"granted":true,"version":"2026-12-22","granted_at":"...","revoked_at":null,"updated_at":"..."}}
 
-curl -OJ "https://app.heybob.xyz/api/account/training-export" -H "authorization: Bearer $TOKEN"
+curl -OJ "$BOB_APP_URL/api/account/training-export" -H "authorization: Bearer $TOKEN"
 # bob-training-2026-12-22.jsonl
 ```
 
