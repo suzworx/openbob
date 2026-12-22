@@ -55,9 +55,10 @@ The repository's `docs/architecture.md` keeps an honest "today versus destinatio
 - **Built:** invite-only accounts on Supabase Auth; per-device tokens minted by pairing; Postgres
   persistence with forced row-level security; one conversation shared across the device and the web
   ("follow me"); cross-session memory; Spaces for sharing with a partner or a family; tasks, notes,
-  calendars, reminders and timers; the device voice path; web chat and push-to-talk voice.
-- **Not built:** the hands-free "Converse" web voice surface over LiveKit, and MCP-style tool
-  connections. Do not write code or docs that assume they exist.
+  calendars, reminders and timers; the device voice path; web chat and push-to-talk voice; opt-in
+  user-connected MCP tool servers over Streamable HTTP with per-tool owner approval.
+- **Not built:** the hands-free "Converse" web voice surface over LiveKit. Do not write code or docs
+  that assume it exists.
 
 ## License
 
