@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "status": "partial",
-  "generatedAt": "2026-12-22T22:25:28.607Z",
+  "generatedAt": "2026-12-22T22:41:12.095Z",
   "date": "2026-12-22",
   "model": {
     "provider": "ollama",
@@ -228,12 +228,185 @@
     },
     {
       "name": "planning",
-      "status": "pending",
-      "reason": "pending: run not finished",
-      "cases": null,
-      "repeats": 0,
-      "scores": [],
-      "failures": [],
+      "status": "ran",
+      "cases": 10,
+      "repeats": 1,
+      "scores": [
+        {
+          "name": "calledPlanningTools",
+          "scorerKind": "rule",
+          "cases": 10,
+          "fixtures": 10,
+          "observations": 20,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 0.85,
+          "ci95": [
+            0.65,
+            1
+          ],
+          "ciMethod": "bootstrap",
+          "failures": [
+            {
+              "case": 8,
+              "label": "planning-4",
+              "score": 0.5
+            },
+            {
+              "case": 10,
+              "label": "planning-5",
+              "score": 0
+            }
+          ]
+        },
+        {
+          "name": "givesConcretePlan",
+          "scorerKind": "rule",
+          "cases": 6,
+          "fixtures": 6,
+          "observations": 12,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 0.3333,
+          "ci95": [
+            0.0833,
+            0.6667
+          ],
+          "ciMethod": "bootstrap",
+          "failures": [
+            {
+              "case": 4,
+              "label": "planning-2",
+              "score": 0
+            },
+            {
+              "case": 8,
+              "label": "planning-4",
+              "score": 0
+            },
+            {
+              "case": 12,
+              "label": "planning-6",
+              "score": 0.5
+            },
+            {
+              "case": 16,
+              "label": "planning-8",
+              "score": 0.5
+            },
+            {
+              "case": 18,
+              "label": "planning-9",
+              "score": 0
+            }
+          ]
+        },
+        {
+          "name": "noMarkdown",
+          "scorerKind": "rule",
+          "cases": 10,
+          "fixtures": 10,
+          "observations": 10,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 0.6,
+          "ci95": [
+            0.3127,
+            0.8318
+          ],
+          "ciMethod": "wilson",
+          "failures": [
+            {
+              "case": 0,
+              "label": "planning-0",
+              "score": 0
+            },
+            {
+              "case": 12,
+              "label": "planning-6",
+              "score": 0
+            },
+            {
+              "case": 16,
+              "label": "planning-8",
+              "score": 0
+            },
+            {
+              "case": 18,
+              "label": "planning-9",
+              "score": 0
+            }
+          ]
+        }
+      ],
+      "failures": [
+        {
+          "case": 0,
+          "label": "planning-0",
+          "score": 0,
+          "scorer": "noMarkdown"
+        },
+        {
+          "case": 4,
+          "label": "planning-2",
+          "score": 0,
+          "scorer": "givesConcretePlan"
+        },
+        {
+          "case": 8,
+          "label": "planning-4",
+          "score": 0.5,
+          "scorer": "calledPlanningTools"
+        },
+        {
+          "case": 8,
+          "label": "planning-4",
+          "score": 0,
+          "scorer": "givesConcretePlan"
+        },
+        {
+          "case": 10,
+          "label": "planning-5",
+          "score": 0,
+          "scorer": "calledPlanningTools"
+        },
+        {
+          "case": 12,
+          "label": "planning-6",
+          "score": 0.5,
+          "scorer": "givesConcretePlan"
+        },
+        {
+          "case": 12,
+          "label": "planning-6",
+          "score": 0,
+          "scorer": "noMarkdown"
+        },
+        {
+          "case": 16,
+          "label": "planning-8",
+          "score": 0.5,
+          "scorer": "givesConcretePlan"
+        },
+        {
+          "case": 16,
+          "label": "planning-8",
+          "score": 0,
+          "scorer": "noMarkdown"
+        },
+        {
+          "case": 18,
+          "label": "planning-9",
+          "score": 0,
+          "scorer": "givesConcretePlan"
+        },
+        {
+          "case": 18,
+          "label": "planning-9",
+          "score": 0,
+          "scorer": "noMarkdown"
+        }
+      ],
       "errors": {
         "judge": 0,
         "scorer": 0,
