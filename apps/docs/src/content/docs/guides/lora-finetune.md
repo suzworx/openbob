@@ -69,7 +69,7 @@ Hardware: AMD Ryzen 7 8745HS w/ Radeon 780M Graphics, 16 logical processors, 27.
 | Tool-expected hand-written (35) | Base | 45.7% | [30.5%, 61.8%] | 16 / 35 |
 | Tool-expected hand-written (35) | + LoRA | 68.6% | [52.0%, 81.5%] | 24 / 35 |
 | No-tool hand-written (28) | Base | 0.0% | [0.0%, 12.1%] | 0 / 28 |
-| No-tool hand-written (28) | + LoRA | 28.6% | [15.3%, 47.1%] | 8 / 28 |
+| No-tool hand-written (28) | + LoRA | 28.6% | [15.2%, 47.1%] | 8 / 28 |
 | Template-disjoint secondary (4 templates) | Base | 60.7% | [51.5%, 69.3%] | 68 / 112 |
 | Template-disjoint secondary (4 templates) | + LoRA | 33.9% | [25.8%, 43.1%] | 38 / 112 |
 
