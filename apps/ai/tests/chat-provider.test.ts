@@ -80,7 +80,7 @@ describe('validateChatProvider', () => {
     if (result.ok) return;
     expect(result.provider).toBe('invalid');
     expect(result.error).toContain('BOB_CHAT_PROVIDER');
-    expect(result.error).toContain('gateway, google, vertex, nim, vllm or trtllm');
+    expect(result.error).toContain('gateway, google, vertex, nim, vllm, trtllm or ollama');
     expect(result.error).not.toContain('bogus-provider-value');
   });
 

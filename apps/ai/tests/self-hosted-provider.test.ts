@@ -128,7 +128,7 @@ describe('self-hosted provider validation', () => {
     });
     expect(badProvider).toMatchObject({ valid: false, provider: 'invalid' });
     if (!badProvider.valid) {
-      expect(badProvider.error).toContain('gateway, google, vertex, nim, vllm or trtllm');
+      expect(badProvider.error).toContain('gateway, google, vertex, nim, vllm, trtllm or ollama');
       expect(badProvider.error).not.toContain('ollama-ish');
       expect(badProvider.error).not.toContain('not-a-real-password');
       expect(badProvider.error).not.toContain(SECRET_KEY);

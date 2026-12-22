@@ -8,7 +8,8 @@
 import { MEMORY_CONTENT_STYLE } from './memory-style.ts';
 import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
-import { chatModel, gateway } from './agents.ts';
+import { chatModel } from './agents.ts';
+import { gatewayUnlessOllamaModel } from './chat-model.ts';
 import { isSecretLike } from './memory-safety.ts';
 import { agentTelemetry, traceSpan } from './telemetry.ts';
 
@@ -216,9 +217,12 @@ export function buildPrompt({ userText, assistantText, existing, now, priorTurns
 }
 
 /** Default extraction model: BOB_MEMORY_EXTRACT_MODEL overrides the chat model.
- *  The memory judge (memory-judge.ts) uses the same model. */
+ *  The override names an AI Gateway model and goes to the Gateway for every
+ *  chat provider except local Ollama (where it names a local model); an eval
+ *  spend cap still meters that Gateway call. The memory judge
+ *  (memory-judge.ts) and routine summaries use the same model. */
 export function resolveExtractModel(): LanguageModel {
-  return BOB_MEMORY_EXTRACT_MODEL !== '' ? gateway(BOB_MEMORY_EXTRACT_MODEL) : chatModel;
+  return BOB_MEMORY_EXTRACT_MODEL !== '' ? gatewayUnlessOllamaModel(BOB_MEMORY_EXTRACT_MODEL) : chatModel;
 }
 
 /** Maps top-level `null` fields to `undefined` so the existing `memoryOpSchema`

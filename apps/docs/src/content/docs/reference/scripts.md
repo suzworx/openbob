@@ -31,6 +31,7 @@ Run these from the repository root. Workspace-level scripts are on each [compone
 | `npm run test:e2e`, `test:e2e:smoke`, `test:e2e:live` | Playwright suites of the web app (live = real models, paid) |
 | `npm run test:live` | Live AI checks (needs `AI_GATEWAY_API_KEY`) |
 | `npm run eval`, `eval:memory`, `eval:tools`, `eval:advice`, `eval:helpfulness` | Agent eval suites against real models |
+| `npm run eval:scorecard` | Run every eval-runner suite on one model and write a dated scorecard; `--compare` diffs two scorecards, `--dry-run` prints the plan |
 | `npm run test:firmware` | Firmware host unit tests |
 
 ## Check

@@ -34,11 +34,13 @@ interface PlanningRow {
 }
 
 const fixtures = loadFixtures('planning', planningCaseSchema);
-const data = fixtures.flatMap((fixture) =>
+// One fixtureId per fixture across both reply styles: the scorecard averages
+// the text and voice runs of a fixture before computing its interval.
+const data = fixtures.flatMap((fixture, fixtureIndex) =>
   REPLY_STYLES.map((replyStyle) => ({
     input: { fixture, replyStyle } as PlanningRow,
     expected: undefined,
-    metadata: { replyStyle },
+    metadata: { replyStyle, fixtureId: `planning-${fixtureIndex}` },
   })),
 );
 

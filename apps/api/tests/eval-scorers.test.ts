@@ -308,6 +308,7 @@ describe('judge', () => {
     expect(result).toEqual({
       name: 'answer is helpful',
       score: 0.8,
+      kind: 'judge',
       metadata: { rationale: 'correct and concise' },
     });
   });

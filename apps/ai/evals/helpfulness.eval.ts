@@ -15,8 +15,12 @@ const styles: ReplyStyle[] = ['text', 'group', 'voice'];
 const STYLE_MODE = { text: 'chat', group: 'group', voice: 'device' } as const satisfies Record<ReplyStyle, TurnMode>;
 
 // Four repetitions per style; each flag/layout cell runs in its own process.
+// The fixtureId names the underlying fixture (position in the fixture list),
+// so the scorecard averages the 4 repetitions per fixture instead of counting
+// them as independent cases.
 for (const replyStyle of styles) {
-  const data = Array.from({ length: 4 }, () => fixtures).flat().map((row) => ({ input: row }));
+  const data = Array.from({ length: 4 }, () => fixtures).flat()
+    .map((row, index) => ({ input: row, metadata: { fixtureId: `helpfulness-${index % fixtures.length}` } }));
   await runEvalSuite({
     experimentName: `helpfulness-${replyStyle}`,
     data,

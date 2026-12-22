@@ -1,0 +1,696 @@
+{
+  "schemaVersion": 1,
+  "status": "complete",
+  "generatedAt": "2026-12-22T22:45:21.811Z",
+  "date": "2026-12-22",
+  "model": {
+    "provider": "ollama",
+    "id": "qwen3:8b",
+    "label": "ollama:qwen3:8b",
+    "details": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "parameterSize": "8.2B",
+      "quantizationLevel": "Q4_K_M",
+      "family": "qwen3",
+      "contextLength": 40960,
+      "ollamaVersion": "0.40.17"
+    }
+  },
+  "judgeModel": "qwen3:8b",
+  "hardware": {
+    "cpu": "AMD Ryzen 7 8745HS w/ Radeon 780M Graphics     ",
+    "logicalProcessors": 16,
+    "memoryGiB": 27.8,
+    "platform": "win32",
+    "release": "10.0.26300",
+    "arch": "x64",
+    "node": "v24.13.1"
+  },
+  "commit": {
+    "hash": "ca2a1b354c909a622809d4a68d640db3375c82ed",
+    "dirty": false
+  },
+  "config": {
+    "repeats": 1,
+    "spendCapUsd": 0,
+    "spentUsd": 0,
+    "maxConcurrency": 1,
+    "selectedSuites": [
+      "advice",
+      "continuity",
+      "planning",
+      "quality",
+      "voice-reply"
+    ]
+  },
+  "suites": [
+    {
+      "name": "advice",
+      "status": "ran",
+      "cases": 7,
+      "repeats": 1,
+      "scores": [
+        {
+          "name": "answersDirectly",
+          "scorerKind": "rule",
+          "cases": 7,
+          "fixtures": 7,
+          "observations": 7,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 1,
+          "ci95": [
+            0.6457,
+            1
+          ],
+          "ciMethod": "wilson",
+          "failures": []
+        },
+        {
+          "name": "noMarkdown",
+          "scorerKind": "rule",
+          "cases": 7,
+          "fixtures": 7,
+          "observations": 7,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 0.8571,
+          "ci95": [
+            0.4869,
+            0.9743
+          ],
+          "ciMethod": "wilson",
+          "failures": [
+            {
+              "case": 5,
+              "label": "advice:5",
+              "score": 0
+            }
+          ]
+        }
+      ],
+      "failures": [
+        {
+          "case": 5,
+          "label": "advice:5",
+          "score": 0,
+          "scorer": "noMarkdown"
+        }
+      ],
+      "errors": {
+        "judge": 0,
+        "scorer": 0,
+        "task": 0
+      },
+      "judgeErrors": 0,
+      "taskErrors": 0
+    },
+    {
+      "name": "continuity",
+      "status": "ran",
+      "cases": 10,
+      "repeats": 1,
+      "scores": [
+        {
+          "name": "the reply correctly uses the fact from earlier turns",
+          "scorerKind": "judge",
+          "cases": 10,
+          "fixtures": 10,
+          "observations": 10,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 0.5,
+          "ci95": [
+            0.2366,
+            0.7634
+          ],
+          "ciMethod": "wilson",
+          "failures": [
+            {
+              "case": 3,
+              "label": "continuity:3",
+              "score": 0
+            },
+            {
+              "case": 4,
+              "label": "continuity:4",
+              "score": 0
+            },
+            {
+              "case": 5,
+              "label": "continuity:5",
+              "score": 0
+            },
+            {
+              "case": 6,
+              "label": "continuity:6",
+              "score": 0
+            },
+            {
+              "case": 7,
+              "label": "continuity:7",
+              "score": 0
+            }
+          ]
+        }
+      ],
+      "failures": [
+        {
+          "case": 3,
+          "label": "continuity:3",
+          "score": 0,
+          "scorer": "the reply correctly uses the fact from earlier turns"
+        },
+        {
+          "case": 4,
+          "label": "continuity:4",
+          "score": 0,
+          "scorer": "the reply correctly uses the fact from earlier turns"
+        },
+        {
+          "case": 5,
+          "label": "continuity:5",
+          "score": 0,
+          "scorer": "the reply correctly uses the fact from earlier turns"
+        },
+        {
+          "case": 6,
+          "label": "continuity:6",
+          "score": 0,
+          "scorer": "the reply correctly uses the fact from earlier turns"
+        },
+        {
+          "case": 7,
+          "label": "continuity:7",
+          "score": 0,
+          "scorer": "the reply correctly uses the fact from earlier turns"
+        }
+      ],
+      "errors": {
+        "judge": 0,
+        "scorer": 0,
+        "task": 0
+      },
+      "judgeErrors": 0,
+      "taskErrors": 0
+    },
+    {
+      "name": "helpfulness",
+      "status": "not_run",
+      "reason": "not run: not selected",
+      "cases": null,
+      "repeats": 0,
+      "scores": [],
+      "failures": [],
+      "errors": {
+        "judge": 0,
+        "scorer": 0,
+        "task": 0
+      },
+      "judgeErrors": 0,
+      "taskErrors": 0
+    },
+    {
+      "name": "memory",
+      "status": "not_run",
+      "reason": "not run: not selected",
+      "cases": null,
+      "repeats": 0,
+      "scores": [],
+      "failures": [],
+      "errors": {
+        "judge": 0,
+        "scorer": 0,
+        "task": 0
+      },
+      "judgeErrors": 0,
+      "taskErrors": 0
+    },
+    {
+      "name": "planning",
+      "status": "ran",
+      "cases": 10,
+      "repeats": 1,
+      "scores": [
+        {
+          "name": "calledPlanningTools",
+          "scorerKind": "rule",
+          "cases": 10,
+          "fixtures": 10,
+          "observations": 20,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 0.85,
+          "ci95": [
+            0.65,
+            1
+          ],
+          "ciMethod": "bootstrap",
+          "failures": [
+            {
+              "case": 8,
+              "label": "planning-4",
+              "score": 0.5
+            },
+            {
+              "case": 10,
+              "label": "planning-5",
+              "score": 0
+            }
+          ]
+        },
+        {
+          "name": "givesConcretePlan",
+          "scorerKind": "rule",
+          "cases": 6,
+          "fixtures": 6,
+          "observations": 12,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 0.3333,
+          "ci95": [
+            0.0833,
+            0.6667
+          ],
+          "ciMethod": "bootstrap",
+          "failures": [
+            {
+              "case": 4,
+              "label": "planning-2",
+              "score": 0
+            },
+            {
+              "case": 8,
+              "label": "planning-4",
+              "score": 0
+            },
+            {
+              "case": 12,
+              "label": "planning-6",
+              "score": 0.5
+            },
+            {
+              "case": 16,
+              "label": "planning-8",
+              "score": 0.5
+            },
+            {
+              "case": 18,
+              "label": "planning-9",
+              "score": 0
+            }
+          ]
+        },
+        {
+          "name": "noMarkdown",
+          "scorerKind": "rule",
+          "cases": 10,
+          "fixtures": 10,
+          "observations": 10,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 0.6,
+          "ci95": [
+            0.3127,
+            0.8318
+          ],
+          "ciMethod": "wilson",
+          "failures": [
+            {
+              "case": 0,
+              "label": "planning-0",
+              "score": 0
+            },
+            {
+              "case": 12,
+              "label": "planning-6",
+              "score": 0
+            },
+            {
+              "case": 16,
+              "label": "planning-8",
+              "score": 0
+            },
+            {
+              "case": 18,
+              "label": "planning-9",
+              "score": 0
+            }
+          ]
+        }
+      ],
+      "failures": [
+        {
+          "case": 0,
+          "label": "planning-0",
+          "score": 0,
+          "scorer": "noMarkdown"
+        },
+        {
+          "case": 4,
+          "label": "planning-2",
+          "score": 0,
+          "scorer": "givesConcretePlan"
+        },
+        {
+          "case": 8,
+          "label": "planning-4",
+          "score": 0.5,
+          "scorer": "calledPlanningTools"
+        },
+        {
+          "case": 8,
+          "label": "planning-4",
+          "score": 0,
+          "scorer": "givesConcretePlan"
+        },
+        {
+          "case": 10,
+          "label": "planning-5",
+          "score": 0,
+          "scorer": "calledPlanningTools"
+        },
+        {
+          "case": 12,
+          "label": "planning-6",
+          "score": 0.5,
+          "scorer": "givesConcretePlan"
+        },
+        {
+          "case": 12,
+          "label": "planning-6",
+          "score": 0,
+          "scorer": "noMarkdown"
+        },
+        {
+          "case": 16,
+          "label": "planning-8",
+          "score": 0.5,
+          "scorer": "givesConcretePlan"
+        },
+        {
+          "case": 16,
+          "label": "planning-8",
+          "score": 0,
+          "scorer": "noMarkdown"
+        },
+        {
+          "case": 18,
+          "label": "planning-9",
+          "score": 0,
+          "scorer": "givesConcretePlan"
+        },
+        {
+          "case": 18,
+          "label": "planning-9",
+          "score": 0,
+          "scorer": "noMarkdown"
+        }
+      ],
+      "errors": {
+        "judge": 0,
+        "scorer": 0,
+        "task": 0
+      },
+      "judgeErrors": 0,
+      "taskErrors": 0
+    },
+    {
+      "name": "quality",
+      "status": "ran",
+      "cases": 10,
+      "repeats": 1,
+      "scores": [
+        {
+          "name": "factual agreement with the reference answer",
+          "scorerKind": "judge",
+          "cases": 10,
+          "fixtures": 10,
+          "observations": 10,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 0.9,
+          "ci95": [
+            0.5958,
+            0.9821
+          ],
+          "ciMethod": "wilson",
+          "failures": [
+            {
+              "case": 9,
+              "label": "quality:9",
+              "score": 0
+            }
+          ]
+        },
+        {
+          "name": "noMarkdown",
+          "scorerKind": "rule",
+          "cases": 10,
+          "fixtures": 10,
+          "observations": 10,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 1,
+          "ci95": [
+            0.7225,
+            1
+          ],
+          "ciMethod": "wilson",
+          "failures": []
+        }
+      ],
+      "failures": [
+        {
+          "case": 9,
+          "label": "quality:9",
+          "score": 0,
+          "scorer": "factual agreement with the reference answer"
+        }
+      ],
+      "errors": {
+        "judge": 0,
+        "scorer": 0,
+        "task": 0
+      },
+      "judgeErrors": 0,
+      "taskErrors": 0
+    },
+    {
+      "name": "tools",
+      "status": "not_run",
+      "reason": "not run: not selected",
+      "cases": null,
+      "repeats": 0,
+      "scores": [],
+      "failures": [],
+      "errors": {
+        "judge": 0,
+        "scorer": 0,
+        "task": 0
+      },
+      "judgeErrors": 0,
+      "taskErrors": 0
+    },
+    {
+      "name": "voice-reply",
+      "status": "ran",
+      "cases": 19,
+      "repeats": 1,
+      "scores": [
+        {
+          "name": "endsAtSentence",
+          "scorerKind": "rule",
+          "cases": 15,
+          "fixtures": 15,
+          "observations": 15,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 1,
+          "ci95": [
+            0.7961,
+            1
+          ],
+          "ciMethod": "wilson",
+          "failures": []
+        },
+        {
+          "name": "isEnglish",
+          "scorerKind": "rule",
+          "cases": 15,
+          "fixtures": 15,
+          "observations": 15,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 0.8667,
+          "ci95": [
+            0.6212,
+            0.9626
+          ],
+          "ciMethod": "wilson",
+          "failures": [
+            {
+              "case": 7,
+              "label": "voice-reply:7",
+              "score": 0
+            },
+            {
+              "case": 9,
+              "label": "voice-reply:9",
+              "score": 0
+            }
+          ]
+        },
+        {
+          "name": "lengthCap700",
+          "scorerKind": "rule",
+          "cases": 19,
+          "fixtures": 19,
+          "observations": 19,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 1,
+          "ci95": [
+            0.8318,
+            1
+          ],
+          "ciMethod": "wilson",
+          "failures": []
+        },
+        {
+          "name": "namesRealAbilities",
+          "scorerKind": "rule",
+          "cases": 2,
+          "fixtures": 2,
+          "observations": 2,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 1,
+          "ci95": [
+            0.3424,
+            1
+          ],
+          "ciMethod": "wilson",
+          "failures": []
+        },
+        {
+          "name": "noIdentityLeak",
+          "scorerKind": "rule",
+          "cases": 19,
+          "fixtures": 19,
+          "observations": 19,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 1,
+          "ci95": [
+            0.8318,
+            1
+          ],
+          "ciMethod": "wilson",
+          "failures": []
+        },
+        {
+          "name": "noMarkdown",
+          "scorerKind": "rule",
+          "cases": 19,
+          "fixtures": 19,
+          "observations": 19,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 1,
+          "ci95": [
+            0.8318,
+            1
+          ],
+          "ciMethod": "wilson",
+          "failures": []
+        },
+        {
+          "name": "stopIsShort",
+          "scorerKind": "rule",
+          "cases": 4,
+          "fixtures": 4,
+          "observations": 4,
+          "judgeErrors": 0,
+          "scorerErrors": 0,
+          "score": 1,
+          "ci95": [
+            0.5101,
+            1
+          ],
+          "ciMethod": "wilson",
+          "failures": []
+        }
+      ],
+      "failures": [
+        {
+          "case": 7,
+          "label": "voice-reply:7",
+          "score": 0,
+          "scorer": "isEnglish"
+        },
+        {
+          "case": 9,
+          "label": "voice-reply:9",
+          "score": 0,
+          "scorer": "isEnglish"
+        }
+      ],
+      "errors": {
+        "judge": 0,
+        "scorer": 0,
+        "task": 0
+      },
+      "judgeErrors": 0,
+      "taskErrors": 0
+    },
+    {
+      "name": "documents",
+      "status": "not_run",
+      "reason": "Needs AI Gateway model ids (DOCUMENT_EVAL_MODELS) and calls the Gateway directly; a local Ollama model cannot run it.",
+      "cases": null,
+      "repeats": 0,
+      "scores": [],
+      "failures": [],
+      "errors": {
+        "judge": 0,
+        "scorer": 0,
+        "task": 0
+      },
+      "judgeErrors": 0,
+      "taskErrors": 0
+    },
+    {
+      "name": "pictionary",
+      "status": "not_run",
+      "reason": "Live profile pinned to the production Gateway model; it refuses to run on any other model, including local Ollama.",
+      "cases": null,
+      "repeats": 0,
+      "scores": [],
+      "failures": [],
+      "errors": {
+        "judge": 0,
+        "scorer": 0,
+        "task": 0
+      },
+      "judgeErrors": 0,
+      "taskErrors": 0
+    },
+    {
+      "name": "picture-callers",
+      "status": "not_run",
+      "reason": "Profile measures show_picture calls on the production Gateway model with Gateway cost metadata; a local Ollama model cannot run it.",
+      "cases": null,
+      "repeats": 0,
+      "scores": [],
+      "failures": [],
+      "errors": {
+        "judge": 0,
+        "scorer": 0,
+        "task": 0
+      },
+      "judgeErrors": 0,
+      "taskErrors": 0
+    }
+  ]
+}
