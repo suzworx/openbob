@@ -53,12 +53,12 @@ export default defineConfig({
             { label: 'Choose models and voices', slug: 'guides/models-and-voices' },
             { label: 'Connect Google Workspace', slug: 'guides/google-workspace' },
             { label: 'Monitor and debug', slug: 'guides/observability' },
+            { label: 'Export training data with consent', slug: 'guides/training-export' },
             { label: 'Measure token latency', slug: 'guides/token-latency-metrics' },
             { label: 'Run the evals', slug: 'guides/evals' },
             { label: 'Upload evals to Braintrust', slug: 'guides/braintrust-eval-upload' },
             { label: 'Benchmark memory search', slug: 'guides/memory-search-bench' },
             { label: 'Coding agents', slug: 'guides/coding-agents' },
-            { label: 'Export training data with consent', slug: 'guides/training-export' },
             {
               label: 'Troubleshooting',
               items: [
