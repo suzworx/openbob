@@ -288,6 +288,8 @@ export interface WebPrepInput {
   boundApp?: boolean;
   /** The request names an app: memory waits for its admission, since only a named app can be generic. */
   explicitApp?: boolean;
+  /** Scope already read for an existing conversation (the pre-store safety check); reused instead of a second read. */
+  preReadScope?: Promise<Awaited<ReturnType<typeof getConversationScope>>>;
 }
 
 /** One web turn's prep, every read started at once (FR-007). */
@@ -310,7 +312,7 @@ const HISTORY_LIMIT = MAX_HISTORY_MESSAGES + HISTORY_TRIM_CHUNK - 1;
  *  app tools, each timed into `timings` (own ms). The Google and app tools never run before the store settles. */
 export function startWebPrep(input: WebPrepInput, queryText: string): WebPrep {
   const { deps, db, userId, conversationId, timings, pending } = input;
-  const scope = started(() => timed(timings, 'scope_ms', getConversationScope(db, userId, conversationId).catch(() => null)));
+  const scope = started(() => timed(timings, 'scope_ms', input.preReadScope ?? getConversationScope(db, userId, conversationId).catch(() => null)));
   // A pair or group conversation reads and feeds no personal memory; an unreadable scope is legacy private.
   // Only a named app can make the turn generic, so a plain message starts retrieval on the scope alone, not the preflight.
   const memoryOn = started(() => Promise.all([input.explicitApp ? input.app : null, scope]).then(([app, read]) =>

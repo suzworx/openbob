@@ -32,7 +32,7 @@ import type { Surface, TurnCtx, TurnMessage, TurnRun, WebChatOutput, WebChatTurn
 import { createOpeningConversation, storeUserMessage } from '../turn/chat-store.ts';
 import { createReplyPersister } from '../turn/chat-persist.ts';
 import { sendDocumentBusy, streamBlockedInput, streamReply } from '../turn/chat-stream-reply.ts';
-import { SAFETY_OFF, refusalTextFor, type SafetySetting } from '../safety/rails.ts';
+import { SAFETY_OFF, SAFETY_UNAVAILABLE, refusalTextFor, type SafetySetting } from '../safety/rails.ts';
 import { getConversationScope } from '../conversations/scope.ts';
 import { ensurePrivateSpace } from '../spaces/store.ts';
 
@@ -107,17 +107,33 @@ function turnWorkflowId(surface: Surface, request: WebChatTurnInput['request'], 
 }
 
 type InputSafety = { setting: SafetySetting; blockedText: string | null };
+/** The existing conversation's scope, read before the input check; a failed or hidden scope fails the rails closed. */
+type ExistingScopeRead = { failed: boolean; scope: Awaited<ReturnType<typeof getConversationScope>> };
+
+async function readExistingScope(db: Db, userId: string, conversationId: string): Promise<ExistingScopeRead> {
+  try {
+    return { failed: false, scope: await getConversationScope(db, userId, conversationId) };
+  } catch {
+    return { failed: true, scope: null };
+  }
+}
 
 async function inputSafety(
   deps: WebTurnDeps, db: Db, userId: string, existing: StoredConversation | null,
-  conversationId: string | undefined, message: TurnMessage, surface: Surface, cancellation: WebChatTurnInput['cancellation'],
+  scopeRead: Promise<ExistingScopeRead> | null, message: TurnMessage, surface: Surface, cancellation: WebChatTurnInput['cancellation'],
 ): Promise<InputSafety> {
   const safety = deps.safety;
   if (!safety) return { setting: SAFETY_OFF, blockedText: null };
-  const spaceId = existing
-    ? (await getConversationScope(db, userId, conversationId ?? ''))?.spaceId ?? null
-    : (await ensurePrivateSpace(db, userId).catch(() => null))?.id ?? null;
-  const setting = spaceId ? await safety.settingsForSpace(userId, spaceId) : SAFETY_OFF;
+  let setting: SafetySetting;
+  if (scopeRead) {
+    const read = await scopeRead;
+    if (read.failed || read.scope === null) setting = SAFETY_UNAVAILABLE;
+    else setting = read.scope.spaceId ? await safety.settingsForSpace(userId, read.scope.spaceId) : SAFETY_OFF;
+  } else {
+    let spaceId: string | null = null;
+    try { spaceId = existing ? null : (await ensurePrivateSpace(db, userId)).id; } catch { spaceId = null; }
+    setting = spaceId ? await safety.settingsForSpace(userId, spaceId) : SAFETY_UNAVAILABLE;
+  }
   if (setting.mode === 'off') return { setting, blockedText: null };
   const verdict = await safety.checkInput(setting, textOf(message), surface, cancellation.agentSignal);
   return { setting, blockedText: verdict.blocked ? refusalTextFor(verdict.check) : null };
@@ -125,10 +141,11 @@ async function inputSafety(
 
 /** Resolves the setting and checks the input before anything is stored; null means the refusal was streamed. */
 async function prepareInputSafety(
-  deps: WebTurnDeps, db: Db, userId: string, existing: StoredConversation | null, conversationId: string | undefined,
+  deps: WebTurnDeps, db: Db, userId: string, existing: StoredConversation | null,
   request: WebChatTurnInput['request'], surface: Surface, cancellation: WebChatTurnInput['cancellation'], out: WebChatOutput,
+  scopeRead: Promise<ExistingScopeRead> | null,
 ): Promise<SafetySetting | null> {
-  const safety = await inputSafety(deps, db, userId, existing, conversationId, request.message, surface, cancellation);
+  const safety = await inputSafety(deps, db, userId, existing, scopeRead, request.message, surface, cancellation);
   if (safety.blockedText === null) return safety.setting;
   await streamBlockedInput(out, {
     text: safety.blockedText,
@@ -155,8 +172,12 @@ async function runTurn(deps: WebTurnDeps, input: WebChatTurnInput, out: WebChatO
   // Resolve the space's safety setting and check the reader's text before
   // anything is stored: a blocked turn creates no conversation and writes no
   // message, so the next turn's history and memory extraction never see it.
-  const safetySetting = await prepareInputSafety(deps, db, userId, existing, conversationId, request, surface, cancellation, out);
+  const existingScope = existing ? started(() => readExistingScope(db, userId, existing.id)) : null;
+  const safetySetting = await prepareInputSafety(deps, db, userId, existing, request, surface, cancellation, out, existingScope);
   if (safetySetting === null) return;
+  // The scope read the safety check started is reused by the prep, so a shared
+  // conversation's scope is read once and one failed read cannot hide it.
+  const preReadScope = existingScope ? existingScope.then((read) => read.scope) : undefined;
   // The prep window opens here: its waits and other_ms sum to prep_ms.
   const clock = { startedAt: Date.now(), timings, waits: {} as PrepTimings };
   const app = started(() => timed(timings, 'app_preflight_ms', () => preflightApp(deps, db, conversationId, input)));
@@ -169,7 +190,7 @@ async function runTurn(deps: WebTurnDeps, input: WebChatTurnInput, out: WebChatO
   const explicitApp = request.appBinding !== undefined;
   const prepFor = (conversation: StoredConversation): WebPrep => startWebPrep({
     deps, db, userId, conversationId: conversation.id, regenerate, signal: cancellation.agentSignal, timeZone: input.timeZone(), timings, app, stored, pending,
-    boundApp: binding?.generic === true, explicitApp,
+    boundApp: binding?.generic === true, explicitApp, ...(preReadScope ? { preReadScope } : {}),
   }, textOf(message));
   const early = existing && pending ? prepFor(existing) : null;
   try {
