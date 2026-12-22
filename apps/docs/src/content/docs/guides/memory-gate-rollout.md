@@ -81,7 +81,7 @@ command exits non-zero on `NO-GO`.
 
 Because the bound uses the upper confidence limit, a small sample cannot pass on
 "zero misses": with 0 misses, 189 would-skip turns are needed for the Wilson 95%
-upper bound to reach 2% (188 still gives 2.004%). A 60-record sample with 30
+upper bound to reach 2% (188 still gives 2.002%). A 60-record sample with 30
 would-skip turns and no misses only bounds the rate below about 11%.
 
 The deterministic end-to-end proof drives **400 balanced labelled synthetic

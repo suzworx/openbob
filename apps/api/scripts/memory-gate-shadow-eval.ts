@@ -1,6 +1,6 @@
 /**
- * Synthetic end-to-end proof of the memory gate's shadow rollout: drives 60
- * labelled synthetic turns (30 memory-worthy, 30 noise; balanced) through the
+ * Synthetic end-to-end proof of the memory gate's shadow rollout: drives 400
+ * labelled synthetic turns (200 memory-worthy, 200 noise; balanced) through the
  * REAL createMemoryExtractionWorker in shadow mode (memoryGate.enforce=false),
  * then reads the worker's v2.memory_gate_shadow journal lines with the same
  * report reader as `memory-gate-report` and prints the table and go/no-go.
@@ -91,7 +91,7 @@ function buildTurns(): LabelledTurn[] {
 }
 
 function gateScoreFor(label: TurnLabel, index: number): number {
-  // Memory turns score 0.22..0.78; noise turns score 0.04..0.16, rounded to 2 decimals in the journal.
+  // Memory turns score 0.22..0.78; noise turns score 0.04..0.16; shadow records keep four decimals.
   return label === 'memory' ? 0.22 + (index % 15) * 0.04 : 0.04 + (index % 9) * 0.015;
 }
 
