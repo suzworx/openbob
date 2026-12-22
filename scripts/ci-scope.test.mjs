@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { decide, diffRange, scope } from './ci-scope.mjs';
 
-const EVERYTHING = { web: true, server: true, firmware: true, docker: true };
+const EVERYTHING = { web: true, server: true, firmware: true, docker: true, terraform: true };
 const only = (...jobs) => ({
   web: jobs.includes('web'),
   server: jobs.includes('server'),
   firmware: jobs.includes('firmware'),
   docker: jobs.includes('docker'),
+  terraform: jobs.includes('terraform'),
 });
 
 describe('ci scope', () => {
@@ -25,6 +26,9 @@ describe('ci scope', () => {
     expect(scope(['apps/cardputer/test/host/test_parsers.cpp'])).toEqual(only('firmware'));
     expect(scope(['Dockerfile', '.dockerignore'])).toEqual(only('docker'));
     expect(scope(['scripts/fetch-verified.mjs', 'scripts/start-server.sh'])).toEqual(only('docker'));
+    expect(scope(['infra/terraform/gcp/main.tf'])).toEqual(only('terraform'));
+    expect(scope(['infra/terraform/gcp/tests/plan.tftest.hcl'])).toEqual(only('terraform'));
+    expect(scope(['infra/terraform/gcp/README.md'])).toEqual(only('terraform'));
   });
 
   it('unions the jobs of every changed file', () => {
@@ -118,6 +122,11 @@ describe('ci decision', () => {
   it('does not extend the software-script exceptions to similarly named scripts', () => {
     expect(scope(['scripts/demo-routines-build.ts'])).toEqual(EVERYTHING);
     expect(scope(['scripts/ci-scope-extra.mjs'])).toEqual(EVERYTHING);
+  });
+
+  it('runs everything for terraform paths outside the GCP module', () => {
+    expect(scope(['infra/terraform/aws/main.tf'])).toEqual(EVERYTHING);
+    expect(scope(['infra/other/main.tf'])).toEqual(EVERYTHING);
   });
 
   it('runs everything for unsupported events even with supplied files', () => {

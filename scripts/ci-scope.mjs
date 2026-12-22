@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 /*
  * ci-scope.mjs — which CI jobs a change needs.
  *
- * Writes web|server|firmware|docker=true|false to $GITHUB_OUTPUT. ci.yml skips
+ * Writes web|server|firmware|docker|terraform=true|false to $GITHUB_OUTPUT. ci.yml skips
  * a job whose flag is false, and the `validate` aggregate accepts a skipped
  * half only when its flag says the skip was deliberate.
  *
@@ -22,7 +22,7 @@ import { resolve } from 'node:path';
 const ROOT = resolve(import.meta.dirname, '..');
 const ZERO_SHA = /^0+$/;
 
-export const JOBS = ['web', 'server', 'firmware', 'docker'];
+export const JOBS = ['web', 'server', 'firmware', 'docker', 'terraform'];
 
 // Files every job depends on: a change here runs everything.
 const EVERYTHING = [
@@ -61,6 +61,8 @@ const RULES = [
   // The image and the scripts only the image runs: the tools stage's verified
   // download and the container's entry script. No suite reads them.
   [/^(Dockerfile|\.dockerignore|scripts\/(fetch-verified\.mjs|start-server\.sh))$/, ['docker']],
+  // The GCP Terraform module, examples, tests and linter config.
+  [/^infra\/terraform\/gcp\//, ['terraform']],
 ];
 
 // The web job runs the scripts suite, whose repo-wide rules (no-agent-doubles
