@@ -64,6 +64,10 @@ function isSelfHosted(provider: ChatProviderId): provider is SelfHostedPresetId 
   return (SELF_HOSTED_IDS as readonly string[]).includes(provider);
 }
 
+function isSelfHostedName(name: string): name is SelfHostedPresetId {
+  return (SELF_HOSTED_IDS as readonly string[]).includes(name);
+}
+
 /** Health/readiness URL for a self-hosted server, from the server origin (not under /v1). */
 export function selfHostedHealthUrl(baseURL: string, preset: SelfHostedPresetId): string {
   return new URL(SELF_HOSTED_PRESETS[preset].healthPath, new URL(baseURL).origin).href;
@@ -268,7 +272,7 @@ export function validateChatProvider(env: Env = process.env): ChatProviderValida
   if (provider === 'gateway') return validateGateway(env);
   if (provider === 'google') return validateGoogle(env);
   if (provider === 'vertex') return validateVertex(env);
-  if (provider === 'nim' || provider === 'vllm' || provider === 'trtllm') return validateSelfHosted(env, provider);
+  if (isSelfHostedName(provider)) return validateSelfHosted(env, provider);
   if (provider === 'ollama') return validateOllama(env);
   return { ok: false, provider: 'invalid', error: 'BOB_CHAT_PROVIDER must be one of gateway, google, vertex, nim, vllm, trtllm or ollama' };
 }
@@ -286,6 +290,29 @@ function vertexAuthOptions(client: VertexAuthClient): NonNullable<VertexSettings
   return { authClient: client } as unknown as NonNullable<VertexSettings['googleAuthOptions']>;
 }
 
+function createLocalModel(setup: ChatProviderSetup, fetchOverride: { fetch?: typeof globalThis.fetch }): LanguageModel | undefined {
+  if (setup.provider === 'ollama') {
+    return createOllamaModel({
+      modelId: setup.modelId,
+      baseUrl: setup.baseURL ?? 'http://127.0.0.1:11434',
+      ...(setup.ollamaNumCtx === undefined ? {} : { numCtx: setup.ollamaNumCtx }),
+      ...(setup.ollamaMaxOutputTokens === undefined ? {} : { maxOutputTokens: setup.ollamaMaxOutputTokens }),
+      ...fetchOverride,
+    });
+  }
+  if (!isSelfHosted(setup.provider)) return undefined;
+  const preset = SELF_HOSTED_PRESETS[setup.provider];
+  const provider = createOpenAICompatible({
+    name: setup.provider,
+    baseURL: setup.baseURL ?? '',
+    ...(setup.apiKey === undefined ? {} : { apiKey: setup.apiKey }),
+    includeUsage: preset.includeUsage,
+    supportsStructuredOutputs: preset.supportsStructuredOutputs,
+    ...fetchOverride,
+  });
+  return provider(setup.modelId);
+}
+
 /** Creates the chat model for a validated setup; deps are for tests (local fake fetch, fake ADC token source). */
 export function createChatModel(setup: ChatProviderSetup, deps: ChatModelDeps = {}): LanguageModel {
   const fetchOverride = deps.fetch === undefined ? {} : { fetch: deps.fetch };
@@ -298,27 +325,8 @@ export function createChatModel(setup: ChatProviderSetup, deps: ChatModelDeps = 
     });
     return provider(setup.modelId);
   }
-  if (setup.provider === 'ollama') {
-    return createOllamaModel({
-      modelId: setup.modelId,
-      baseUrl: setup.baseURL ?? 'http://127.0.0.1:11434',
-      ...(setup.ollamaNumCtx === undefined ? {} : { numCtx: setup.ollamaNumCtx }),
-      ...(setup.ollamaMaxOutputTokens === undefined ? {} : { maxOutputTokens: setup.ollamaMaxOutputTokens }),
-      ...fetchOverride,
-    });
-  }
-  if (isSelfHosted(setup.provider)) {
-    const preset = SELF_HOSTED_PRESETS[setup.provider];
-    const provider = createOpenAICompatible({
-      name: setup.provider,
-      baseURL: setup.baseURL ?? '',
-      ...(setup.apiKey === undefined ? {} : { apiKey: setup.apiKey }),
-      includeUsage: preset.includeUsage,
-      supportsStructuredOutputs: preset.supportsStructuredOutputs,
-      ...fetchOverride,
-    });
-    return provider(setup.modelId);
-  }
+  const local = createLocalModel(setup, fetchOverride);
+  if (local !== undefined) return local;
   const vertex = createVertex({
     project: setup.project ?? '',
     location: setup.location ?? '',
