@@ -411,6 +411,41 @@ jobs:
           ok() { [ "$1" = success ] || { [ "$1" = skipped ] && [ "$2" = false ]; }; }
           [ "$CHANGES" = success ] && ok "$WEB" "$WEB_NEEDED" && ok "$SERVER" "$SERVER_NEEDED" && ok "$MEMORY_BENCH" "$SERVER_NEEDED"
 
+  # Isolated Python LoRA stack (tools/finetune): fast smoke test on a tiny
+  # random Qwen2 model, no download. Installs deps and runs only when the tool
+  # changed (or on main pushes).
+  finetune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: tools/finetune/requirements.txt
+      - name: Check whether the finetune tool changed
+        id: scope
+        run: |
+          if [ -z "${{ github.base_ref }}" ]; then
+            echo "run=1" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "origin/${{ github.base_ref }}...HEAD" -- tools/finetune; then
+            echo "run=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=1" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.scope.outputs.run == '1'
+        run: pip install -r tools/finetune/requirements.txt
+      - if: steps.scope.outputs.run == '1'
+        name: Fast smoke test (tiny random Qwen2 model)
+        run: |
+          python -m unittest discover -s tools/finetune -p 'test_*.py'
+          python tools/finetune/smoke_test.py
+
   # A release attaches firmware.bin, so main always builds (ci-scope.mjs). A
   # pull request that touches nothing the firmware is built from does not.
   firmware:

@@ -1,0 +1,435 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-22T18:05:20Z",
+  "experiment": "qwen2.5-0.5b-instruct-lora-tool-selection",
+  "model": {
+    "id": "Qwen/Qwen2.5-0.5B-Instruct",
+    "license": "apache-2.0",
+    "parameters": "0.5B"
+  },
+  "metricsFile": "tools/finetune/results/qwen2.5-0.5b-instruct-lora-tool-selection.json",
+  "dataset": {
+    "source": "tools/training-export/synthetic",
+    "splitBy": "template",
+    "train": {
+      "file": "train.jsonl",
+      "count": 320,
+      "templates": [
+        "train_memory_remember",
+        "train_no_tool_plain",
+        "train_reminder_daily",
+        "train_reminder_weekdays",
+        "train_task_completed",
+        "train_task_create",
+        "train_timer_label",
+        "train_timer_minutes"
+      ],
+      "sha256": "843ecb1a913a2186dded9cc5652bae7b4c26380352ab9d9fd6ebbee731e14784"
+    },
+    "heldout": {
+      "file": "heldout.jsonl",
+      "count": 112,
+      "templates": [
+        "heldout_list_reminders",
+        "heldout_reminder_every_hours",
+        "heldout_task_list",
+        "heldout_timer_seconds"
+      ],
+      "sha256": "55f5f9ef800f424c63ed97ddac7b5ebcef612b870fb1ee6629ed070b679758d5"
+    },
+    "handwritten": {
+      "file": "handwritten.jsonl",
+      "count": 63,
+      "categories": [
+        "confusable",
+        "no_tool",
+        "single",
+        "stt_noise"
+      ],
+      "sha256": "6ff8a77e9cf55193d7b3c72f62f3175adebb4287978349b1c7591f277addb59c"
+    },
+    "leakageCheck": "passed: all three sets' manifest hashes match, no template or user input appears in more than one split, train/heldout assistant targets pass the rule scorer, and hand-written prompt-only rows have manifest scoring rules and exclude every training anchor and generated input",
+    "manifestSha256": "1fca0e4ea8dc29a54c49bb7a27b50e6c919c3c32f360b0a8720b3a1da59768a8"
+  },
+  "scorer": "rule: predicted tool equals expected tool, arguments schema-valid, and every manifest argsMatch constraint matched",
+  "decoding": {
+    "doSample": false,
+    "maxNewTokens": 64,
+    "evalBatchSize": 8
+  },
+  "training": {
+    "lora": {
+      "r": 8,
+      "alpha": 16,
+      "dropout": 0.05,
+      "targetModules": [
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj",
+        "gate_proj",
+        "up_proj",
+        "down_proj"
+      ]
+    },
+    "epochs": 2,
+    "perDeviceBatchSize": 2,
+    "gradientAccumulationSteps": 4,
+    "learningRate": 0.0002,
+    "lrSchedulerType": "cosine",
+    "warmupRatio": 0.03,
+    "maxSeqLength": 384,
+    "seed": 42,
+    "trainSeconds": 1343.8,
+    "trainLoss": 0.3454,
+    "optimizerSteps": 80
+  },
+  "hardware": {
+    "cpu": "AMD Ryzen 7 8745HS w/ Radeon 780M Graphics",
+    "logicalProcessors": 16,
+    "memoryGiB": 27.8,
+    "gpu": null,
+    "platform": "Windows 10",
+    "machine": "AMD64",
+    "python": "3.11.9",
+    "torch": "2.5.1+cpu",
+    "transformers": "4.46.3",
+    "trl": "0.12.2",
+    "peft": "0.13.2",
+    "datasets": "3.1.0",
+    "accelerate": "1.1.1"
+  },
+  "headline": {
+    "set": "hand-written held-out tools.json fixtures (six offered tools; excludes training anchors and generated inputs)",
+    "n": 63,
+    "base": {
+      "n": 63,
+      "passed": 16,
+      "score": 0.254,
+      "ci95": [
+        0.1628,
+        0.3734
+      ],
+      "toolMatchRate": 0.381,
+      "argumentsValidRate": 0.873,
+      "toolCases": {
+        "n": 35,
+        "passed": 16,
+        "score": 0.4571,
+        "ci95": [
+          0.3047,
+          0.6181
+        ]
+      },
+      "noToolCases": {
+        "n": 28,
+        "passed": 0,
+        "score": 0.0,
+        "ci95": [
+          0.0,
+          0.1206
+        ]
+      },
+      "noToolCount": 28,
+      "alwaysNullBaseline": {
+        "n": 63,
+        "passed": 28,
+        "score": 0.4444,
+        "ci95": [
+          0.3285,
+          0.5668
+        ]
+      },
+      "byCategory": {
+        "confusable": {
+          "n": 12,
+          "passed": 5,
+          "score": 0.4167,
+          "ci95": [
+            0.1933,
+            0.6805
+          ]
+        },
+        "no_tool": {
+          "n": 27,
+          "passed": 0,
+          "score": 0.0,
+          "ci95": [
+            0.0,
+            0.1246
+          ]
+        },
+        "single": {
+          "n": 19,
+          "passed": 10,
+          "score": 0.5263,
+          "ci95": [
+            0.3171,
+            0.7267
+          ]
+        },
+        "stt_noise": {
+          "n": 5,
+          "passed": 1,
+          "score": 0.2,
+          "ci95": [
+            0.0362,
+            0.6245
+          ]
+        }
+      }
+    },
+    "tuned": {
+      "n": 63,
+      "passed": 32,
+      "score": 0.5079,
+      "ci95": [
+        0.3876,
+        0.6273
+      ],
+      "toolMatchRate": 0.5238,
+      "argumentsValidRate": 0.9683,
+      "toolCases": {
+        "n": 35,
+        "passed": 24,
+        "score": 0.6857,
+        "ci95": [
+          0.5202,
+          0.8145
+        ]
+      },
+      "noToolCases": {
+        "n": 28,
+        "passed": 8,
+        "score": 0.2857,
+        "ci95": [
+          0.1525,
+          0.4706
+        ]
+      },
+      "noToolCount": 28,
+      "alwaysNullBaseline": {
+        "n": 63,
+        "passed": 28,
+        "score": 0.4444,
+        "ci95": [
+          0.3285,
+          0.5668
+        ]
+      },
+      "byCategory": {
+        "confusable": {
+          "n": 12,
+          "passed": 8,
+          "score": 0.6667,
+          "ci95": [
+            0.3906,
+            0.8619
+          ]
+        },
+        "no_tool": {
+          "n": 27,
+          "passed": 8,
+          "score": 0.2963,
+          "ci95": [
+            0.1585,
+            0.4848
+          ]
+        },
+        "single": {
+          "n": 19,
+          "passed": 13,
+          "score": 0.6842,
+          "ci95": [
+            0.4601,
+            0.8464
+          ]
+        },
+        "stt_noise": {
+          "n": 5,
+          "passed": 3,
+          "score": 0.6,
+          "ci95": [
+            0.2307,
+            0.8824
+          ]
+        }
+      }
+    },
+    "delta": 0.2539,
+    "outcome": "improved",
+    "pairedTest": {
+      "method": "McNemar exact two-sided",
+      "base_only": 1,
+      "tuned_only": 17,
+      "discordant": 18,
+      "p_exact_two_sided": 0.00014495849609375,
+      "toolCases": {
+        "base_only": 1,
+        "tuned_only": 9,
+        "discordant": 10,
+        "p_exact_two_sided": 0.021484375
+      },
+      "noToolCases": {
+        "base_only": 0,
+        "tuned_only": 8,
+        "discordant": 8,
+        "p_exact_two_sided": 0.0078125
+      }
+    }
+  },
+  "templateHeldout": {
+    "set": "template-disjoint synthetic held-out (whole unseen scenario templates)",
+    "n": 112,
+    "base": {
+      "n": 112,
+      "passed": 68,
+      "score": 0.6071,
+      "ci95": [
+        0.5146,
+        0.6926
+      ],
+      "toolMatchRate": 0.8571,
+      "argumentsValidRate": 0.9464,
+      "byTemplate": {
+        "heldout_list_reminders": {
+          "n": 28,
+          "passed": 12,
+          "score": 0.4286,
+          "ci95": [
+            0.2651,
+            0.6093
+          ]
+        },
+        "heldout_reminder_every_hours": {
+          "n": 28,
+          "passed": 0,
+          "score": 0.0,
+          "ci95": [
+            0.0,
+            0.1206
+          ]
+        },
+        "heldout_task_list": {
+          "n": 28,
+          "passed": 28,
+          "score": 1.0,
+          "ci95": [
+            0.8794,
+            1.0
+          ]
+        },
+        "heldout_timer_seconds": {
+          "n": 28,
+          "passed": 28,
+          "score": 1.0,
+          "ci95": [
+            0.8794,
+            1.0
+          ]
+        }
+      },
+      "toolCases": {
+        "n": 112,
+        "passed": 68,
+        "score": 0.6071,
+        "ci95": [
+          0.5146,
+          0.6926
+        ]
+      },
+      "noToolCases": {
+        "n": 0,
+        "passed": 0,
+        "score": 0.0,
+        "ci95": null
+      },
+      "noToolCount": 0,
+      "alwaysNullBaseline": {
+        "n": 112,
+        "passed": 0,
+        "score": 0.0,
+        "ci95": [
+          0.0,
+          0.0332
+        ]
+      }
+    },
+    "tuned": {
+      "n": 112,
+      "passed": 38,
+      "score": 0.3393,
+      "ci95": [
+        0.2582,
+        0.431
+      ],
+      "toolMatchRate": 0.8125,
+      "argumentsValidRate": 0.9554,
+      "byTemplate": {
+        "heldout_list_reminders": {
+          "n": 28,
+          "passed": 2,
+          "score": 0.0714,
+          "ci95": [
+            0.0198,
+            0.2265
+          ]
+        },
+        "heldout_reminder_every_hours": {
+          "n": 28,
+          "passed": 0,
+          "score": 0.0,
+          "ci95": [
+            0.0,
+            0.1206
+          ]
+        },
+        "heldout_task_list": {
+          "n": 28,
+          "passed": 28,
+          "score": 1.0,
+          "ci95": [
+            0.8794,
+            1.0
+          ]
+        },
+        "heldout_timer_seconds": {
+          "n": 28,
+          "passed": 8,
+          "score": 0.2857,
+          "ci95": [
+            0.1525,
+            0.4706
+          ]
+        }
+      },
+      "toolCases": {
+        "n": 112,
+        "passed": 38,
+        "score": 0.3393,
+        "ci95": [
+          0.2582,
+          0.431
+        ]
+      },
+      "noToolCases": {
+        "n": 0,
+        "passed": 0,
+        "score": 0.0,
+        "ci95": null
+      },
+      "noToolCount": 0,
+      "alwaysNullBaseline": {
+        "n": 112,
+        "passed": 0,
+        "score": 0.0,
+        "ci95": [
+          0.0,
+          0.0332
+        ]
+      }
+    },
+    "delta": -0.2678,
+    "outcome": "worse"
+  }
+}
