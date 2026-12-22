@@ -227,9 +227,10 @@ export function resolveEmbedHedgeMs(
 
 /**
  * Races one query embedding with a second attempt started after `hedgeDelayMs`.
- * The first success wins and aborts the loser. A primary failure fails fast,
- * exactly as before; a failed hedge is ignored while the primary is running.
- * The caller's deadline signal bounds both.
+ * The first success wins and aborts the loser. A primary failure before the
+ * hedge starts fails fast, as before; once the hedge is running, a primary
+ * failure lets the hedge finish inside the same deadline. A failed hedge is
+ * ignored while the primary is running. The caller's deadline signal bounds both.
  */
 function embedWithHedge(
   embedder: Embedder,
@@ -241,6 +242,8 @@ function embedWithHedge(
     const controllers: AbortController[] = [];
     let settled = false;
     let hedgeStarted = false;
+    let active = 0;
+    let lastError: unknown;
     let hedgeTimer: ReturnType<typeof setTimeout> | undefined;
 
     const stopHedge = (): void => {
@@ -249,42 +252,44 @@ function embedWithHedge(
       hedgeTimer = undefined;
     };
 
-    const abortOthers = (winner: AbortController): void => {
+    const abortAll = (): void => {
+      for (const controller of controllers) controller.abort();
+    };
+
+    const succeed = (vector: number[], winner: AbortController): void => {
+      if (settled) return;
+      settled = true;
+      stopHedge();
       for (const other of controllers) if (other !== winner) other.abort();
+      resolve(vector);
+    };
+
+    const fail = (error: unknown, primary: boolean): void => {
+      active -= 1;
+      lastError = error;
+      if (settled) return;
+      // Fail at once only when no hedge has started (or the last attempt is gone).
+      if (active > 0 && !(primary && !hedgeStarted)) return;
+      settled = true;
+      stopHedge();
+      abortAll();
+      reject(lastError instanceof Error ? lastError : new Error('query embedding failed'));
     };
 
     const launch = (primary: boolean): void => {
       const controller = new AbortController();
       controllers.push(controller);
+      active += 1;
       if (!primary) hedgeStarted = true;
-      let attempt: Promise<number[]>;
       try {
-        attempt = embedder.embed(query, { signal: AbortSignal.any([deadline, controller.signal]) });
+        const attempt = embedder.embed(query, { signal: AbortSignal.any([deadline, controller.signal]) });
+        attempt.then(
+          (vector) => succeed(vector, controller),
+          (error: unknown) => fail(error, primary),
+        );
       } catch (error) {
-        if (primary) {
-          settled = true;
-          stopHedge();
-          abortOthers(controller);
-          reject(error instanceof Error ? error : new Error('query embedding failed'));
-        }
-        return;
+        fail(error, primary);
       }
-      attempt.then(
-        (vector) => {
-          if (settled) return;
-          settled = true;
-          stopHedge();
-          abortOthers(controller);
-          resolve(vector);
-        },
-        (error: unknown) => {
-          if (settled || !primary) return;
-          settled = true;
-          stopHedge();
-          abortOthers(controller);
-          reject(error instanceof Error ? error : new Error('query embedding failed'));
-        },
-      );
     };
 
     launch(true);

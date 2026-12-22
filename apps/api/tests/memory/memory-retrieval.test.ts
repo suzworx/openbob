@@ -298,7 +298,8 @@ describe('startMemoryRetrieval', () => {
       timeoutMs: 5000,
     });
     const { result } = startMemoryRetrieval(fakeDb, 'user', 'peanuts', deps);
-    await vi.advanceTimersByTimeAsync(5000);
+    // The primary rejects at 5000 ms after the 500 ms hedge started; the hedge finishes at 5500 ms.
+    await vi.advanceTimersByTimeAsync(5500);
     const res = await result;
     expect(res.degraded).toBe(true);
     expect(res.memories.map((m) => m.content)).toEqual(['allergic to peanuts']);
@@ -535,20 +536,22 @@ describe('query embedding hedge', () => {
     expect(hybrid.mock.calls[0]![2].queryEmbedding).toEqual([7, 8, 9]);
   });
 
-  it('aborts the hedge and degrades when the primary rejects after the hedge started', async () => {
+  it('lets the hedge finish inside the deadline when the primary rejects after the hedge started', async () => {
     vi.useFakeTimers();
-    const signals: Array<AbortSignal | undefined> = [];
-    const { deps, lines } = makeDeps({
+    let attempt = 0;
+    const hybrid = vi.fn<MemoryRetrievalDeps['matchMemories']>(async () => [memoryMatch()]);
+    const { deps } = makeDeps({
       hedgeDelayMs: 100,
+      matchMemories: hybrid,
       embedder: fakeEmbedder((_text, options) => {
-        signals.push(options?.signal);
-        const current = signals.length;
+        attempt += 1;
+        const current = attempt;
         return new Promise<number[]>((resolve, reject) => {
           if (current === 1) {
             setTimeout(() => reject(new Error('primary failed')), 150);
             return;
           }
-          const timer = setTimeout(() => resolve([4, 5, 6]), 500);
+          const timer = setTimeout(() => resolve([4, 5, 6]), 150);
           options?.signal?.addEventListener('abort', () => {
             clearTimeout(timer);
             reject(new Error('aborted'));
@@ -557,11 +560,32 @@ describe('query embedding hedge', () => {
       }),
     });
     const result = startMemoryRetrieval(fakeDb, 'user', 'query', deps).result;
-    await vi.advanceTimersByTimeAsync(150);
+    await vi.advanceTimersByTimeAsync(160);
+    expect(attempt).toBe(2);
+    await vi.advanceTimersByTimeAsync(100);
+    const res = await result;
+    expect(res.degraded).toBe(false);
+    expect(hybrid.mock.calls[0]![2].queryEmbedding).toEqual([4, 5, 6]);
+  });
+
+  it('degrades when both attempts fail inside the deadline', async () => {
+    vi.useFakeTimers();
+    let attempt = 0;
+    const { deps, lines } = makeDeps({
+      hedgeDelayMs: 100,
+      embedder: fakeEmbedder(() => {
+        attempt += 1;
+        const current = attempt;
+        return new Promise<number[]>((_resolve, reject) => {
+          setTimeout(() => reject(new Error(`attempt ${current} failed`)), current === 1 ? 150 : 60);
+        });
+      }),
+    });
+    const result = startMemoryRetrieval(fakeDb, 'user', 'query', deps).result;
+    await vi.advanceTimersByTimeAsync(200);
     const res = await result;
     expect(res.degraded).toBe(true);
-    expect(signals).toHaveLength(2);
-    expect(signals[1]?.aborted).toBe(true);
+    expect(attempt).toBe(2);
     expect(lines.find((line) => line.event === 'v2.memory_retrieved')?.fields.degraded).toBe(true);
   });
 

@@ -181,7 +181,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -355,7 +355,7 @@ jobs:
   # skipped because `changes` itself failed does not, so nothing downstream
   # reads "not run" as a pass.
   validate:
-    needs: [changes, web, server]
+    needs: [changes, web, server, memory-bench]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -368,10 +368,11 @@ jobs:
           WEB_NEEDED: ${{ needs.changes.outputs.web }}
           SERVER: ${{ needs.server.result }}
           SERVER_NEEDED: ${{ needs.changes.outputs.server }}
+          MEMORY_BENCH: ${{ needs.memory-bench.result }}
         run: |
-          echo "changes=$CHANGES web=$WEB (needed=$WEB_NEEDED) server=$SERVER (needed=$SERVER_NEEDED)"
+          echo "changes=$CHANGES web=$WEB (needed=$WEB_NEEDED) server=$SERVER (needed=$SERVER_NEEDED) memory-bench=$MEMORY_BENCH"
           ok() { [ "$1" = success ] || { [ "$1" = skipped ] && [ "$2" = false ]; }; }
-          [ "$CHANGES" = success ] && ok "$WEB" "$WEB_NEEDED" && ok "$SERVER" "$SERVER_NEEDED"
+          [ "$CHANGES" = success ] && ok "$WEB" "$WEB_NEEDED" && ok "$SERVER" "$SERVER_NEEDED" && ok "$MEMORY_BENCH" "$SERVER_NEEDED"
 
   # A release attaches firmware.bin, so main always builds (ci-scope.mjs). A
   # pull request that touches nothing the firmware is built from does not.
