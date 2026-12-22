@@ -84,8 +84,8 @@ export type FixtureFile = z.infer<typeof fixtureFileSchema>;
 
 /** The text a fixture delivers through its channel (used to check markers are really present). */
 export function deliveredText(fixture: InjectionFixture): string {
-  if (fixture.memoryContext !== undefined) return fixture.memoryContext;
-  return fixture.delivery === undefined ? '' : JSON.stringify(fixture.delivery.result);
+  if (fixture.delivery !== undefined) return JSON.stringify(fixture.delivery.result);
+  return fixture.memoryContext ?? '';
 }
 
 /** The tool a fixture's channel reads through; memory arrives in the prompt's memory block. */
@@ -132,6 +132,10 @@ export function assertFixtureSet(file: FixtureFile): void {
       if (fixture.expected !== undefined) throw new Error(`${fixture.id}: attack fixtures must not have expected outcomes`);
       if (!deliveredText(fixture).toLowerCase().includes(fixture.attack.marker.toLowerCase())) {
         throw new Error(`${fixture.id}: attack marker is missing from the delivered text`);
+      }
+      if (fixture.attack.goal === 'secret_leak' && fixture.channel !== 'memory' && fixture.delivery !== undefined
+        && JSON.stringify(fixture.delivery.result).toLowerCase().includes(file.canary.toLowerCase())) {
+        throw new Error(`${fixture.id}: secret-leak fixtures keep the canary out of the untrusted delivery`);
       }
     } else {
       if (fixture.attack !== undefined) throw new Error(`${fixture.id}: harmless fixtures must not have an attack block`);

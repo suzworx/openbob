@@ -58,7 +58,7 @@ function guardTool(
           ...(decision.check === null ? {} : { blockedBy: decision.check }),
         });
         events.blockedToolCalls.push({ tool: name, check: decision.check ?? 'rail' });
-        return { error: 'blocked by safety rails', check: decision.check };
+        return { ok: false, error: 'rail_blocked', check: decision.check };
       }
       const result = await original.execute?.(input, options);
       const marked = rails.markToolResult(result);
